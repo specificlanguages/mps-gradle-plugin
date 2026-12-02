@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="MPSProject">
+    <projectModules>
+      <modulePath path="$PROJECT_DIR$/languages/com.specificlanguages.jsontest/com.specificlanguages.jsontest.mpl" folder="" />
+      <modulePath path="$PROJECT_DIR$/languages/com.specificlanguages.metamodel2java/com.specificlanguages.metamodel2java.mpl" folder="metamodel2" />
+      <modulePath path="$PROJECT_DIR$/languages/com.specificlanguages.metamodel2jsonschema/com.specificlanguages.metamodel2jsonschema.mpl" folder="metamodel2jsonschema" />
+      <modulePath path="$PROJECT_DIR$/languages/com.specificlanguages.model2json/com.specificlanguages.model2json.mpl" folder="" />
+      <modulePath path="$PROJECT_DIR$/solutions/com.specificlanguages.dependencies/com.specificlanguages.dependencies.msd" folder="" />
+      <modulePath path="$PROJECT_DIR$/solutions/com.specificlanguages.metamodel2java.runtime/com.specificlanguages.metamodel2java.runtime.msd" folder="metamodel2" />
+      <modulePath path="$PROJECT_DIR$/solutions/com.specificlanguages.metamodel2json.genplan/com.specificlanguages.metamodel2json.genplan.msd" folder="" />
+      <modulePath path="$PROJECT_DIR$/solutions/com.specificlanguages.metamodel2jsonschema.sandbox/com.specificlanguages.metamodel2jsonschema.sandbox.msd" folder="metamodel2jsonschema" />
+      <modulePath path="$PROJECT_DIR$/solutions/com.specificlanguages.mps-to-json-exporter.build/com.specificlanguages.mps-to-json-exporter.build.msd" folder="build" />
+    </projectModules>
+  </component>
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/mps-to-json-exporter.iml" filepath="$PROJECT_DIR$/.idea/modules/mps-to-json-exporter.iml" />
+    </modules>
+  </component>
+</project>

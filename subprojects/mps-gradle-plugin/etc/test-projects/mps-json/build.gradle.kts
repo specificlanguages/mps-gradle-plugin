@@ -10,8 +10,8 @@ repositories {
 }
 
 dependencies {
-    mps("com.jetbrains:mps:2024.3.1")
-    jbr("com.jetbrains.jdk:jbr_jcef:17.0.6-b469.82")
+    mps("com.jetbrains:mps:2025.1.3")
+    jbr("com.jetbrains.mps:mps-jbr:2025.1.3")
 }
 
 group = "com.specificlanguages.mps-json"
