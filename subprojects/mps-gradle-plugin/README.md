@@ -135,12 +135,29 @@ _project dependency_). The plugin recognizes such dependencies and treats them s
 - `setup` does not build project dependencies: it assumes that the consuming project has the sources of the other
   project added as a project library, so that it can be opened without building that project first.
 - `setup` does extract the external libraries of the whole dependency graph (including transitive dependencies), and
-  runs `setup` of each project listed directly in `api` or `testImplementation` (to download and extract bundled JARs).
+  runs `setup` of each project listed directly in `api`, `testImplementation`, or `embedded` (to download and extract
+  bundled JARs).
 - MPS build scripts do require the dependencies to be built. Each project exposes the `buildArtifactsDirectory` of its
   published main builds to other projects. Tasks that run those scripts with Ant depend on assembling these artifacts.
   They receive the location of each directory explicitly, as an Ant property named `artifacts.<directory name>`,
   overriding any value that may be set or computed in the MPS-generated build script. For this to work, the directory
   name must match the name of the MPS build project, which is usually the case.
+
+### Embedded dependencies
+
+A library is embedded in this project when the packaged artifacts of this project contain its modules, for example when
+an all-in-one distribution bundles the modules of other projects. Add such libraries to the `embedded` configuration:
+
+```kotlin
+dependencies {
+    embedded(project(":other"))
+}
+```
+
+Embedded libraries are used to build the project like `api` libraries, but they are not published as dependencies of
+this project, so the consumers of this project do not download them in addition to the package that already contains
+their modules. The dependencies of embedded libraries are not published either. Add those that the consumers of this
+project need to `api`.
 
 ## Describing MPS build scripts
 
@@ -387,8 +404,8 @@ The following properties can be customized:
   means.
 - `javaLauncher` – uses the JVM from the `jbr` configuration by default. Override to use a different Java runtime.
 - `antClasspath` – uses the Ant distribution bundled with MPS by default. Override to use a different Ant version.
-- `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api` and
-  `testImplementation` configurations will be extracted.
+- `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api`, `testImplementation`,
+  and `embedded` configurations will be extracted.
 - `pathVariables` – can be used to specify custom path variables. These are added to the MPS environment for the
   `generateBuildScripts` task and passed as Ant properties to all `RunAnt` tasks.
 

@@ -104,8 +104,10 @@ open class MpsPlugin @Inject constructor(
                     extendsFrom(apiConfiguration.get())
                 }
 
+            val embeddedConfiguration = configurations.dependencyScope(ConfigurationNames.EMBEDDED)
+
             val mpsLibraries = configurations.resolvable(ConfigurationNames.MPS_LIBRARIES) {
-                extendsFrom(apiConfiguration.get(), testImplementationConfiguration.get())
+                extendsFrom(apiConfiguration.get(), testImplementationConfiguration.get(), embeddedConfiguration.get())
             }
 
             val resolveMpsLibraries = tasks.register("resolveMpsLibraries", Sync::class.java) {
@@ -127,7 +129,7 @@ open class MpsPlugin @Inject constructor(
                 dependsOn(resolveMpsLibraries)
                 dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
                 dependsOn(Callable {
-                    listOf(apiConfiguration.get(), testImplementationConfiguration.get())
+                    listOf(apiConfiguration.get(), testImplementationConfiguration.get(), embeddedConfiguration.get())
                         .flatMap { it.dependencies.withType(ProjectDependency::class.java) }
                         .map { dependency -> if (dependency.path == ":") ":setup" else "${dependency.path}:setup" }
                         .distinct()
