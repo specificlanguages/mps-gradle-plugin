@@ -25,6 +25,8 @@ import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.work.DisableCachingByDefault
 import org.gradle.process.JavaForkOptions
 import org.gradle.process.ProcessForkOptions
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
 import org.gradle.workers.WorkerExecutor
@@ -138,9 +140,14 @@ internal abstract class MpsModuleMake : DefaultTask() {
             javaLevel.set(this@MpsModuleMake.javaLevel)
             taskPath.set(path)
         }
-        queue.await()
     }
 }
+
+/**
+ * Limits how many module makes run at a time. Module makes don't wait for their work to finish, so that Gradle can run
+ * other tasks meanwhile; makes that use this service still run one at a time.
+ */
+internal abstract class ModuleMakeSlots : BuildService<BuildServiceParameters.None>
 
 /**
  * Fork options for MPS without a working directory: workers don't support one, and MPS no longer writes into its

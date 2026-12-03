@@ -166,8 +166,8 @@ open class MpsPlugin @Inject constructor(
 
             val mpsBuildsHolder = mutableListOf<MpsBuild>()
             val moduleMakes = ModuleMakes(
-                project, mpsBuildsHolder, mpsDefaults, bundledDependencies, resolveMpsLibraries, mpsLibraries,
-                mpsMakeWorkerConfiguration
+                project, mpsBuildsHolder, mpsDefaults, bundledDependencies, resolveMpsLibraries, generateBuildScriptsTask,
+                mpsLibraries, mpsMakeWorkerConfiguration
             )
 
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask, moduleMakes)

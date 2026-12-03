@@ -79,6 +79,35 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `modules generated elsewhere get no make but stay in the closure`() {
+        val graph = ModuleGraph(
+            mapOf("main" to listOf(module("build"), module("user", dependencies = listOf("build")))),
+            generatedElsewhere = setOf("uuid-build"),
+        )
+
+        assertEquals(listOf("make_user"), graph.units.map { it.taskName })
+        assertEquals(listOf("build"), graph.unit("make_user").closure.map { it.name })
+        assertEquals(emptyList<MakeUnit>(), graph.unit("make_user").dependencies)
+    }
+
+    @Test
+    fun `lists the makes a module generated elsewhere needs`() {
+        val graph = ModuleGraph(
+            mapOf(
+                "main" to listOf(
+                    module("plugin.runtime"),
+                    module("plugin", kind = ModuleKind.LANGUAGE, dependencies = listOf("plugin.runtime")),
+                    module("build", usedLanguages = listOf("plugin")),
+                    module("unrelated"),
+                )
+            ),
+            generatedElsewhere = setOf("uuid-build"),
+        )
+
+        assertEquals(setOf("make_plugin", "make_plugin.runtime"), graph.makesNeededBy("uuid-build").map { it.taskName }.toSet())
+    }
+
+    @Test
     fun `fails on a module in two builds`() {
         val e = assertThrows<IllegalStateException> {
             ModuleGraph(mapOf("one" to listOf(module("a")), "two" to listOf(module("a"))))

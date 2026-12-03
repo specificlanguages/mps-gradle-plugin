@@ -16,17 +16,14 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.*
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.process.ExecOperations
+import org.gradle.workers.WorkAction
+import org.gradle.workers.WorkParameters
+import org.gradle.workers.WorkerExecutor
 import java.io.File
 import javax.inject.Inject
 
 @UntrackedTask(because = "needs more information")
 abstract class GenerateBuildScripts : DefaultTask() {
-
-    @get:Inject
-    protected abstract val execOperations: ExecOperations
-
-    @get:Inject
-    protected abstract val objects: ObjectFactory
 
     @get:Internal("TODO")
     abstract val mpsHome: DirectoryProperty
@@ -56,20 +53,59 @@ abstract class GenerateBuildScripts : DefaultTask() {
         environment.putAll(project.providers.environmentVariablesPrefixedBy(""))
     }
 
+    @get:Inject
+    protected abstract val workerExecutor: WorkerExecutor
+
+    /**
+     * Runs MPS in a work item that the task doesn't wait for, so that Gradle can run other tasks of the project, such
+     * as module makes, at the same time.
+     */
     @TaskAction
     fun make() {
         temporaryDir.deleteRecursively()
 
-        for ((projectDirectory, buildSolutionDescriptors) in buildSolutionDescriptorsByProject.get()) {
-            val moduleNames = buildSolutionDescriptors.map { file ->
-                readSolutionName(file.asFile).let {
-                    when (it) {
-                        is ParsingResult.Error -> throw GradleException("Could not read build solution name from $file: ${it.message}")
-                        is ParsingResult.Value -> it.value
-                    }
+        val modulesByProject = buildSolutionDescriptorsByProject.get().entries.associate { (projectDirectory, descriptors) ->
+            projectDirectory.asFile.path to descriptors.map { file ->
+                when (val name = readSolutionName(file.asFile)) {
+                    is ParsingResult.Error -> throw GradleException("Could not read build solution name from $file: ${name.message}")
+                    is ParsingResult.Value -> name.value
                 }
             }
+        }
 
+        workerExecutor.noIsolation().submit(GenerateBuildScriptsAction::class.java) {
+            this.modulesByProject.set(modulesByProject)
+            macros.set(pathVariables.get().mapValues { it.value.path })
+            mpsHome.set(this@GenerateBuildScripts.mpsHome.get().asFile.path)
+            classpath.from(generateBackendClasspath)
+            environment.set(this@GenerateBuildScripts.environment)
+            javaExecutable.set(javaLauncher.get().executablePath.asFile.path)
+            temporaryDirectory.set(temporaryDir.path)
+        }
+    }
+}
+
+internal interface GenerateBuildScriptsParameters : WorkParameters {
+    /** Module names of the build solutions to generate, by MPS project directory. */
+    val modulesByProject: MapProperty<String, List<String>>
+    val macros: MapProperty<String, String>
+    val mpsHome: Property<String>
+    val classpath: ConfigurableFileCollection
+    val environment: MapProperty<String, String>
+    val javaExecutable: Property<String>
+    val temporaryDirectory: Property<String>
+}
+
+internal abstract class GenerateBuildScriptsAction : WorkAction<GenerateBuildScriptsParameters> {
+    @get:Inject
+    protected abstract val execOperations: ExecOperations
+
+    @get:Inject
+    protected abstract val objects: ObjectFactory
+
+    override fun execute() {
+        val mpsHome = File(parameters.mpsHome.get())
+        for ((projectDirectory, moduleNames) in parameters.modulesByProject.get()) {
             execOperations.javaexec {
                 args("--project=${projectDirectory}", "--environment=MPS")
 
@@ -77,25 +113,21 @@ abstract class GenerateBuildScripts : DefaultTask() {
                     args("--module=${Regex.escape(moduleName)}")
                 }
 
-                for (entry in pathVariables.get()) {
-                    args("--macro=${entry.key}::${entry.value}")
+                for ((name, path) in parameters.macros.get()) {
+                    args("--macro=${name}::${path}")
                 }
 
-                group = "build"
-                description = "Generate Ant build script from a solution"
-
                 classpath(objects.fileTree().from(mpsHome).include("lib/**/*.jar"))
-                classpath(generateBackendClasspath)
+                classpath(parameters.classpath)
 
-                @Suppress("USELESS_CAST")
-                environment = this@GenerateBuildScripts.environment.get() as Map<String, *>
+                environment = parameters.environment.get()
 
                 mainClass.set("de.itemis.mps.gradle.generate.MainKt")
 
                 MpsBackendLauncher(objects).builder()
-                    .withJavaLauncher(javaLauncher)
-                    .withMpsHome(mpsHome.asFile)
-                    .withTemporaryDirectory(temporaryDir)
+                    .withJavaExecutable(parameters.javaExecutable)
+                    .withMpsHome(mpsHome)
+                    .withTemporaryDirectory(File(parameters.temporaryDirectory.get()))
                     .configure(this)
             }
         }

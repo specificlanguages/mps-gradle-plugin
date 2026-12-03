@@ -44,15 +44,15 @@ class ModuleMakeTest {
     }
 
     @Test
-    fun `registers one make per module and makes generate depend on the makes`(@TempDir workDir: File) {
+    fun `registers one make per module except the build solution`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
 
         val makes = project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted()
-        assertEquals(listOf("make_com.specificlanguages.json", "make_com.specificlanguages.json.build"), makes)
+        assertEquals(listOf("make_com.specificlanguages.json"), makes)
 
         val generateDependencies = project.tasks.getByName("generateMain").taskDependencies.getDependencies(null).map { it.name }
-        assertThat(generateDependencies, containsInAnyOrder(*makes.toTypedArray()))
+        assertThat(generateDependencies, containsInAnyOrder("make_com.specificlanguages.json", "generateBuildScripts"))
     }
 
     @Test
@@ -85,7 +85,7 @@ class ModuleMakeTest {
             .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json.build")?.outcome)
+        assertNull(result.task(":make_com.specificlanguages.json.build"), "generateBuildScripts generates the build solution")
         assertNull(result.task(":antGenerateMain"), "Ant generate should not run")
         assertEquals(TaskOutcome.SUCCESS, result.task(":assembleMain")?.outcome)
 

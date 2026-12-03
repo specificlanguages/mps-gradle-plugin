@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   compiles the module in a long-lived MPS worker process. The modules, their dependencies and the generator options are
   read from the build models and module descriptors when the project is configured. Test builds keep using Ant. Module
   makes are not cached and always run.
+- `generateBuildScripts` no longer blocks other tasks of the project while MPS generates the build scripts.
 
 ### Changed
 

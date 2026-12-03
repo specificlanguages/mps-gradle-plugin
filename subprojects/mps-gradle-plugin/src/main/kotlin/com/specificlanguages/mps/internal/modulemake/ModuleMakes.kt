@@ -21,6 +21,7 @@ import java.util.concurrent.Callable
 
 internal const val MODULE_MAKE_GROUP = "mps make"
 private const val CLEAN_MPS_GENERATED_TASK_NAME = "cleanMpsGenerated"
+private const val MODULE_MAKE_SLOTS_SERVICE = "mpsModuleMakeSlots"
 
 /** Default worker heap, matching the `-Xmx2024m` that MPS-generated Ant scripts pass to their `generate` task. */
 private const val DEFAULT_WORKER_MAX_HEAP = "2g"
@@ -35,15 +36,22 @@ internal class ModuleMakes(
     private val mpsDefaults: MpsDefaultsExtension,
     private val bundledDependencies: Collection<BundledDependency>,
     private val resolveMpsLibraries: TaskProvider<Sync>,
+    private val generateBuildScripts: TaskProvider<out Task>,
     private val mpsLibraries: NamedDomainObjectProvider<ResolvableConfiguration>,
     private val workerConfiguration: NamedDomainObjectProvider<Configuration>,
 ) {
     private var enabled = false
     private val makeTasksByBuild = mutableMapOf<String, List<TaskProvider<MpsModuleMake>>>()
+    private val buildsWithBuildSolutions = mutableSetOf<String>()
 
     /** The tasks the `generate<Name>` lifecycle task of [build] depends on. */
     fun generateDependencies(build: MpsBuild): List<TaskProvider<out Task>> =
-        if (enabled && build is MainBuild) makeTasksByBuild[build.name].orEmpty() else listOf(build.antGenerateTask)
+        if (enabled && build is MainBuild) {
+            makeTasksByBuild[build.name].orEmpty() +
+                    listOfNotNull(generateBuildScripts.takeIf { build.name in buildsWithBuildSolutions })
+        } else {
+            listOf(build.antGenerateTask)
+        }
 
     fun enable(freeze: () -> Unit) {
         if (enabled) throw GradleException("makeModulesSeparately() was already called in ${project.path}.")
@@ -58,8 +66,15 @@ internal class ModuleMakes(
             modulesByBuild[build.name] = buildProject.modules.map { readDescriptor(it.descriptor, "module ${it.name} of build ${build.name}") }
         }
 
+        // `generateBuildScripts` generates the build solutions of all builds, so they get no make of their own.
+        val buildSolutions = mpsBuilds.mapNotNull { build ->
+            build.buildSolutionDescriptor.orNull?.asFile?.let { readDescriptor(it, "build solution of build ${build.name}").uuid }
+        }.toSet()
+        modulesByBuild.filterValues { modules -> modules.any { it.uuid in buildSolutions } }
+            .keys.forEach { buildsWithBuildSolutions.add(it) }
+
         val graph = try {
-            ModuleGraph(modulesByBuild)
+            ModuleGraph(modulesByBuild, buildSolutions)
         } catch (e: IllegalStateException) {
             throw GradleException(e.message ?: e.toString(), e)
         }
@@ -67,6 +82,9 @@ internal class ModuleMakes(
         val libraryRoots = libraryRoots()
         val workerClasspath = project.files(workerCodeLocation(), workerConfiguration)
         val workerTemporaryDirectory = project.layout.buildDirectory.dir("tmp/mpsModuleMake")
+        val slots = project.gradle.sharedServices.registerIfAbsent(MODULE_MAKE_SLOTS_SERVICE, ModuleMakeSlots::class.java) {
+            maxParallelUsages.set(1)
+        }
 
         val tasks = graph.units.associateWith { unit ->
             val buildProject = buildProjects.getValue(unit.buildName)
@@ -89,8 +107,10 @@ internal class ModuleMakes(
                 this.workerClasspath.from(workerClasspath)
                 this.workerTemporaryDirectory.set(workerTemporaryDirectory)
                 maxHeapSize.convention(DEFAULT_WORKER_MAX_HEAP)
+                usesService(slots)
 
                 dependsOn(resolveMpsLibraries)
+                if (unit.closure.any { it.uuid in buildSolutions }) dependsOn(generateBuildScripts)
                 val moduleDirectories = (unit.targets + unit.closure).map { it.moduleDirectory }
                 dependsOn(Callable {
                     bundledDependencies.filter { dependency ->
@@ -104,6 +124,10 @@ internal class ModuleMakes(
         for ((unit, task) in tasks) {
             task.configure { dependsOn(unit.dependencies.map { tasks.getValue(it) }) }
         }
+        // `generateBuildScripts` may run at the same time as other makes, but needs the modules its build solutions use.
+        val makesForBuildSolutions = buildSolutions.filter { it in graph.moduleIds }
+            .flatMap { graph.makesNeededBy(it) }.distinct().map { tasks.getValue(it) }
+        generateBuildScripts.configure { dependsOn(makesForBuildSolutions) }
         tasks.entries.groupBy({ it.key.buildName }, { it.value }).forEach { (build, buildTasks) ->
             makeTasksByBuild[build] = buildTasks
         }

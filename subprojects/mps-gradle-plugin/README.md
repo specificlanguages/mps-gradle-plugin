@@ -234,6 +234,10 @@ the build solution, and module dependencies from the module descriptors, when th
 must use XML persistence (`.mps` files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their
 default paths in the build model.
 
+The build solutions of the project's builds get no make of their own: `generateBuildScripts` generates them. Module
+makes run while `generateBuildScripts` runs, except the makes of modules that the build solutions use, which run before
+it.
+
 Test builds keep using the Ant `generate` target. Module makes are not cached and always run.
 
 ## Describing bundled dependencies

@@ -27,13 +27,20 @@ internal class MakeUnit(
  * Edges between modules come from module descriptors only: dependencies, used languages, extended languages, language
  * runtimes, generator dependencies and external templates, and devkits. A module that uses a language exported by a
  * devkit of the project is treated as using the devkit, since module descriptors don't record used devkits.
+ *
+ * Modules in [generatedElsewhere] (UUIDs) get no make; other makes may still need them loaded.
  */
-internal class ModuleGraph(modulesByBuild: Map<String, List<ModuleDescriptor>>) {
+internal class ModuleGraph(
+    modulesByBuild: Map<String, List<ModuleDescriptor>>,
+    private val generatedElsewhere: Set<String> = emptySet(),
+) {
     /** Top-level modules (no generators) by UUID. */
     private val modules: Map<String, ModuleDescriptor>
     private val buildOf: Map<String, String>
     /** Generator UUID to the UUID of its language. */
     private val ownerOf: Map<String, String>
+    private val edges: Map<String, Set<String>>
+    private val unitByModule: Map<String, MakeUnit>
 
     val units: List<MakeUnit>
 
@@ -79,25 +86,43 @@ internal class ModuleGraph(modulesByBuild: Map<String, List<ModuleDescriptor>>) 
             component.forEach { unitByModule[it] = unit }
         }
 
+        this.edges = edges
+        this.unitByModule = unitByModule
         for (unit in units) {
-            val targetIds = unit.targets.map { it.uuid }.toSet()
-            val reachable = linkedSetOf<String>()
-            val pending = ArrayDeque(targetIds.flatMap { edges.getValue(it) })
-            while (pending.isNotEmpty()) {
-                val next = pending.removeFirst()
-                if (next in targetIds || !reachable.add(next)) continue
-                pending.addAll(edges.getValue(next))
-            }
+            val reachable = reachableFrom(unit.targets.map { it.uuid }.toSet())
             unit.closure = reachable.map { modules.getValue(it) }
             unit.dependencies = reachable.mapNotNull { unitByModule[it] }.filter { it !== unit }.distinct()
         }
         this.units = units
     }
 
-    /** Every module of the opted-in builds, including those that get no make (devkits, `compile="ext"`). */
+    /** Modules reachable from [start] (UUIDs), excluding [start] itself. */
+    private fun reachableFrom(start: Set<String>): Set<String> {
+        val reachable = linkedSetOf<String>()
+        val pending = ArrayDeque(start.flatMap { edges.getValue(it) })
+        while (pending.isNotEmpty()) {
+            val next = pending.removeFirst()
+            if (next in start || !reachable.add(next)) continue
+            pending.addAll(edges.getValue(next))
+        }
+        return reachable
+    }
+
+    /** The makes of the modules that the module [uuid] needs. */
+    fun makesNeededBy(uuid: String): List<MakeUnit> =
+        reachableFrom(setOf(uuid)).mapNotNull { unitByModule[it] }.distinct()
+
+    /**
+     * Every module of the opted-in builds, including those that get no make (devkits, `compile="ext"`, modules
+     * generated elsewhere).
+     */
     val allModules: Collection<ModuleDescriptor> get() = modules.values
 
-    private fun ModuleDescriptor.isMade() = kind != ModuleKind.DEVKIT && javaCompile != JavaCompile.EXT
+    /** UUIDs of [allModules]. */
+    val moduleIds: Set<String> get() = modules.keys
+
+    private fun ModuleDescriptor.isMade() =
+        kind != ModuleKind.DEVKIT && javaCompile != JavaCompile.EXT && uuid !in generatedElsewhere
 
     private fun internal(id: String): String? = ownerOf[id] ?: id.takeIf { it in modules }
 
