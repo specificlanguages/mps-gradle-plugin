@@ -275,6 +275,16 @@ The plugin exposes a task type to run Ant scripts, named `com.specificlanguages.
 run arbitrary targets of arbitrary Ant scripts. When the plugin is applied, all `RunAnt` tasks are pre-configured with
 conventions for running MPS build scripts.
 
+`RunAnt` writes `pathProperties` and `valueProperties` into a property file in the task's temporary directory and passes
+it to Ant with `-propertyfile` rather than as `-D` options, so the Ant command line does not grow with the number of
+properties. Ant treats properties loaded this way like `-D` options: they cannot be overridden by the build script and
+are passed to `<ant>` and `<antcall>` even with `inheritall="false"`.
+
+Each directory in `artifactsDirectories` becomes an `artifacts.<directory name>` property, which is where MPS-generated
+build scripts look for the artifacts of a dependency build project, so the directory name must match the name of the
+build project. All other properties take precedence over these. Only the paths of the directories are task inputs, not
+their contents.
+
 As an example, you can create a Gradle task to invoke `myBuild.xml` and call target `myTarget`:
 
 ```kotlin
@@ -285,6 +295,7 @@ val myTask by tasks.registering(RunAnt::class) {
 
     pathProperties.put("mps_home", file("/my/mps/home"))
     valueProperties.put("version", provider { project.version.toString() })
+    artifactsDirectories.from(file("libs/my.library")) // becomes artifacts.my.library
 
     targets.set(listOf("myTarget")) // no default
 }

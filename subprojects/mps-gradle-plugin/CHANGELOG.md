@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Added
+
+- `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
+  `artifacts.<directory name>` property. Only their paths are task inputs.
+
+### Changed
+
+- `RunAnt` passes `pathProperties` and `valueProperties` to Ant in a property file written to the task's temporary
+  directory instead of as `-D` options, so the Ant command line no longer grows with the number of properties and stays
+  within operating system limits.
+
 ### Fixed
 
 - Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax, which
