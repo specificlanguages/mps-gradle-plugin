@@ -24,10 +24,14 @@ import org.gradle.process.JavaExecSpec
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.nio.file.Files
+import java.util.Properties
 import javax.inject.Inject
 
 /**
  * Forks Ant to run [buildFile] with [targets].
+ *
+ * [pathProperties] and [valueProperties] are written into a property file in the temporary directory of the task and
+ * passed to Ant with `-propertyfile`, so that the Ant command line stays short regardless of the number of properties.
  */
 @DisableCachingByDefault(because = "Needs additional information about inputs and outputs")
 @Incubating
@@ -61,6 +65,28 @@ abstract class RunAnt : DefaultTask() {
      */
     @get:Internal("not considered inputs")
     abstract val pathProperties: MapProperty<String, File>
+
+    /**
+     * Artifacts directories of the build projects that the build script depends on. Each directory `X` is passed to Ant
+     * as the property `artifacts.X`, which is where MPS-generated build scripts look for the artifacts of a dependency
+     * build project named `X`. The name of each directory must therefore match the name of its build project. All
+     * other properties take precedence over these.
+     *
+     * The contents of the directories are not considered task inputs, only their paths are. The task depends on the
+     * tasks that produce the directories.
+     */
+    @get:Internal("only the paths are considered inputs, see artifactsDirectoriesPaths")
+    abstract val artifactsDirectories: ConfigurableFileCollection
+
+    /**
+     * Paths of [artifactsDirectories], as task inputs.
+     *
+     * A plain value rather than a provider mapped from `artifactsDirectories.elements`: Gradle refuses to compute such
+     * a provider when a task producing one of the directories has not run, e.g. because it was excluded with `-x`.
+     */
+    @get:Input
+    protected val artifactsDirectoriesPaths: List<String>
+        get() = artifactsDirectories.files.map { it.path }
 
     /**
      * Value properties (e.g. build numbers, version numbers, etc.). Considered task inputs.
@@ -116,6 +142,8 @@ abstract class RunAnt : DefaultTask() {
         val defaultWorkingDirectory = project.layout.dir(project.provider { temporaryDir.resolve("work") })
         workingDirectory.convention(defaultWorkingDirectory)
 
+        dependsOn(artifactsDirectories)
+
         preserveWorkingDirectory.convention(workingDirectory.zip(defaultWorkingDirectory) { wd, default ->
             wd.asFile != default.asFile
         })
@@ -145,13 +173,29 @@ abstract class RunAnt : DefaultTask() {
     }
 
     private fun buildAntArguments(): List<String?> = buildList {
-        addAll(pathProperties.get().map { "-D${it.key}=${it.value}" })
-        addAll(valueProperties.get().map { "-D${it.key}=${it.value}" })
+        add("-propertyfile")
+        add(writeAntProperties().path)
 
         addAll(options.get())
 
         add("-buildfile")
         add(buildFile.get().toString())
         addAll(targets.get())
+    }
+
+    /**
+     * Writes the properties from [artifactsDirectories], [pathProperties] and [valueProperties]
+     * into a single property file, in increasing order of precedence.
+     */
+    private fun writeAntProperties(): File {
+        val properties = Properties()
+        artifactsDirectories.files.forEach { properties.setProperty("artifacts.${it.name}", it.path) }
+        pathProperties.get().forEach { (name, file) -> properties.setProperty(name, file.path) }
+        valueProperties.get().forEach { (name, value) -> properties.setProperty(name, value) }
+
+        val file = temporaryDir.resolve("ant.properties")
+        file.outputStream().use { properties.store(it, null) }
+        logger.info("Ant properties written to {}", file)
+        return file
     }
 }

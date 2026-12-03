@@ -55,6 +55,8 @@ public class com/specificlanguages/mps/MpsPlugin : org/gradle/api/Plugin {
 public abstract class com/specificlanguages/mps/RunAnt : org/gradle/api/DefaultTask {
 	public fun <init> ()V
 	public final fun build ()V
+	public abstract fun getArtifactsDirectories ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	protected final fun getArtifactsDirectoriesPaths ()Ljava/util/List;
 	public abstract fun getBuildFile ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getEnvironment ()Lorg/gradle/api/provider/MapProperty;
