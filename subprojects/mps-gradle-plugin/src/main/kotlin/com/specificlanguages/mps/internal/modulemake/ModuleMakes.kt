@@ -39,6 +39,8 @@ internal class ModuleMakes(
     private val generateBuildScripts: TaskProvider<out Task>,
     private val mpsLibraries: NamedDomainObjectProvider<ResolvableConfiguration>,
     private val workerConfiguration: NamedDomainObjectProvider<Configuration>,
+    /** Fingerprint of the MPS distribution, see [MpsModuleMake.mpsDistribution]. */
+    private val mpsDistribution: FileCollection,
 ) {
     private var enabled = false
     private val makeTasksByBuild = mutableMapOf<String, List<TaskProvider<MpsModuleMake>>>()
@@ -79,6 +81,7 @@ internal class ModuleMakes(
             throw GradleException(e.message ?: e.toString(), e)
         }
 
+        val allOutputDirectories = graph.allModules.flatMap { it.allModules }.flatMap { it.outputDirectories() }.toSet()
         val libraryRoots = libraryRoots()
         val workerClasspath = project.files(workerCodeLocation(), workerConfiguration)
         val workerTemporaryDirectory = project.layout.buildDirectory.dir("tmp/mpsModuleMake")
@@ -93,14 +96,19 @@ internal class ModuleMakes(
                 description = "Generates and compiles ${unit.targets.joinToString { it.name }}."
 
                 targetDescriptors.from(unit.targets.map { it.file })
-                targetModels.from(unit.targets.flatMap { target -> target.allModules.flatMap { it.modelRootDirectories } }.distinct())
+                targetSources.from(sources(unit.targets, allOutputDirectories))
                 closureDescriptors.from(unit.closure.map { it.file }.distinct())
-                outputDirectories.from(unit.targets.flatMap { target -> target.allModules.flatMap { it.outputDirectories() } })
+                closureSources.from(sources(unit.closure, allOutputDirectories))
+                closureOutputs.from(unit.closure.flatMap { it.allModules }.flatMap { it.outputDirectories() })
+                outputDirectories.set(unit.targets.flatMap { it.allModules }.fold(mapOf<String, File>()) { result, module ->
+                    result + module.namedOutputDirectories()
+                })
 
                 generatorOptions.set(buildProject.generatorOptions)
                 javaLevel.set(buildProject.javaLevel)
 
                 mpsHome.set(mpsDefaults.mpsHome)
+                mpsDistribution.from(this@ModuleMakes.mpsDistribution)
                 javaLauncher.set(mpsDefaults.javaLauncher)
                 pathVariables.set(mpsDefaults.pathVariables)
                 this.libraryRoots.from(libraryRoots)
@@ -193,6 +201,25 @@ internal class ModuleMakes(
             throw GradleException("Could not parse ${file.path} ($what): ${e.message}", e)
         }
     }
+
+    private val sourcesByModule = mutableMapOf<String, FileCollection>()
+
+    /**
+     * Model roots and Java libraries of [modules] and their generators. Output folders of any module are left out of
+     * model roots that contain them.
+     */
+    private fun sources(modules: List<ModuleDescriptor>, outputDirectories: Set<File>): FileCollection =
+        project.files(modules.flatMap { it.allModules }.map { module ->
+            sourcesByModule.getOrPut(module.uuid) {
+                project.files(module.modelRootDirectories.map { root ->
+                    if (root.name.endsWith(".jar")) root
+                    else project.fileTree(root) {
+                        outputDirectories.filter { it != root && it.startsWith(root) }
+                            .forEach { exclude(it.relativeTo(root).invariantSeparatorsPath + "/**") }
+                    }
+                } + module.libraries)
+            }
+        })
 
     /** Reads [file] through Gradle so that it becomes a configuration cache input. */
     private fun readBytes(file: File): ByteArray =
