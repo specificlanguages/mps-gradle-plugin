@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **Breaking:** `setup` no longer builds the other projects of the build that a project depends on. Their sources are
+  expected to be added to the MPS project as project libraries.
+- **Breaking:** Other projects of the build that a project depends on are no longer extracted into `build/dependencies`.
+  MPS build scripts use their artifacts directories instead, see
+  [Internal dependencies](README.md#internal-dependencies-on-other-projects).
 - `RunAnt` passes `pathProperties` and `valueProperties` to Ant in a property file written to the task's temporary
   directory instead of as `-D` options, so the Ant command line no longer grows with the number of properties and stays
   within operating system limits.

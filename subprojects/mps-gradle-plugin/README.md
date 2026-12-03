@@ -118,6 +118,23 @@ There is no `implementation` configuration because MPS does not support hiding i
 consumers at the moment. For example, the consumer's build script has to specify the location of every transitive
 dependency of each library it consumes.
 
+External libraries are extracted into `mpsDefaults.mpsLibrariesDirectory` (`build/dependencies` by default).
+
+### Internal dependencies (on other projects)
+
+A dependency can also point at another project of the same Gradle build (e.g. `api(project(":other"))`, also known as a
+_project dependency_). The plugin recognizes such dependencies and treats them specially in the following ways:
+
+- `setup` does not build project dependencies: it assumes that the consuming project has the sources of the other
+  project added as a project library, so that it can be opened without building that project first.
+- `setup` does extract the external libraries of the whole dependency graph (including transitive dependencies), and
+  runs `setup` of each project listed directly in `api` or `testImplementation` (to download and extract bundled JARs).
+- MPS build scripts do require the dependencies to be built. Each project exposes the `buildArtifactsDirectory` of its
+  published main builds to other projects. Tasks that run those scripts with Ant depend on assembling these artifacts.
+  They receive the location of each directory explicitly, as an Ant property named `artifacts.<directory name>`,
+  overriding any value that may be set or computed in the MPS-generated build script. For this to work, the directory
+  name must match the name of the MPS build project, which is usually the case.
+
 ## Describing MPS build scripts
 
 Example:
@@ -214,8 +231,10 @@ Version numbers are stripped from the downloaded files to reduce the number of c
 Based on the above configuration, the plugin creates the following tasks:
 
 - `generateBuildScripts` – runs the MPS generator to generate Ant files for all specified build scripts.
-- `setup` – depends on tasks necessary to be able to open the project in MPS, such as downloading external MPS
-  dependencies and bundled dependencies.
+- `setup` – depends on tasks necessary to be able to open the project in MPS: downloading external MPS dependencies,
+  bundled dependencies, and `setup` of other projects this project depends on (see
+  [Internal dependencies](#internal-dependencies-on-other-projects)).
+- `resolveMpsLibraries` – downloads external MPS libraries and extracts them into `mpsDefaults.mpsLibrariesDirectory`.
 - `zip` – packages all artifacts of published main builds into a zip file.
 - `cleanMpsGenerated` – deletes directories with MPS-generated files (`source_gen`, `source_gen.caches`, `classes_gen`,
   `test_gen`, `test_gen.caches`) found in the `mpsProjectDirectory` of any MPS build. Symbolic links, hidden
@@ -231,7 +250,8 @@ For each entry in `bundledDependencies` the following task is created:
 For each build script in `mpsBuilds` the following tasks are created:
 
 - `generate<Name>` – runs the `generate` Ant target of a single build script. Depends on the `assemble` targets of its
-  build script dependencies.
+  build script dependencies and on the `assemble<Name>` tasks of published main builds of other projects this project
+  depends on (see [Internal dependencies](#internal-dependencies-on-other-projects)).
 - `assemble<Name>` (main build scripts only) – runs the `clean` and `assemble` targets of the generated build script, in
   that order.
 - `check<Name>` (test build scripts only) – runs the `clean` and `check` targets of the generated build script, in that
@@ -310,6 +330,8 @@ Pre-configured conventions include:
   - add paths for `mps_home`, `mps.home`, `build.jna.library.path` properties, based on `mpsDefaults.mpsHome`,
   - add properties to place MPS caches and logs underneath the task's temporary directory,
   - add all properties from `mpsDefaults.pathVariables`
+- `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the published main builds of
+  project dependencies
 
 ## Publishing
 
@@ -355,7 +377,8 @@ The following properties can be customized:
   means.
 - `javaLauncher` – uses the JVM from the `jbr` configuration by default. Override to use a different Java runtime.
 - `antClasspath` – uses the Ant distribution bundled with MPS by default. Override to use a different Ant version.
-- `mpsLibrariesDirectory` – the directory where downloaded MPS libraries from the `api` configuration will be extracted.
+- `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api` and
+  `testImplementation` configurations will be extracted.
 - `pathVariables` – can be used to specify custom path variables. These are added to the MPS environment for the
   `generateBuildScripts` task and passed as Ant properties to all `RunAnt` tasks.
 

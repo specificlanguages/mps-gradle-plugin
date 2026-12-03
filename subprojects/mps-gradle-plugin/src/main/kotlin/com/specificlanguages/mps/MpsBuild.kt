@@ -52,6 +52,8 @@ abstract class MpsBuild(
     fun dependsOn(vararg builds: MainBuild) {
         dependencies.addAll(*builds)
     }
+
+    internal abstract fun antTasks(): List<TaskProvider<out RunAnt>>
 }
 
 abstract class MainBuild @Inject constructor(
@@ -72,6 +74,8 @@ abstract class MainBuild @Inject constructor(
     init {
         published.convention(true)
     }
+
+    override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(generateTask, assembleTask)
 }
 
 abstract class TestBuild @Inject constructor(
@@ -81,4 +85,6 @@ abstract class TestBuild @Inject constructor(
      * In MPS-generated Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
      */
     val assembleAndCheckTask: TaskProvider<out RunAnt>
-) : MpsBuild(generateTask)
+) : MpsBuild(generateTask) {
+    override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(generateTask, assembleAndCheckTask)
+}
