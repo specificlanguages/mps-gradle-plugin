@@ -35,6 +35,18 @@ private val BUILD_MPS_SOLUTION = MetaId(LANG_BUILD_MPS, 3189788309731840247L)
 private val BUILD_MPS_LANGUAGE = MetaId(LANG_BUILD_MPS, 3189788309731840248L)
 private val BUILD_MPS_DEVKIT = MetaId(LANG_BUILD_MPS, 322010710375794190L)
 
+private val BUILD_MPS_MODULE_RESOURCES = MetaId(LANG_BUILD_MPS, 763829979718664966L)
+private const val BUILD_MPS_MODULE_RESOURCES_FILES = 763829979718664967L
+private val BUILD_INPUT_FILES = MetaId(LANG_BUILD, 5248329904287794596L)
+private const val BUILD_INPUT_FILES_DIR = 5248329904287794598L
+private const val BUILD_INPUT_FILES_SELECTORS = 5248329904287794679L
+private val BUILD_FILE_INCLUDE_SELECTOR = MetaId(LANG_BUILD, 5248329904288051100L)
+private const val BUILD_FILE_INCLUDE_SELECTOR_PATTERN = 5248329904288051101L
+private val BUILD_FILE_INCLUDES_SELECTOR = MetaId(LANG_BUILD, 8654221991637384182L)
+private const val BUILD_FILE_INCLUDES_SELECTOR_PATTERN = 8654221991637384184L
+private val BUILD_FILE_EXCLUDE_SELECTOR = MetaId(LANG_BUILD, 5248329904288051111L)
+private const val BUILD_FILE_EXCLUDE_SELECTOR_PATTERN = 5248329904288051112L
+
 private val BUILD_MPS_GENERATOR_OPTIONS = MetaId(LANG_BUILD_MPS, 4297162197620964123L)
 private const val GENERATOR_OPTIONS_STRICT = 4297162197620978188L
 private const val GENERATOR_OPTIONS_PARALLEL = 4297162197620978190L
@@ -62,7 +74,21 @@ internal data class GeneratorOptions(
 
 internal enum class BuildModuleKind { LANGUAGE, SOLUTION, DEVKIT }
 
-internal data class BuildModuleEntry(val name: String, val kind: BuildModuleKind, val descriptor: File)
+/**
+ * Files selected from [directory] by Ant-style patterns, like an Ant `<fileset>`. No includes select every file.
+ */
+internal data class BuildFileSet(val directory: File, val includes: List<String>, val excludes: List<String>)
+
+internal data class BuildModuleEntry(
+    val name: String,
+    val kind: BuildModuleKind,
+    val descriptor: File,
+    /**
+     * Resources of the module and its generators (`BuildMps_ModuleResources`): files such as icons that the build
+     * packages with the module and that models may refer to.
+     */
+    val resources: List<BuildFileSet> = emptyList(),
+)
 
 /** A `BuildProject` root of a build model, with the parts the plugin needs. */
 internal data class BuildProjectInfo(
@@ -133,7 +159,12 @@ internal fun readBuildProjects(
         val moduleName = node.property(INAMED_NAME) ?: node.id
         val pathNode = node.child(BUILD_MPS_ABSTRACT_MODULE_PATH)
             ?: throw MpsFileFormatException("$modelFileName: module $moduleName of build project $name has no path")
-        BuildModuleEntry(moduleName, kind, pathOf(pathNode, "module $moduleName"))
+        val resources = node.descendants().filter { it.concept == BUILD_MPS_MODULE_RESOURCES }.mapNotNull { resource ->
+            resource.child(BUILD_MPS_MODULE_RESOURCES_FILES)?.let { files ->
+                fileSet(files, "resources of module $moduleName", modelFileName) { path, context -> pathOf(path, context) }
+            }
+        }.toList()
+        BuildModuleEntry(moduleName, kind, pathOf(pathNode, "module $moduleName"), resources)
     }
 
     val generatorOptions = parts.firstOrNull { it.concept == BUILD_MPS_GENERATOR_OPTIONS }?.let { options ->
@@ -186,6 +217,44 @@ private fun resolveMacro(
     resolved[macroName] = value
     return value
 }
+
+/**
+ * Reads a `BuildInputFiles` node. Selectors other than include and exclude patterns are ignored, which can only select
+ * more files.
+ */
+private fun fileSet(
+    files: ModelNode,
+    context: String,
+    modelFileName: String,
+    pathOf: (ModelNode, String) -> File,
+): BuildFileSet {
+    if (files.concept != BUILD_INPUT_FILES) {
+        throw MpsFileFormatException(
+            "$modelFileName: $context use an unsupported file set (concept ${files.concept.concept} of language " +
+                    "${files.concept.language})"
+        )
+    }
+    val directory = files.child(BUILD_INPUT_FILES_DIR)
+        ?: throw MpsFileFormatException("$modelFileName: $context have no directory")
+    val includes = mutableListOf<String>()
+    val excludes = mutableListOf<String>()
+    for (selector in files.children(BUILD_INPUT_FILES_SELECTORS)) {
+        when (selector.concept) {
+            BUILD_FILE_INCLUDE_SELECTOR -> includes += antPatterns(selector.property(BUILD_FILE_INCLUDE_SELECTOR_PATTERN))
+            BUILD_FILE_INCLUDES_SELECTOR -> includes += antPatterns(selector.property(BUILD_FILE_INCLUDES_SELECTOR_PATTERN))
+            BUILD_FILE_EXCLUDE_SELECTOR -> excludes += antPatterns(selector.property(BUILD_FILE_EXCLUDE_SELECTOR_PATTERN))
+        }
+    }
+    return BuildFileSet(pathOf(directory, context), includes, excludes)
+}
+
+/**
+ * Splits an Ant pattern list (separated by commas or spaces). A pattern ending in `/` matches everything below, as in
+ * Ant.
+ */
+private fun antPatterns(patterns: String?): List<String> =
+    patterns.orEmpty().split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+        .map { if (it.endsWith("/") || it.endsWith("\\")) "$it**" else it }
 
 private fun compositePath(pathNode: ModelNode): String {
     val segments = mutableListOf<String>()

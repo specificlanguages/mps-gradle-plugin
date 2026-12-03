@@ -239,13 +239,14 @@ makes run while `generateBuildScripts` runs, except the makes of modules that th
 it.
 
 Module makes are cacheable. Their inputs are the sources (descriptors and model roots) of their modules and of the
-modules of the project they need, the output folders of those modules' makes, packaged libraries, the MPS distribution
-(the archive it was extracted from, or the `lib` and `plugins` folders of an `mpsDefaults.mpsHome` set by the build),
-the JDK, the worker code, and the generator options and Java level of the build. File inputs are compared by paths
-relative to their roots, so a checkout at another location can take module makes from the build cache. Values of path
-variables are not inputs. Files that models refer to outside of model roots (for example icons) are not inputs either. A
-module make deletes its output folders (`source_gen`, `source_gen.caches`, `classes_gen`, `test_gen`, `test_gen.caches`,
-and the same under `generator/`) before it runs, and each folder is cached as a whole.
+modules of the project they need, the resources the build models declare for those modules (for example `icons/**`), the
+output folders of those modules' makes, packaged libraries, the MPS distribution (the archive it was extracted from, or
+the `lib` and `plugins` folders of an `mpsDefaults.mpsHome` set by the build), the JDK, the worker code, and the
+generator options and Java level of the build. File inputs are compared by paths relative to their roots, so a checkout
+at another location can take module makes from the build cache. Values of path variables are not inputs. Files that
+models refer to are inputs only if they are among these resources. A module make deletes its output folders
+(`source_gen`, `source_gen.caches`, `classes_gen`, `test_gen`, `test_gen.caches`, and the same under `generator/`)
+before it runs, and each folder is cached as a whole.
 
 Test builds keep using the Ant `generate` target.
 

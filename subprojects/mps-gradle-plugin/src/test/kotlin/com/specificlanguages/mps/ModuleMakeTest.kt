@@ -102,7 +102,7 @@ class ModuleMakeTest {
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
     }
     @Test
-    fun `module makes are taken from the build cache, also in a copy at another path`(@TempDir tempDir: File) {
+    fun `module makes are taken from the build cache, also in a copy at another path, until a resource changes`(@TempDir tempDir: File) {
         val buildCache = tempDir.resolve("build-cache")
         fun prepare(projectDir: File) {
             TEST_PROJECT_DIR.copyRecursively(projectDir)
@@ -136,5 +136,9 @@ class ModuleMakeTest {
         val relocated = tempDir.resolve("second/nested/mps-json")
         prepare(relocated)
         assertEquals(TaskOutcome.FROM_CACHE, make(relocated))
+
+        // The build model declares `icons/**` as resources of the language.
+        relocated.resolve("languages/com.specificlanguages.json/icons/new.svg").apply { parentFile.mkdirs() }.writeText("<svg/>")
+        assertEquals(TaskOutcome.SUCCESS, make(relocated))
     }
 }

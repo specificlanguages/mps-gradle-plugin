@@ -45,6 +45,8 @@ internal class ModuleMakes(
     private var enabled = false
     private val makeTasksByBuild = mutableMapOf<String, List<TaskProvider<MpsModuleMake>>>()
     private val buildsWithBuildSolutions = mutableSetOf<String>()
+    /** Resources declared for modules in the build models, by module UUID. */
+    private val resourcesByModule = mutableMapOf<String, List<BuildFileSet>>()
 
     /** The tasks the `generate<Name>` lifecycle task of [build] depends on. */
     fun generateDependencies(build: MpsBuild): List<TaskProvider<out Task>> =
@@ -65,7 +67,11 @@ internal class ModuleMakes(
         for (build in mpsBuilds.filterIsInstance<MainBuild>().sortedBy { it.name }) {
             val buildProject = readBuildProject(build)
             buildProjects[build.name] = buildProject
-            modulesByBuild[build.name] = buildProject.modules.map { readDescriptor(it.descriptor, "module ${it.name} of build ${build.name}") }
+            modulesByBuild[build.name] = buildProject.modules.map { entry ->
+                readDescriptor(entry.descriptor, "module ${entry.name} of build ${build.name}").also {
+                    resourcesByModule[it.uuid] = entry.resources
+                }
+            }
         }
 
         // `generateBuildScripts` generates the build solutions of all builds, so they get no make of their own.
@@ -205,19 +211,23 @@ internal class ModuleMakes(
     private val sourcesByModule = mutableMapOf<String, FileCollection>()
 
     /**
-     * Model roots and Java libraries of [modules] and their generators. Output folders of any module are left out of
-     * model roots that contain them.
+     * Model roots and Java libraries of [modules] and their generators, and the resources the build models declare for
+     * [modules]. Output folders of any module are left out.
      */
     private fun sources(modules: List<ModuleDescriptor>, outputDirectories: Set<File>): FileCollection =
         project.files(modules.flatMap { it.allModules }.map { module ->
             sourcesByModule.getOrPut(module.uuid) {
-                project.files(module.modelRootDirectories.map { root ->
-                    if (root.name.endsWith(".jar")) root
-                    else project.fileTree(root) {
-                        outputDirectories.filter { it != root && it.startsWith(root) }
-                            .forEach { exclude(it.relativeTo(root).invariantSeparatorsPath + "/**") }
+                fun tree(directory: File, includes: List<String> = emptyList(), excludes: List<String> = emptyList()) =
+                    project.fileTree(directory) {
+                        include(includes)
+                        exclude(excludes)
+                        outputDirectories.filter { it != directory && it.startsWith(directory) }
+                            .forEach { exclude(it.relativeTo(directory).invariantSeparatorsPath + "/**") }
                     }
-                } + module.libraries)
+
+                val modelRoots = module.modelRootDirectories.map { root -> if (root.name.endsWith(".jar")) root else tree(root) }
+                val resources = resourcesByModule[module.uuid].orEmpty().map { tree(it.directory, it.includes, it.excludes) }
+                project.files(modelRoots + module.libraries + resources)
             }
         })
 

@@ -26,7 +26,8 @@ class BuildModelTest {
             listOf(
                 BuildModuleEntry(
                     "com.specificlanguages.json", BuildModuleKind.LANGUAGE,
-                    fixture.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")
+                    fixture.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl"),
+                    listOf(BuildFileSet(fixture.resolve("languages/com.specificlanguages.json"), listOf("icons/**"), emptyList())),
                 ),
                 BuildModuleEntry(
                     "com.specificlanguages.json.build", BuildModuleKind.SOLUTION,
@@ -56,6 +57,17 @@ class BuildModelTest {
 
         val overridden = readBuildProjects(model, "macros.mps", base, mapOf("home" to File("/elsewhere"))).single()
         assertEquals(File("/elsewhere/code/modules/a/a.msd"), overridden.modules.single().descriptor)
+    }
+
+    @Test
+    fun `reads module resources with include and exclude patterns`() {
+        val model = parseModelXml(macroModel.toByteArray(), "macros.mps")
+
+        val module = readBuildProjects(model, "macros.mps", File("/work/code/build/solution"), emptyMap()).single().modules.single()
+        assertEquals(
+            listOf(BuildFileSet(File("/work/code/modules/a"), listOf("icons/**", "resources/**", "extra/**"), listOf("icons/tmp/**"))),
+            module.resources
+        )
     }
 
     @Test
@@ -115,6 +127,16 @@ class BuildModelTest {
                     <property id="8618885170173601779" name="head" index="f" />
                     <child id="8618885170173601778" name="tail" index="g" />
                   </concept>
+                  <concept id="5248329904287794596" name="BuildInputFiles" index="if">
+                    <child id="5248329904287794598" name="dir" index="id" />
+                    <child id="5248329904287794679" name="selectors" index="is" />
+                  </concept>
+                  <concept id="8654221991637384182" name="BuildFileIncludesSelector" index="in">
+                    <property id="8654221991637384184" name="pattern" index="ip" />
+                  </concept>
+                  <concept id="5248329904288051111" name="BuildFileExcludeSelector" index="ex">
+                    <property id="5248329904288051112" name="pattern" index="ep" />
+                  </concept>
                   <concept id="927724900262033858" name="BuildSource_JavaOptions" index="jo">
                     <property id="6998860900671147996" name="javaLevel" index="jl" />
                   </concept>
@@ -132,6 +154,12 @@ class BuildModelTest {
                     <child id="322010710375956261" name="path" index="ap" />
                   </concept>
                   <concept id="3189788309731840247" name="BuildMps_Solution" index="s" />
+                  <concept id="5253498789149381388" name="BuildMps_Module" index="mo">
+                    <child id="5253498789149547825" name="sources" index="so" />
+                  </concept>
+                  <concept id="763829979718664966" name="BuildMps_ModuleResources" index="rs">
+                    <child id="763829979718664967" name="files" index="rf" />
+                  </concept>
                   <concept id="4297162197620964123" name="BuildMps_GeneratorOptions" index="go">
                     <property id="4297162197620978188" name="strict" index="g1" />
                     <property id="4297162197620978190" name="parallel" index="g2" />
@@ -172,6 +200,28 @@ class BuildModelTest {
                   <property role="nn" value="group" />
                   <node concept="s" id="a" role="gm">
                     <property role="nn" value="a" />
+                    <node concept="rs" id="r1" role="so">
+                      <node concept="if" id="r2" role="rf">
+                        <node concept="mr" id="r3" role="id">
+                          <ref role="mm" node="code" resolve="code" />
+                          <node concept="c" id="r4" role="e">
+                            <property role="f" value="modules" />
+                            <node concept="c" id="r5" role="g">
+                              <property role="f" value="a" />
+                            </node>
+                          </node>
+                        </node>
+                        <node concept="in" id="r6" role="is">
+                          <property role="ip" value="icons/**, resources/**" />
+                        </node>
+                        <node concept="in" id="r7" role="is">
+                          <property role="ip" value="extra/" />
+                        </node>
+                        <node concept="ex" id="r8" role="is">
+                          <property role="ep" value="icons/tmp/**" />
+                        </node>
+                      </node>
+                    </node>
                     <node concept="mr" id="a1" role="ap">
                       <ref role="mm" node="code" resolve="code" />
                       <node concept="c" id="a2" role="e">
