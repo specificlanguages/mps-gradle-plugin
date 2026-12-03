@@ -330,8 +330,8 @@ Pre-configured conventions include:
   - add paths for `mps_home`, `mps.home`, `build.jna.library.path` properties, based on `mpsDefaults.mpsHome`,
   - add properties to place MPS caches and logs underneath the task's temporary directory,
   - add all properties from `mpsDefaults.pathVariables`
-- `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the published main builds of
-  project dependencies
+- `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the builds of the same project that
+  the build depends on and of the published main builds of project dependencies
 
 ## Publishing
 

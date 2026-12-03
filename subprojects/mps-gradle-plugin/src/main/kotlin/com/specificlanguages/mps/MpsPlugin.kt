@@ -150,7 +150,7 @@ open class MpsPlugin @Inject constructor(
 
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
-            configureProjectDependencies(mpsBuilds, mpsLibraries)
+            configureProjectDependencies(mpsBuilds, mpsLibraries, providers)
 
             configureMbeddrIntegration(project, mpsDefaults)
 

@@ -195,11 +195,19 @@ class ProjectDependenciesTest {
     }
 
     @Test
-    fun `Ant tasks receive artifacts properties for project dependencies`() {
-        val lines = runEchoingGenerateMain(listOf("artifacts.bLibs"))
+    fun `Ant tasks receive artifacts properties for project dependencies and builds they depend on`() {
+        val lines = runEchoingGenerateMain(listOf(
+            "artifacts.bLibs", "artifacts.lib", "artifacts.base", "artifacts.other", "artifacts.main"
+        ))
 
         val root = projectDir.canonicalFile
-        assertThat(lines, hasItem("[echo] artifacts.bLibs=${root.resolve("b/build/artifacts/bLibs").path}"))
+        assertThat(lines, hasItems(
+            "[echo] artifacts.bLibs=${root.resolve("b/build/artifacts/bLibs").path}",
+            "[echo] artifacts.lib=${root.resolve("a/build/artifacts/lib").path}",
+            "[echo] artifacts.base=${root.resolve("a/build/artifacts/base").path}",
+            "[echo] artifacts.other=${'$'}{artifacts.other}",
+            "[echo] artifacts.main=${'$'}{artifacts.main}",
+        ))
     }
 
     @Test
