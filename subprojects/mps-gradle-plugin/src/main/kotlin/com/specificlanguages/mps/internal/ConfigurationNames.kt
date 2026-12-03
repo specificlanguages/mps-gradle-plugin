@@ -19,6 +19,13 @@ internal class ConfigurationNames {
         const val TEST_IMPLEMENTATION = "testImplementation"
 
         /**
+         * MPS libraries whose modules the packaged artifacts of this project contain (dependency scope). They are
+         * used to build this project like [API] libraries but are not visible to the consumers of this project and
+         * are not published as its dependencies. Their own dependencies are not published either.
+         */
+        const val EMBEDDED = "embedded"
+
+        /**
          * All MPS libraries that have to be downloaded and extracted to build this project and run its tests
          * (resolvable).
          */

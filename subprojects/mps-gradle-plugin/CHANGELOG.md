@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `embedded` configuration for MPS libraries that the package of the project contains. They are not published as its
+  dependencies, see [Embedded dependencies](README.md#embedded-dependencies).
 - MPS build scripts find dependencies without having to specify their location. This makes it possible to use transitive
   dependencies in MPS versions that contain the fix for
   [MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies) (2026.1 and
