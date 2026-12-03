@@ -5,7 +5,7 @@ import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
 import com.specificlanguages.mps.internal.ARTIFACT_DIRECTORIES_VARIANT
 import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.configureMbeddrIntegration
-import com.specificlanguages.mps.internal.configureProjectDependencies
+import com.specificlanguages.mps.internal.configureArtifactsDirectories
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
 import com.specificlanguages.mps.internal.registerArtifactDirectoriesVariant
@@ -109,7 +109,7 @@ open class MpsPlugin @Inject constructor(
 
             val resolveMpsLibraries = tasks.register("resolveMpsLibraries", Sync::class.java) {
                 // Project dependencies are skipped: setup expects their sources to be MPS project libraries, and the
-                // Ant tasks use their artifacts directories directly (see configureProjectDependencies), so they don't
+                // Ant tasks use their artifacts directories directly (see configureArtifactsDirectories), so they don't
                 // need to be zipped and unzipped.
                 val externalLibraries = mpsLibraries.map { cfg ->
                     cfg.incoming.artifactView { componentFilter { it !is ProjectComponentIdentifier } }.files
@@ -150,7 +150,7 @@ open class MpsPlugin @Inject constructor(
 
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
-            configureProjectDependencies(mpsBuilds, mpsLibraries, providers)
+            configureArtifactsDirectories(mpsBuilds, mpsLibraries, resolveMpsLibraries, providers)
 
             configureMbeddrIntegration(project, mpsDefaults)
 

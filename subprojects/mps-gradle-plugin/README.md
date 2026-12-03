@@ -114,11 +114,19 @@ dependencies {
 
 Test-only dependencies will not be listed in the published POM file.
 
-There is no `implementation` configuration because MPS does not support hiding implementation dependencies from
-consumers at the moment. For example, the consumer's build script has to specify the location of every transitive
-dependency of each library it consumes.
+There is no `implementation` configuration because MPS cannot hide implementation dependencies from consumers: to
+generate and compile a consumer, MPS loads every module that its modules depend on, directly or indirectly, so the
+consumer needs the artifacts of every library in the dependency graph.
 
 External libraries are extracted into `mpsDefaults.mpsLibrariesDirectory` (`build/dependencies` by default).
+
+MPS build scripts find the extracted libraries and the other projects they depend on without additional configuration:
+there is no need to define path variables for them or to specify their location in the build model. With MPS versions
+that contain the fix for
+[MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies) (2026.1 and
+later), build models may also leave out the build projects that they only reach through other dependencies. To use a
+different location for the artifacts of a dependency build project `X`, set `artifacts.X` in
+`mpsDefaults.pathVariables`.
 
 ### Internal dependencies (on other projects)
 
@@ -129,11 +137,9 @@ _project dependency_). The plugin recognizes such dependencies and treats them s
   project added as a project library, so that it can be opened without building that project first.
 - `setup` does extract the external libraries of the whole dependency graph (including transitive dependencies), and
   runs `setup` of each project listed directly in `api` or `testImplementation` (to download and extract bundled JARs).
-- MPS build scripts do require the dependencies to be built. Each project exposes the `buildArtifactsDirectory` of its
-  published main builds to other projects. Tasks that run those scripts with Ant depend on assembling these artifacts.
-  They receive the location of each directory explicitly, as an Ant property named `artifacts.<directory name>`,
-  overriding any value that may be set or computed in the MPS-generated build script. For this to work, the directory
-  name must match the name of the MPS build project, which is usually the case.
+- MPS build scripts do require the dependencies to be built. Tasks that run those scripts with Ant depend on assembling
+  the published main builds of the other projects, and the scripts use their artifacts directly from their
+  `buildArtifactsDirectory`.
 
 ## Describing MPS build scripts
 
@@ -169,8 +175,9 @@ For each build script (`BuildProject` MPS root), specify:
 - `mpsProjectDirectory` – the MPS project directory (if different from the Gradle project directory).
 - `buildArtifactsDirectory` – the directory where the build places (or should place) its artifacts. By default, this is
   `build/artifacts/<BuildProject.name>`, where `BuildProject.name` is the name of the build project root node. However,
-  it has to be specified explicitly because the plugin does not read MPS build models. Ant property `build.layout` will
-  be set to this directory when the corresponding Ant script is executed.
+  it has to be specified explicitly because the plugin does not read MPS build models. The name of the directory must
+  match the name of the build project because build scripts that depend on this build find its artifacts by that name.
+  Ant property `build.layout` will be set to this directory when the corresponding Ant script is executed.
 - `buildSolutionDescriptor` – the path to the descriptor of the build solution (the `.msd` file).
 - `buildFile` – the path to the Ant script generated from the MPS build project.
 
@@ -330,8 +337,8 @@ Pre-configured conventions include:
   - add paths for `mps_home`, `mps.home`, `build.jna.library.path` properties, based on `mpsDefaults.mpsHome`,
   - add properties to place MPS caches and logs underneath the task's temporary directory,
   - add all properties from `mpsDefaults.pathVariables`
-- `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the builds of the same project that
-  the build depends on and of the published main builds of project dependencies
+- `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the builds that the build depends
+  on, and the top-level directories of the extracted external libraries
 
 ## Publishing
 
