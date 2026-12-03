@@ -46,8 +46,16 @@ internal data class ModuleDescriptor(
     /** The `classes` path of the Java facet with `${module}` expanded. */
     val classesDirectory: File? = null,
     val hasTestsFacet: Boolean = false,
-    /** Directories that model roots of the module point to. */
+    /**
+     * Directories (or jars) that model roots of the module point to. Paths that start with a path macro other than
+     * `${module}` are left out.
+     */
     val modelRootDirectories: List<File> = emptyList(),
+    /**
+     * Jars and folders of the Java facet's `<library>` entries. Paths that start with a path macro other than
+     * `${module}` are left out.
+     */
+    val libraries: List<File> = emptyList(),
     val exportedLanguages: List<String> = emptyList(),
     val exportedSolutions: List<String> = emptyList(),
     val extendedDevKits: List<String> = emptyList(),
@@ -63,7 +71,16 @@ internal data class ModuleDescriptor(
      * the classes folder (for a language or solution, in the module folder), the classes folder itself, and
      * `test_gen` / `test_gen.caches` for modules with the tests facet.
      */
-    fun outputDirectories(): List<File> {
+    fun outputDirectories(): List<File> = namedOutputDirectories().values.toList()
+
+    /**
+     * [outputDirectories] by name: the module name, a slash and the folder's path relative to [moduleDirectory] (for a
+     * generator, the folder of its language).
+     */
+    fun namedOutputDirectories(): Map<String, File> = computeOutputDirectories()
+        .associateBy { "$name/${it.relativeTo(moduleDirectory).invariantSeparatorsPath}" }
+
+    private fun computeOutputDirectories(): List<File> {
         val outputParent = when (kind) {
             ModuleKind.GENERATOR -> classesDirectory?.parentFile ?: moduleDirectory.resolve("generator")
             else -> moduleDirectory
@@ -108,6 +125,7 @@ internal fun parseModuleDescriptor(file: File, content: ByteArray): ModuleDescri
 private fun readModule(element: Element, file: File, kind: ModuleKind, name: String): ModuleDescriptor {
     val moduleDirectory = file.parentFile
     fun expand(path: String) = File(path.replace("\${module}", moduleDirectory.path)).normalize()
+    fun expandModuleRelative(path: String) = path.takeUnless { it.replace("\${module}", "").contains("\${") }?.let(::expand)
 
     val javaFacet = element.childElements("facets").flatMap { it.childElements("facet") }
         .firstOrNull { it.getAttribute("type") == "java" }
@@ -122,10 +140,15 @@ private fun readModule(element: Element, file: File, kind: ModuleKind, name: Str
         ?: if (kind == ModuleKind.GENERATOR) moduleDirectory.resolve("generator/classes_gen") else moduleDirectory.resolve("classes_gen")
 
     val modelRootDirectories = element.childElements("models").flatMap { it.childElements("modelRoot") }.flatMap { root ->
-        val contentPath = expand(root.getAttribute("contentPath"))
-        val sourceRoots = root.childElements("sourceRoot").map { contentPath.resolve(it.getAttribute("location")).normalize() }
+        val contentPath = expandModuleRelative(root.getAttribute("contentPath")) ?: return@flatMap emptyList()
+        val sourceRoots = root.childElements("sourceRoot").mapNotNull { sourceRoot ->
+            val location = sourceRoot.getAttribute("location")
+            if (location.isNotEmpty()) contentPath.resolve(location).normalize()
+            else expandModuleRelative(sourceRoot.getAttribute("path"))
+        }
         sourceRoots.ifEmpty { listOf(contentPath) }
     }
+    val libraries = javaFacet?.childElements("library").orEmpty().mapNotNull { expandModuleRelative(it.getAttribute("location")) }
 
     return ModuleDescriptor(
         kind = kind,
@@ -148,6 +171,7 @@ private fun readModule(element: Element, file: File, kind: ModuleKind, name: Str
         classesDirectory = classesDirectory,
         hasTestsFacet = element.childElements("facets").flatMap { it.childElements("facet") }.any { it.getAttribute("type") == "tests" },
         modelRootDirectories = modelRootDirectories,
+        libraries = libraries,
     )
 }
 

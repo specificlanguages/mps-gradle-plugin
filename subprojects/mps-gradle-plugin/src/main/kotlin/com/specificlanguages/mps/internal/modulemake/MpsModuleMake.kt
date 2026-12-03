@@ -11,6 +11,7 @@ import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
@@ -22,7 +23,6 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.jvm.toolchain.JavaLauncher
-import org.gradle.work.DisableCachingByDefault
 import org.gradle.process.JavaForkOptions
 import org.gradle.process.ProcessForkOptions
 import org.gradle.api.services.BuildService
@@ -37,8 +37,11 @@ import javax.inject.Inject
 /**
  * Makes (generates and compiles) one MPS module, or the modules of one module cycle, in a long-lived worker process
  * that runs MPS.
+ *
+ * File inputs are fingerprinted by their paths relative to their roots, so that outputs can be taken from the build
+ * cache in a checkout at another location.
  */
-@DisableCachingByDefault(because = "The inputs of a module make are not declared completely yet")
+@CacheableTask
 internal abstract class MpsModuleMake : DefaultTask() {
     @get:Inject
     protected abstract val workerExecutor: WorkerExecutor
@@ -54,17 +57,40 @@ internal abstract class MpsModuleMake : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val targetDescriptors: ConfigurableFileCollection
 
-    /** Model folders of the modules to make. */
+    /** Model roots and Java libraries of the modules to make, without their output folders. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val targetModels: ConfigurableFileCollection
+    abstract val targetSources: ConfigurableFileCollection
 
-    /** Descriptors of the modules of this project the make needs loaded besides the targets. */
-    @get:Internal("not all inputs are declared yet, the task never is up to date")
+    /**
+     * Descriptors of the modules of this project the make needs loaded besides the targets: modules the targets
+     * depend on, the languages they use, and their generators, runtimes and dependencies.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val closureDescriptors: ConfigurableFileCollection
 
+    /**
+     * Model roots and Java libraries of [closureDescriptors]. MPS loads these modules from their models, and interprets
+     * generator templates from them.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val closureSources: ConfigurableFileCollection
+
+    /**
+     * Output folders of [closureDescriptors]: classes the make loads and compiles against, generation checkpoints and
+     * class-loading dependencies (`deps.cp`).
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val closureOutputs: ConfigurableFileCollection
+
+    /**
+     * Folders the make writes, by name. Each is deleted before the make, and folders MPS doesn't write stay absent.
+     */
     @get:OutputDirectories
-    abstract val outputDirectories: ConfigurableFileCollection
+    abstract val outputDirectories: MapProperty<String, File>
 
     @get:Input
     abstract val generatorOptions: Property<GeneratorOptions>
@@ -74,17 +100,27 @@ internal abstract class MpsModuleMake : DefaultTask() {
     @get:Optional
     abstract val javaLevel: Property<String>
 
-    @get:Internal("not all inputs are declared yet, the task never is up to date")
+    @get:Internal("fingerprinted by mpsDistribution")
     abstract val mpsHome: DirectoryProperty
+
+    /**
+     * Fingerprint of the MPS distribution in [mpsHome]: the archive it was extracted from, or the jars and plugins of
+     * the MPS home.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mpsDistribution: ConfigurableFileCollection
 
     /**
      * Folders and jars of packaged artifacts (external libraries, artifacts of builds of other projects). The worker
      * loads the IDEA plugins among them as plugins and the rest as libraries.
      */
-    @get:Internal("not all inputs are declared yet, the task never is up to date")
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val libraryRoots: ConfigurableFileCollection
 
-    @get:Internal("not all inputs are declared yet, the task never is up to date")
+    /** Path macros. Their values are absolute paths; the files they point to are covered by other inputs. */
+    @get:Internal
     abstract val pathVariables: MapProperty<String, File>
 
     /** The worker code (without MPS) and project-loader. */
@@ -101,14 +137,10 @@ internal abstract class MpsModuleMake : DefaultTask() {
     @get:Internal
     abstract val workerTemporaryDirectory: DirectoryProperty
 
-    init {
-        outputs.upToDateWhen { false }
-    }
-
     @TaskAction
     fun make() {
         // MPS compiles only classes that are older than their sources, so stale outputs could suppress compilation.
-        fileSystemOperations.delete { delete(outputDirectories) }
+        fileSystemOperations.delete { delete(outputDirectories.get().values) }
 
         val libraryRootPaths = libraryRoots.files.filter { it.exists() }.map { it.absolutePath }.sorted()
         val macros = pathVariables.get().mapValues { it.value.absolutePath }.toSortedMap()

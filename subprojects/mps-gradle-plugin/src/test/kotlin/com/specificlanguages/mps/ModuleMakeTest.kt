@@ -101,4 +101,40 @@ class ModuleMakeTest {
         }
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
     }
+    @Test
+    fun `module makes are taken from the build cache, also in a copy at another path`(@TempDir tempDir: File) {
+        val buildCache = tempDir.resolve("build-cache")
+        fun prepare(projectDir: File) {
+            TEST_PROJECT_DIR.copyRecursively(projectDir)
+            projectDir.resolve("gradle.properties").outputStream().use {
+                val properties = Properties()
+                properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = CACHE_ROOT.absolutePath
+                properties.store(it, null)
+            }
+            projectDir.resolve("settings.gradle.kts").appendText(
+                "\nbuildCache { local { directory = file(\"${buildCache.invariantSeparatorsPath}\") } }\n"
+            )
+            projectDir.resolve("build.gradle.kts").appendText("\nmpsDefaults { makeModulesSeparately() }\n")
+        }
+        fun make(projectDir: File, vararg tasks: String): TaskOutcome? =
+            GradleRunner.create()
+                .withProjectDir(projectDir)
+                .withPluginClasspath()
+                .withArguments(*tasks, "generateMain", "--build-cache", "--configuration-cache")
+                .build()
+                .task(":make_com.specificlanguages.json")?.outcome
+
+        val first = tempDir.resolve("first/mps-json")
+        prepare(first)
+        assertEquals(TaskOutcome.SUCCESS, make(first))
+        val classes = first.resolve("languages/com.specificlanguages.json/classes_gen")
+        val madeClasses = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }.toSet()
+
+        assertEquals(TaskOutcome.FROM_CACHE, make(first, "cleanMpsGenerated"))
+        assertEquals(madeClasses, classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }.toSet())
+
+        val relocated = tempDir.resolve("second/nested/mps-json")
+        prepare(relocated)
+        assertEquals(TaskOutcome.FROM_CACHE, make(relocated))
+    }
 }

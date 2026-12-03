@@ -15,6 +15,7 @@ import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import org.gradle.api.*
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.file.FileCollection
 import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.Dependency
@@ -167,7 +168,7 @@ open class MpsPlugin @Inject constructor(
             val mpsBuildsHolder = mutableListOf<MpsBuild>()
             val moduleMakes = ModuleMakes(
                 project, mpsBuildsHolder, mpsDefaults, bundledDependencies, resolveMpsLibraries, generateBuildScriptsTask,
-                mpsLibraries, mpsMakeWorkerConfiguration
+                mpsLibraries, mpsMakeWorkerConfiguration, mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache)
             )
 
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask, moduleMakes)
@@ -315,6 +316,22 @@ open class MpsPlugin @Inject constructor(
             isCanBeResolved = true
             isCanBeConsumed = false
         }
+
+    /**
+     * Fingerprint of the MPS distribution in `mpsDefaults.mpsHome`: the distribution archive of the `mps` configuration
+     * if MPS home is where the platform cache extracted it, otherwise the `lib` and `plugins` folders of MPS home.
+     */
+    private fun Project.mpsDistribution(
+        mpsDefaults: MpsDefaultsExtension,
+        mpsConfiguration: Provider<out Configuration>,
+        mpsPlatformCache: MpsPlatformCache
+    ): FileCollection = files(mpsDefaults.mpsHome.map { home ->
+        val directory = home.asFile
+        val extracted = directory.startsWith(mpsPlatformCache.cacheRoot.get().asFile) &&
+                directory == mpsPlatformCache.getMpsRoot(mpsConfiguration).get()
+        if (extracted) mpsPlatformCache.getMpsDistribution(mpsConfiguration).get()
+        else home.asFileTree.matching { include("lib/**", "plugins/**") }
+    })
 
     private fun registerMpsDefaultsExtension(
         extensions: ExtensionContainer,

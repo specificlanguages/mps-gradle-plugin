@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   with one `make_<module>` task per module, or per cycle of modules that depend on each other, which generates and
   compiles the module in a long-lived MPS worker process. The modules, their dependencies and the generator options are
   read from the build models and module descriptors when the project is configured. Test builds keep using Ant. Module
-  makes are not cached and always run.
+  makes are cacheable and relocatable.
 - `generateBuildScripts` no longer blocks other tasks of the project while MPS generates the build scripts.
 
 ### Changed
