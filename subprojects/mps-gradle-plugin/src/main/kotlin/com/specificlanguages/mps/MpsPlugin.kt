@@ -2,10 +2,13 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.jbrtoolchain.JbrToolchainExtension
 import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
+import com.specificlanguages.mps.internal.ARTIFACT_DIRECTORIES_VARIANT
 import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.configureMbeddrIntegration
+import com.specificlanguages.mps.internal.configureProjectDependencies
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
+import com.specificlanguages.mps.internal.registerArtifactDirectoriesVariant
 import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import org.gradle.api.*
@@ -13,6 +16,8 @@ import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.Dependency
+import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.attributes.Usage
 import org.gradle.api.component.SoftwareComponentContainer
 import org.gradle.api.component.SoftwareComponentFactory
@@ -103,8 +108,14 @@ open class MpsPlugin @Inject constructor(
             }
 
             val resolveMpsLibraries = tasks.register("resolveMpsLibraries", Sync::class.java) {
-                dependsOn(mpsLibraries)
-                from(mpsLibraries.map { cfg -> cfg.map(project::zipTree) })
+                // Project dependencies are skipped: setup expects their sources to be MPS project libraries, and the
+                // Ant tasks use their artifacts directories directly (see configureProjectDependencies), so they don't
+                // need to be zipped and unzipped.
+                val externalLibraries = mpsLibraries.map { cfg ->
+                    cfg.incoming.artifactView { componentFilter { it !is ProjectComponentIdentifier } }.files
+                }
+                dependsOn(externalLibraries)
+                from(externalLibraries.map { files -> files.map(project::zipTree) })
 
                 into(mpsDefaults.mpsLibrariesDirectory)
                 group = "build setup"
@@ -114,9 +125,15 @@ open class MpsPlugin @Inject constructor(
             val setupTask = tasks.register("setup") {
                 dependsOn(resolveMpsLibraries)
                 dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
+                dependsOn(Callable {
+                    listOf(apiConfiguration.get(), testImplementationConfiguration.get())
+                        .flatMap { it.dependencies.withType(ProjectDependency::class.java) }
+                        .map { dependency -> if (dependency.path == ":") ":setup" else "${dependency.path}:setup" }
+                        .distinct()
+                })
 
                 group = "build setup"
-                description = "Sets up the project so that it can be opened in MPS."
+                description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
             }
 
             val executeGeneratorsConfiguration = configurations.register(ConfigurationNames.EXECUTE_GENERATORS) {
@@ -133,6 +150,7 @@ open class MpsPlugin @Inject constructor(
 
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
+            configureProjectDependencies(mpsBuilds, mpsLibraries)
 
             configureMbeddrIntegration(project, mpsDefaults)
 
@@ -174,6 +192,7 @@ open class MpsPlugin @Inject constructor(
 
             val apiElementsConfiguration =
                 registerApiElementsConfiguration(apiConfiguration, zipTask, configurations, objects)
+            registerArtifactDirectoriesVariant(apiElementsConfiguration, mpsBuilds, providers, dependencies.attributesSchema)
 
             configurations[Dependency.DEFAULT_CONFIGURATION].apply {
                 extendsFrom(apiElementsConfiguration.get())
@@ -247,7 +266,13 @@ open class MpsPlugin @Inject constructor(
         apiElements: Provider<out Configuration>
     ) {
         val mpsComponent = softwareComponentFactory.adhoc("mps")
-        mpsComponent.addVariantsFromConfiguration(apiElements.get()) { mapToMavenScope("compile") }
+        mpsComponent.addVariantsFromConfiguration(apiElements.get()) {
+            if (configurationVariant.name == ARTIFACT_DIRECTORIES_VARIANT) {
+                skip()
+            } else {
+                mapToMavenScope("compile")
+            }
+        }
         components.add(mpsComponent)
     }
 
