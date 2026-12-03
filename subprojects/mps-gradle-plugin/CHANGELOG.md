@@ -14,9 +14,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MPS build scripts find external libraries packaged by this plugin without additional path variables.
 - `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
   `artifacts.<directory name>` property. Only their paths are task inputs.
+- `mpsDefaults.makeModulesSeparately()` (experimental): replaces the Ant `generate` step of the project's main builds
+  with one `make_<module>` task per module, or per cycle of modules that depend on each other, which generates and
+  compiles the module in a long-lived MPS worker process. The modules, their dependencies and the generator options are
+  read from the build models and module descriptors when the project is configured. Test builds keep using Ant. Module
+  makes are not cached and always run.
 
 ### Changed
 
+- **Breaking:** `generate<Name>` is now a lifecycle task, and `MpsBuild.generateTask` is a `TaskProvider<Task>`. The Ant
+  `generate` target runs in the new `antGenerate<Name>` task, which `generate<Name>` depends on unless the build makes
+  its modules separately.
 - **Breaking:** `setup` no longer builds the other projects of the build that a project depends on. Their sources are
   expected to be added to the MPS project as project libraries.
 - **Breaking:** Other projects of the build that a project depends on are no longer extracted into `build/dependencies`.

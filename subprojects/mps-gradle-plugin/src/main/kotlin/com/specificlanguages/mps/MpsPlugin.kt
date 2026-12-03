@@ -4,6 +4,7 @@ import com.specificlanguages.jbrtoolchain.JbrToolchainExtension
 import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
 import com.specificlanguages.mps.internal.ARTIFACT_DIRECTORIES_VARIANT
 import com.specificlanguages.mps.internal.ConfigurationNames
+import com.specificlanguages.mps.internal.modulemake.ModuleMakes
 import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configureLibrariesArtifactsDirectories
 import com.specificlanguages.mps.internal.configureProjectDependencies
@@ -71,6 +72,9 @@ private fun allGeneratedDirs(roots: Set<File>, excludedDirs: Set<File>): Set<Fil
 }
 
 private const val CLEAN_MPS_GENERATED_TASK_NAME = "cleanMpsGenerated"
+
+/** project-loader version that module makes use unless the `mpsMakeWorker` configuration declares another. */
+private const val PROJECT_LOADER_VERSION = "6.1.0.239.aeb5185"
 
 @Suppress("unused", "DEPRECATION")
 open class MpsPlugin @Inject constructor(
@@ -151,8 +155,34 @@ open class MpsPlugin @Inject constructor(
 
             val generateBuildScriptsTask = tasks.register("generateBuildScripts", GenerateBuildScripts::class.java)
 
-            val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
+            val mpsMakeWorkerConfiguration = configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
+                isCanBeConsumed = false
+                isTransitive = false
+
+                defaultDependencies {
+                    add(project.dependencies.create("de.itemis.mps.build-backends:project-loader:$PROJECT_LOADER_VERSION"))
+                }
+            }
+
+            val mpsBuildsHolder = mutableListOf<MpsBuild>()
+            val moduleMakes = ModuleMakes(
+                project, mpsBuildsHolder, mpsDefaults, bundledDependencies, resolveMpsLibraries, mpsLibraries,
+                mpsMakeWorkerConfiguration
+            )
+
+            val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask, moduleMakes)
+            mpsBuilds.all { mpsBuildsHolder.add(this) }
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
+
+            (mpsDefaults as DefaultMpsDefaultsExtension).makeModulesSeparatelyAction = {
+                moduleMakes.enable {
+                    mpsBuilds.whenObjectAdded {
+                        throw GradleException(
+                            "MPS build $name cannot be created after mpsDefaults.makeModulesSeparately() was called."
+                        )
+                    }
+                }
+            }
             configureProjectDependencies(mpsBuilds, mpsLibraries, providers)
             configureLibrariesArtifactsDirectories(mpsBuilds, resolveMpsLibraries)
 
@@ -292,7 +322,9 @@ open class MpsPlugin @Inject constructor(
         mpsConfiguration: Provider<out Configuration>,
         mpsPlatformCache: MpsPlatformCache
     ): MpsDefaultsExtension =
-        extensions.create<MpsDefaultsExtension>("mpsDefaults").apply {
+        (extensions.create(
+            MpsDefaultsExtension::class.java, "mpsDefaults", DefaultMpsDefaultsExtension::class.java
+        ) as MpsDefaultsExtension).apply {
             mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
             mpsLibrariesDirectory.convention(layout.buildDirectory.dir("dependencies"))
             javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)

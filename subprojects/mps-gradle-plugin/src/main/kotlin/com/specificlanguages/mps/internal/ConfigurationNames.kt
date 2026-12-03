@@ -52,5 +52,11 @@ internal class ConfigurationNames {
          * version of the backend.
          */
         const val EXECUTE_GENERATORS = "executeGenerators"
+
+        /**
+         * project-loader from mps-build-backends, used by the workers that run module makes (resolvable). It has a
+         * default dependency that can be overridden like [EXECUTE_GENERATORS].
+         */
+        const val MPS_MAKE_WORKER = "mpsMakeWorker"
     }
 }

@@ -6,6 +6,15 @@ repositories {
     maven { url = uri("https://artifacts.itemis.cloud/repository/maven-mps/") }
 }
 
+// Code that runs in the worker processes of module makes. It is compiled against MPS and project-loader, but neither
+// is bundled: the worker loads MPS from the MPS home and gets project-loader from the `mpsMakeWorker` configuration.
+// Its classes are packaged into the plugin jar.
+val worker: SourceSet = sourceSets.create("worker")
+
+val mpsForWorkerCompilation: Configuration = configurations.create("mpsForWorkerCompilation") {
+    isCanBeConsumed = false
+}
+
 // Optional dependencies are compileOnly but the tests exercise the integrations they enable.
 configurations.testImplementation.configure { extendsFrom(configurations.compileOnly.get()) }
 
@@ -16,6 +25,10 @@ dependencies {
 
     // mbeddr plugin is an optional dependency, used only when the user opts in by applying it.
     compileOnly(libs.mbeddr.plugin)
+
+    mpsForWorkerCompilation("com.jetbrains:mps:2025.1.5@zip")
+    "workerCompileOnly"(files(provider { zipTree(mpsForWorkerCompilation.singleFile).matching { include("lib/*.jar") } }))
+    "workerCompileOnly"("de.itemis.mps.build-backends:project-loader:6.1.0.239.aeb5185") { isTransitive = false }
 
     testImplementation(libs.hamcrest)
     testImplementation(libs.junit.jupiter)
@@ -32,6 +45,24 @@ gradlePlugin {
             tags = listOf("jetbrainsMps")
         }
     }
+}
+
+// MPS 2025.1 runs on Java 21; its class files can only be read by a Java 21 compiler.
+tasks.named<JavaCompile>(worker.compileJavaTaskName) {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
+    options.release = 21
+}
+
+tasks.jar {
+    from(worker.output)
+}
+
+tasks.pluginUnderTestMetadata {
+    pluginClasspath.from(worker.output)
+}
+
+sourceSets.test {
+    runtimeClasspath += worker.output
 }
 
 tasks.test {

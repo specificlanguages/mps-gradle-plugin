@@ -1,6 +1,7 @@
 package com.specificlanguages.mps
 
 import org.gradle.api.Named
+import org.gradle.api.Task
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.file.RegularFileProperty
@@ -11,10 +12,17 @@ import javax.inject.Inject
 
 abstract class MpsBuild(
     /**
+     * The lifecycle task that generates and compiles the modules of the build. It depends on a task that forks Ant to
+     * run the `generate` target of [buildFile] or, if the project opted in with
+     * [MpsDefaultsExtension.makeModulesSeparately], on the module make tasks of the build.
+     */
+    val generateTask: TaskProvider<Task>
+) : Named {
+    /**
      * The task that forks Ant to run the `generate` target of [buildFile].
      */
-    val generateTask: TaskProvider<out RunAnt>
-) : Named {
+    internal lateinit var antGenerateTask: TaskProvider<RunAnt>
+
     @get:Inject
     protected abstract val layout: ProjectLayout
 
@@ -57,7 +65,7 @@ abstract class MpsBuild(
 }
 
 abstract class MainBuild @Inject constructor(
-    generateTask: TaskProvider<out RunAnt>,
+    generateTask: TaskProvider<Task>,
     /**
      * The task that forks Ant to run the `clean` and `assemble` targets of [buildFile], in that order.
      */
@@ -75,16 +83,16 @@ abstract class MainBuild @Inject constructor(
         published.convention(true)
     }
 
-    override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(generateTask, assembleTask)
+    override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(antGenerateTask, assembleTask)
 }
 
 abstract class TestBuild @Inject constructor(
-    generateTask: TaskProvider<out RunAnt>,
+    generateTask: TaskProvider<Task>,
     /**
      * The task that forks Ant to run the `clean` and `check` targets of [buildFile], in that order.
      * In MPS-generated Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
      */
     val assembleAndCheckTask: TaskProvider<out RunAnt>
 ) : MpsBuild(generateTask) {
-    override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(generateTask, assembleAndCheckTask)
+    override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(antGenerateTask, assembleAndCheckTask)
 }

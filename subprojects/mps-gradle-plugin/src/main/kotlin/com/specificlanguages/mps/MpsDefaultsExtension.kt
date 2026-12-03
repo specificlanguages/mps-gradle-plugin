@@ -36,4 +36,23 @@ interface MpsDefaultsExtension {
      * Ant classpath to use for [RunAnt]. The default is `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`.
      */
      val antClasspath: ConfigurableFileCollection
+
+    /**
+     * Replaces the Ant `generate` step of the main builds of this project with one task per MPS module (or module
+     * cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a long-lived worker
+     * process running MPS. The `generate<Name>` task of each main build then depends on the module makes of the build.
+     *
+     * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created.
+     * It reads the build models and module descriptors of the builds when it is called.
+     */
+    fun makeModulesSeparately()
+}
+
+internal abstract class DefaultMpsDefaultsExtension : MpsDefaultsExtension {
+    internal var makeModulesSeparatelyAction: (() -> Unit)? = null
+
+    override fun makeModulesSeparately() {
+        val action = makeModulesSeparatelyAction ?: error("mpsDefaults.makeModulesSeparately() is not available yet")
+        action()
+    }
 }

@@ -214,6 +214,28 @@ depending on `languages` in the example above). A script (test or main) may only
 below). Use `generateTask`, `assembleTask` (`MainBuild` only), and `assembleAndCheckTask` (`TestBuild` only) properties
 to add custom configuration to the tasks, for example.
 
+### Making modules separately (experimental)
+
+```kotlin
+mpsDefaults {
+    makeModulesSeparately()
+}
+```
+
+Call `makeModulesSeparately()` after describing all MPS builds of the project. The `generate` step of each main build
+then no longer runs the Ant `generate` target. Instead, the plugin registers a `make_<module>` task for each module of
+the main builds, or a `make_<module>_cycle` task for each group of modules that depend on each other cyclically. A
+module make generates and compiles its modules into their usual folders (`source_gen`, `classes_gen`, …) in a long-lived
+worker process that runs MPS, and depends on the makes of the modules it needs. The `assemble<Name>` task packages the
+results with Ant as before.
+
+The plugin reads the modules of each build, folder macros, generator options and the Java level from the build models of
+the build solution, and module dependencies from the module descriptors, when the project is configured. Build models
+must use XML persistence (`.mps` files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their
+default paths in the build model.
+
+Test builds keep using the Ant `generate` target. Module makes are not cached and always run.
+
 ## Describing bundled dependencies
 
 Add an entry to the `bundledDependencies` container to have Gradle download external libraries and place them in a
@@ -275,9 +297,12 @@ For each entry in `bundledDependencies` the following task is created:
 
 For each build script in `mpsBuilds` the following tasks are created:
 
-- `generate<Name>` – runs the `generate` Ant target of a single build script. Depends on the `assemble` targets of its
-  build script dependencies and on the `assemble<Name>` tasks of published main builds of other projects this project
-  depends on (see [Internal dependencies](#internal-dependencies-on-other-projects)).
+- `generate<Name>` – generates the modules of a single build script. A lifecycle task that depends on
+  `antGenerate<Name>`, or on the module makes of the build if the project makes modules separately (see
+  [Making modules separately](#making-modules-separately-experimental)).
+- `antGenerate<Name>` – runs the `generate` Ant target of a single build script. Depends on the `assemble` targets of
+  its build script dependencies and on the `assemble<Name>` tasks of published main builds of other projects this
+  project depends on (see [Internal dependencies](#internal-dependencies-on-other-projects)).
 - `assemble<Name>` (main build scripts only) – runs the `clean` and `assemble` targets of the generated build script, in
   that order.
 - `check<Name>` (test build scripts only) – runs the `clean` and `check` targets of the generated build script, in that
@@ -305,9 +330,11 @@ flowchart RL
     resolveBundledDependencies --> resolveCommonsLang
     setup --> resolveMpsLibraries
     generateBuildScripts --> setup
-    generateFoo --> generateBuildScripts
+    generateFoo --> antGenerateFoo
+    antGenerateFoo --> generateBuildScripts
     assembleFoo --> generateFoo
-    generateTests --> assembleFoo
+    generateTests --> antGenerateTests
+    antGenerateTests --> assembleFoo
     checkTests --> generateTests
     zip --> assembleFoo
     assemble["`_assemble_`"] --> assembleFoo
