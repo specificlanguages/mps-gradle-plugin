@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- MPS build scripts find external libraries packaged by this plugin without additional path variables.
 - `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
   `artifacts.<directory name>` property. Only their paths are task inputs.
 

@@ -5,6 +5,7 @@ import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
 import com.specificlanguages.mps.internal.ARTIFACT_DIRECTORIES_VARIANT
 import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.configureMbeddrIntegration
+import com.specificlanguages.mps.internal.configureLibrariesArtifactsDirectories
 import com.specificlanguages.mps.internal.configureProjectDependencies
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
@@ -151,6 +152,7 @@ open class MpsPlugin @Inject constructor(
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
             configureProjectDependencies(mpsBuilds, mpsLibraries, providers)
+            configureLibrariesArtifactsDirectories(mpsBuilds, resolveMpsLibraries)
 
             configureMbeddrIntegration(project, mpsDefaults)
 

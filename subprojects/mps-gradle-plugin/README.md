@@ -120,6 +120,13 @@ dependency of each library it consumes.
 
 External libraries are extracted into `mpsDefaults.mpsLibrariesDirectory` (`build/dependencies` by default).
 
+For each top-level directory `X` of the extracted libraries, the MPS build scripts receive an Ant property `artifacts.X`
+pointing at that directory. MPS-generated build scripts read the location of the artifacts of a dependency build project
+named `X` from `artifacts.X`, so build scripts find libraries packaged by this plugin without additional path variables:
+their zips contain the artifacts directory of each published build as a top-level directory, and its name usually
+matches the name of the build project. Path variables set in `mpsDefaults.pathVariables` take precedence over these
+properties.
+
 ### Internal dependencies (on other projects)
 
 A dependency can also point at another project of the same Gradle build (e.g. `api(project(":other"))`, also known as a
@@ -235,6 +242,8 @@ Based on the above configuration, the plugin creates the following tasks:
   bundled dependencies, and `setup` of other projects this project depends on (see
   [Internal dependencies](#internal-dependencies-on-other-projects)).
 - `resolveMpsLibraries` – downloads external MPS libraries and extracts them into `mpsDefaults.mpsLibrariesDirectory`.
+  The Ant tasks of all build scripts receive an `artifacts.<name>` property for each top-level directory of the
+  extracted libraries (see `RunAnt.artifactsDirectories`).
 - `zip` – packages all artifacts of published main builds into a zip file.
 - `cleanMpsGenerated` – deletes directories with MPS-generated files (`source_gen`, `source_gen.caches`, `classes_gen`,
   `test_gen`, `test_gen.caches`) found in the `mpsProjectDirectory` of any MPS build. Symbolic links, hidden
@@ -331,7 +340,8 @@ Pre-configured conventions include:
   - add properties to place MPS caches and logs underneath the task's temporary directory,
   - add all properties from `mpsDefaults.pathVariables`
 - `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the builds of the same project that
-  the build depends on and of the published main builds of project dependencies
+  the build depends on and of the published main builds of project dependencies, and the top-level directories of the
+  extracted external libraries
 
 ## Publishing
 

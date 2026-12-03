@@ -195,14 +195,15 @@ class ProjectDependenciesTest {
     }
 
     @Test
-    fun `Ant tasks receive artifacts properties for project dependencies and builds they depend on`() {
+    fun `Ant tasks receive artifacts properties for project dependencies, external libraries and builds they depend on`() {
         val lines = runEchoingGenerateMain(listOf(
-            "artifacts.bLibs", "artifacts.lib", "artifacts.base", "artifacts.other", "artifacts.main"
+            "artifacts.bLibs", "artifacts.ext", "artifacts.lib", "artifacts.base", "artifacts.other", "artifacts.main"
         ))
 
         val root = projectDir.canonicalFile
         assertThat(lines, hasItems(
             "[echo] artifacts.bLibs=${root.resolve("b/build/artifacts/bLibs").path}",
+            "[echo] artifacts.ext=${root.resolve("a/build/dependencies/ext").path}",
             "[echo] artifacts.lib=${root.resolve("a/build/artifacts/lib").path}",
             "[echo] artifacts.base=${root.resolve("a/build/artifacts/base").path}",
             "[echo] artifacts.other=${'$'}{artifacts.other}",
@@ -213,14 +214,18 @@ class ProjectDependenciesTest {
     @Test
     fun `path variables take precedence over artifacts properties`() {
         val lines = runEchoingGenerateMain(
-            listOf("artifacts.bLibs"),
+            listOf("artifacts.bLibs", "artifacts.ext"),
             """
                 mpsDefaults.pathVariables.put("artifacts.bLibs", file("bLibsOverride"))
+                mpsDefaults.pathVariables.put("artifacts.ext", file("extOverride"))
             """
         )
 
         val root = projectDir.canonicalFile
-        assertThat(lines, hasItem("[echo] artifacts.bLibs=${root.resolve("a/bLibsOverride").path}"))
+        assertThat(lines, hasItems(
+            "[echo] artifacts.bLibs=${root.resolve("a/bLibsOverride").path}",
+            "[echo] artifacts.ext=${root.resolve("a/extOverride").path}",
+        ))
     }
 
     /**
