@@ -58,12 +58,14 @@ internal abstract class PreferNonDirectoryArtifactType : AttributeDisambiguation
 }
 
 /**
- * Passes the artifacts directories of the published main builds of other projects in [mpsLibraries] to the Ant tasks
- * of each build. The Ant tasks also depend on assembling these builds.
+ * Passes the artifacts directories of the main builds that the Ant scripts of each build may depend on to its Ant
+ * tasks: the builds of this project that the build depends on, directly or indirectly, and the published main builds
+ * of other projects in [mpsLibraries]. The Ant tasks also depend on assembling the builds of the other projects.
  */
 internal fun configureProjectDependencies(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
-    mpsLibraries: NamedDomainObjectProvider<ResolvableConfiguration>
+    mpsLibraries: NamedDomainObjectProvider<ResolvableConfiguration>,
+    providers: ProviderFactory
 ) {
     val otherProjectsArtifacts = mpsLibraries.map { cfg ->
         cfg.incoming.artifactView {
@@ -76,12 +78,30 @@ internal fun configureProjectDependencies(
     }
 
     mpsBuilds.configureEach {
+        val build = this
+        val buildDependenciesArtifacts = providers.provider {
+            transitiveDependencies(build).mapNotNull { it.buildArtifactsDirectory.orNull?.asFile }
+        }
+
         antTasks().forEach { task ->
             task.configure {
                 artifactsDirectories.from(otherProjectsArtifacts)
+                artifactsDirectories.from(buildDependenciesArtifacts)
             }
         }
     }
+}
+
+private fun transitiveDependencies(build: MpsBuild): Set<MainBuild> {
+    val result = linkedSetOf<MainBuild>()
+    val pending = ArrayDeque(build.dependencies.get())
+    while (pending.isNotEmpty()) {
+        val dependency = pending.removeFirst()
+        if (result.add(dependency)) {
+            pending.addAll(dependency.dependencies.get())
+        }
+    }
+    return result
 }
 
 /**
