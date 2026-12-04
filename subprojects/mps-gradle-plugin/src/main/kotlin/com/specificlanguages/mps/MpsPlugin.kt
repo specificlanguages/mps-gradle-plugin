@@ -4,6 +4,12 @@ import com.specificlanguages.jbrtoolchain.JbrToolchainExtension
 import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
 import com.specificlanguages.mps.internal.ARTIFACT_DIRECTORIES_VARIANT
 import com.specificlanguages.mps.internal.ConfigurationNames
+import com.specificlanguages.mps.internal.modulemake.DEFAULT_PROJECT_LOADER_DEPENDENCY
+import com.specificlanguages.mps.internal.modulemake.MakeBuildSolutions
+import com.specificlanguages.mps.internal.modulemake.ModuleMakeTaskSettings
+import com.specificlanguages.mps.internal.modulemake.configureBuildScriptMake
+import com.specificlanguages.mps.internal.modulemake.configureModuleMakeDefaults
+import com.specificlanguages.mps.internal.modulemake.PlannedBuild
 import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configureArtifactsDirectories
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
@@ -138,30 +144,30 @@ open class MpsPlugin @Inject constructor(
                 description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
             }
 
-            val executeGeneratorsConfiguration = configurations.register(ConfigurationNames.EXECUTE_GENERATORS) {
+            configureTaskDefaults(tasks, providers, mpsDefaults)
+
+            val generateBuildScriptsTask = tasks.register("generateBuildScripts", MakeBuildSolutions::class.java)
+
+            val mpsMakeWorkerConfiguration = configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
                 isCanBeConsumed = false
+                isTransitive = false
 
                 defaultDependencies {
-                    add(project.dependencies.create("de.itemis.mps.build-backends:execute-generators:[1.0,2.0)"))
+                    add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY))
                 }
             }
 
-            configureTaskDefaults(tasks, providers, mpsDefaults, executeGeneratorsConfiguration)
-
-            val generateBuildScriptsTask = tasks.register("generateBuildScripts", GenerateBuildScripts::class.java)
-
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
+
+            configureGenerateBuildScripts(
+                project, mpsBuilds, generateBuildScriptsTask, setupTask,
+                ModuleMakeTaskSettings(mpsDefaults, resolveMpsLibraries, mpsLibraries, mpsMakeWorkerConfiguration)
+            )
             configureArtifactsDirectories(mpsBuilds, mpsLibraries, resolveMpsLibraries, providers)
 
             configureMbeddrIntegration(project, mpsDefaults)
 
-            generateBuildScriptsTask.configure {
-                dependsOn(setupTask)
-                buildSolutionDescriptorsByProject.putAll(provider {
-                    mpsBuilds.groupBy({ it.mpsProjectDirectory.get() }, { it.buildSolutionDescriptor.get() })
-                })
-            }
 
             // Directories with MPS-generated files are searched for when the task runs, so that the search does not
             // make the files of the project inputs of the configuration cache. Directories of subprojects are skipped,
@@ -278,6 +284,32 @@ open class MpsPlugin @Inject constructor(
         components.add(mpsComponent)
     }
 
+    /** Configures `generateBuildScripts` to make the build solutions of the builds of the project. */
+    private fun configureGenerateBuildScripts(
+        project: Project,
+        mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
+        generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+        setupTask: TaskProvider<Task>,
+        settings: ModuleMakeTaskSettings,
+    ) {
+        configureModuleMakeDefaults(project, settings)
+        fun plannedBuilds() = mpsBuilds.map { build ->
+            PlannedBuild(
+                name = build.name,
+                buildSolutionDescriptor = build.buildSolutionDescriptor.orNull?.asFile,
+                buildFile = build.buildFile.orNull?.asFile,
+                mpsProjectDirectory = build.mpsProjectDirectory.get().asFile,
+            )
+        }
+
+        generateBuildScriptsTask.configure {
+            group = "build"
+            description = "Generates the Ant build scripts of all builds by making their build solutions."
+            dependsOn(setupTask)
+            configureBuildScriptMake(this, ::plannedBuilds)
+        }
+    }
+
     private fun registerMpsConfiguration(configurations: ConfigurationContainer): NamedDomainObjectProvider<Configuration> =
         configurations.register(ConfigurationNames.MPS) {
             isCanBeResolved = true
@@ -310,7 +342,6 @@ open class MpsPlugin @Inject constructor(
         tasks: TaskContainer,
         providers: ProviderFactory,
         mpsDefaults: MpsDefaultsExtension,
-        generateBackendConfiguration: NamedDomainObjectProvider<Configuration>
     ) {
         tasks.withType(RunAnt::class.java).configureEach {
             // RunAnt tasks declare no outputs, and the cleanMpsGenerated task does not declare the directories it
@@ -338,14 +369,6 @@ open class MpsPlugin @Inject constructor(
 
             valueProperties.put("version", providers.provider { project.version.toString() })
             classpath.convention(mpsDefaults.antClasspath)
-        }
-
-        tasks.withType(GenerateBuildScripts::class.java).configureEach {
-            javaLauncher.convention(mpsDefaults.javaLauncher)
-            generateBackendClasspath.convention(generateBackendConfiguration)
-            mpsHome.convention(mpsDefaults.mpsHome)
-
-            pathVariables.putAll(mpsDefaults.pathVariables)
         }
     }
 }

@@ -45,12 +45,22 @@
     {
       matchDatasources: ['maven'],
       matchPackageNames: [
+        'com.jetbrains:mps',
         'de.itemis.mps.build-backends:launcher',
+        'de.itemis.mps.build-backends:project-loader',
         'de.itemis.mps:mps-gradle-plugin',
       ],
       registryUrls: [
         'https://artifacts.itemis.cloud/repository/maven-mps/',
       ],
+    },
+    // The module-make worker is compiled against this MPS version, so it sets the oldest MPS API the
+    // worker can use. Only patch updates are offered.
+    {
+      matchDatasources: ['maven'],
+      matchPackageNames: ['com.jetbrains:mps'],
+      matchUpdateTypes: ['major', 'minor'],
+      enabled: false,
     },
     // The 2.x line of the mbeddr plugin is not adopted. Stay on 1.x; later major lines
     // (3.x and up) are still offered.

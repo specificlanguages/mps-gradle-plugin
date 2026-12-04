@@ -214,6 +214,13 @@ depending on `languages` in the example above). A script (test or main) may only
 below). Use `generateTask`, `assembleTask` (`MainBuild` only), and `assembleAndCheckTask` (`TestBuild` only) properties
 to add custom configuration to the tasks, for example.
 
+## Generating build scripts
+
+`generateBuildScripts` generates the Ant build scripts by making the build solutions of all builds in one make, in a
+long-lived worker process that runs MPS. The make also makes the modules of the MPS project (listed in
+`.mps/modules.xml`) that the build solutions need, such as languages used in the build models. Modules of the builds
+that a build solution needs are therefore made by both `generateBuildScripts` and the Ant `generate` target.
+
 ## Describing bundled dependencies
 
 Add an entry to the `bundledDependencies` container to have Gradle download external libraries and place them in a
@@ -254,7 +261,8 @@ Version numbers are stripped from the downloaded files to reduce the number of c
 
 Based on the above configuration, the plugin creates the following tasks:
 
-- `generateBuildScripts` – runs the MPS generator to generate Ant files for all specified build scripts.
+- `generateBuildScripts` – generates the Ant files of all build scripts by making the build solutions (see
+  [Generating build scripts](#generating-build-scripts)).
 - `setup` – depends on tasks necessary to be able to open the project in MPS: downloading external MPS dependencies,
   bundled dependencies, and `setup` of other projects this project depends on (see
   [Internal dependencies](#internal-dependencies-on-other-projects)).
@@ -302,6 +310,7 @@ flowchart RL
     setup["`_setup_`"] --> resolveBundledDependencies
     resolveBundledDependencies --> resolveCommonsLang
     setup --> resolveMpsLibraries
+    generateBuildScripts --> resolveMpsLibraries
     generateBuildScripts --> setup
     generateFoo --> generateBuildScripts
     assembleFoo --> generateFoo
@@ -403,8 +412,8 @@ The following properties can be customized:
 - `antClasspath` – uses the Ant distribution bundled with MPS by default. Override to use a different Ant version.
 - `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api`, `testImplementation`,
   and `embedded` configurations will be extracted.
-- `pathVariables` – can be used to specify custom path variables. These are added to the MPS environment for the
-  `generateBuildScripts` task and passed as Ant properties to all `RunAnt` tasks.
+- `pathVariables` – can be used to specify custom path variables. These are passed to the make of the build solutions
+  and as Ant properties to all `RunAnt` tasks.
 
 ## Using the mbeddr Gradle plugin
 

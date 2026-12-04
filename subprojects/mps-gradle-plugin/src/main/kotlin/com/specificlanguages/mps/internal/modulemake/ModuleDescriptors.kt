@@ -1,0 +1,154 @@
+package com.specificlanguages.mps.internal.modulemake
+
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+import java.io.ByteArrayInputStream
+import java.io.File
+
+internal enum class ModuleKind { LANGUAGE, SOLUTION, DEVKIT, GENERATOR }
+
+/** How MPS compiles a module, from the `compile` attribute of its Java facet. */
+internal enum class JavaCompile {
+    /** MPS compiles the generated sources into `classes_gen`. */
+    MPS,
+
+    /** Classes come from elsewhere (typically `lib/` jars); MPS doesn't compile the module. */
+    EXT,
+
+    /** The module is generated but not compiled. */
+    OFF,
+
+    /** The module has no Java facet. */
+    NONE,
+}
+
+/**
+ * The parts of a module descriptor (`.mpl`, `.msd`, `.devkit`, or a generator nested in an `.mpl`) that decide which
+ * modules a module make needs and where it writes.
+ *
+ * Module references are kept as module UUIDs.
+ */
+internal data class ModuleDescriptor(
+    val kind: ModuleKind,
+    val name: String,
+    val uuid: String,
+    /** The descriptor file; for a generator, the descriptor of its language. */
+    val file: File,
+    val dependencies: List<String>,
+    /** Languages from `languageVersions`. */
+    val usedLanguages: List<String>,
+    val extendedLanguages: List<String> = emptyList(),
+    val runtimes: List<String> = emptyList(),
+    val generators: List<ModuleDescriptor> = emptyList(),
+    /** For generators: generators whose templates this generator uses (`external-templates`). */
+    val externalTemplateGenerators: List<String> = emptyList(),
+    val javaCompile: JavaCompile = JavaCompile.NONE,
+    /** The `classes` path of the Java facet with `${module}` expanded, if the facet sets one. */
+    val classesDirectory: File? = null,
+    val hasTestsFacet: Boolean = false,
+    /** Directories that model roots of the module point to. */
+    val modelRootDirectories: List<File> = emptyList(),
+    val exportedLanguages: List<String> = emptyList(),
+    val exportedSolutions: List<String> = emptyList(),
+    val extendedDevKits: List<String> = emptyList(),
+) {
+    /** The directory `${module}` expands to. */
+    val moduleDirectory: File get() = file.parentFile
+
+    /** All modules defined by this descriptor: the module itself and its generators. */
+    val allModules: List<ModuleDescriptor> get() = listOf(this) + generators
+}
+
+/** Parses the module descriptor [content] of [file]. */
+internal fun parseModuleDescriptor(file: File, content: ByteArray): ModuleDescriptor {
+    val root = newDocumentBuilder()
+        .parse(InputSource(ByteArrayInputStream(content)).apply { systemId = file.path })
+        .documentElement
+    return when (root.tagName) {
+        "language" -> readModule(root, file, ModuleKind.LANGUAGE, root.getAttribute("namespace"))
+        "solution" -> readModule(root, file, ModuleKind.SOLUTION, root.getAttribute("name"))
+        "dev-kit" -> ModuleDescriptor(
+            kind = ModuleKind.DEVKIT,
+            name = root.getAttribute("name"),
+            uuid = root.getAttribute("uuid"),
+            file = file,
+            dependencies = emptyList(),
+            usedLanguages = emptyList(),
+            exportedLanguages = root.childElements("exported-language").map { moduleId(it.getAttribute("name")) },
+            exportedSolutions = root.childElements("exported-solutions").flatMap { it.childElements("exported-solution") }
+                .map { moduleId(it.textContent) },
+            extendedDevKits = root.childElements("extendedDevKits").flatMap { it.childElements("extendedDevKit") }
+                .map { moduleId(it.textContent) },
+        )
+        else -> throw MpsFileFormatException("${file.path} is not an MPS module descriptor (root element <${root.tagName}>)")
+    }
+}
+
+private fun readModule(element: Element, file: File, kind: ModuleKind, name: String): ModuleDescriptor {
+    val moduleDirectory = file.parentFile
+    fun expand(path: String) = File(path.replace("\${module}", moduleDirectory.path)).normalize()
+
+    val javaFacet = element.childElements("facets").flatMap { it.childElements("facet") }
+        .firstOrNull { it.getAttribute("type") == "java" }
+    val javaCompile = when (javaFacet?.getAttribute("compile")) {
+        null -> JavaCompile.NONE
+        "ext" -> JavaCompile.EXT
+        "off" -> JavaCompile.OFF
+        else -> JavaCompile.MPS
+    }
+    val classesDirectory = javaFacet?.childElements("classes")?.firstOrNull()?.getAttribute("path")
+        ?.takeIf { it.isNotEmpty() }?.let(::expand)
+
+    val modelRootDirectories = element.childElements("models").flatMap { it.childElements("modelRoot") }.flatMap { root ->
+        val contentPath = expand(root.getAttribute("contentPath"))
+        val sourceRoots = root.childElements("sourceRoot").map { contentPath.resolve(it.getAttribute("location")).normalize() }
+        sourceRoots.ifEmpty { listOf(contentPath) }
+    }
+
+    return ModuleDescriptor(
+        kind = kind,
+        name = name,
+        uuid = element.getAttribute("uuid"),
+        file = file,
+        dependencies = element.childElements("dependencies").flatMap { it.childElements("dependency") }
+            .map { moduleId(it.textContent) },
+        usedLanguages = element.childElements("languageVersions").flatMap { it.childElements("language") }
+            .mapNotNull { languageId(it.getAttribute("slang")) },
+        extendedLanguages = element.childElements("extendedLanguages").flatMap { it.childElements("extendedLanguage") }
+            .map { moduleId(it.textContent) },
+        runtimes = element.childElements("runtime").flatMap { it.childElements("dependency") }.map { moduleId(it.textContent) },
+        generators = element.childElements("generators").flatMap { it.childElements("generator") }.map { generator ->
+            readModule(generator, file, ModuleKind.GENERATOR, generator.getAttribute("namespace").ifEmpty { generator.getAttribute("name") })
+        },
+        externalTemplateGenerators = element.childElements("external-templates").flatMap { it.childElements("generator") }
+            .map { moduleId(it.getAttribute("generatorUID")) },
+        javaCompile = javaCompile,
+        classesDirectory = classesDirectory,
+        hasTestsFacet = element.childElements("facets").flatMap { it.childElements("facet") }.any { it.getAttribute("type") == "tests" },
+        modelRootDirectories = modelRootDirectories,
+    )
+}
+
+/** The UUID of a module reference written as `uuid(name)`. */
+private fun moduleId(reference: String): String = reference.trim().substringBefore('(')
+
+/** The UUID of a language reference written as `l:uuid:name`. */
+private fun languageId(slang: String): String? =
+    slang.split(':').takeIf { it.size >= 3 && it[0] == "l" }?.get(1)
+
+/**
+ * The module descriptor files listed in an MPS project's `.mps/modules.xml`, with `$PROJECT_DIR$` resolved to
+ * [projectDirectory]. Paths with other macros are left out.
+ */
+internal fun readProjectModulePaths(content: ByteArray, projectDirectory: File): List<File> {
+    val document = newDocumentBuilder().parse(InputSource(ByteArrayInputStream(content)))
+    val paths = document.getElementsByTagName("modulePath")
+    return (0 until paths.length).mapNotNull { i ->
+        val path = (paths.item(i) as Element).getAttribute("path")
+        when {
+            path.startsWith("\$PROJECT_DIR\$") -> File(projectDirectory, path.removePrefix("\$PROJECT_DIR\$")).normalize()
+            path.contains('$') -> null
+            else -> File(path).let { if (it.isAbsolute) it else projectDirectory.resolve(it) }.normalize()
+        }
+    }
+}

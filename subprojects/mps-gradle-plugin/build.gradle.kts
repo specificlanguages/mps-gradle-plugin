@@ -6,6 +6,19 @@ repositories {
     maven { url = uri("https://artifacts.itemis.cloud/repository/maven-mps/") }
 }
 
+// Code that runs in the worker processes of module makes. It is compiled against MPS and project-loader, but neither
+// is bundled: the worker loads MPS from the MPS home and gets project-loader from the `mpsMakeWorker` configuration.
+// Its classes are packaged into the plugin jar.
+val worker: SourceSet = sourceSets.create("worker")
+
+// Types that the plugin and the worker exchange, loaded by the plugin's class loader for both. Plain Java without
+// dependencies, compiled for both and packaged into the plugin jar.
+val protocol: SourceSet = sourceSets.create("protocol")
+
+val mpsForWorkerCompilation: Configuration = configurations.create("mpsForWorkerCompilation") {
+    isCanBeConsumed = false
+}
+
 // Optional dependencies are compileOnly but the tests exercise the integrations they enable.
 configurations.testImplementation.configure { extendsFrom(configurations.compileOnly.get()) }
 
@@ -16,6 +29,12 @@ dependencies {
 
     // mbeddr plugin is an optional dependency, used only when the user opts in by applying it.
     compileOnly(libs.mbeddr.plugin)
+
+    mpsForWorkerCompilation(libs.mps.worker.compilation) { artifact { type = "zip" } }
+    "workerCompileOnly"(files(provider { zipTree(mpsForWorkerCompilation.singleFile).matching { include("lib/*.jar") } }))
+    "workerCompileOnly"(libs.mps.project.loader) { isTransitive = false }
+    "workerCompileOnly"(protocol.output)
+    compileOnly(protocol.output)
 
     testImplementation(libs.hamcrest)
     testImplementation(libs.junit.jupiter)
@@ -32,6 +51,37 @@ gradlePlugin {
             tags = listOf("jetbrainsMps")
         }
     }
+}
+
+// The worker runs in the JVM of the MPS it makes, which can be a Java 17 one.
+for (sourceSet in listOf(worker, protocol)) {
+    tasks.named<JavaCompile>(sourceSet.compileJavaTaskName) {
+        javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+        options.release = 17
+    }
+}
+
+tasks.jar {
+    from(worker.output, protocol.output)
+}
+
+// The project-loader dependency that the `mpsMakeWorker` configuration declares by default.
+val workerPropertiesDirectory = layout.buildDirectory.dir("generated/worker-properties")
+val generateWorkerProperties by tasks.registering(WriteProperties::class) {
+    destinationFile = workerPropertiesDirectory.map { it.file("com/specificlanguages/mps/worker.properties") }
+    property("projectLoader", libs.mps.project.loader.map { "${it.module}:${it.version}" })
+}
+
+sourceSets.main {
+    resources.srcDir(generateWorkerProperties.map { workerPropertiesDirectory })
+}
+
+tasks.pluginUnderTestMetadata {
+    pluginClasspath.from(worker.output, protocol.output)
+}
+
+sourceSets.test {
+    runtimeClasspath += worker.output
 }
 
 tasks.test {
