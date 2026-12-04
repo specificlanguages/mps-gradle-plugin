@@ -1,0 +1,37 @@
+# MPS model parser
+
+A Java library that reads JetBrains MPS files without MPS: models in XML persistence version 9, module descriptors, the
+module list of MPS projects, and the build projects of MPS build models.
+
+It is not published on its own: the plugins of this repository bundle it through the `bundled` configuration (see
+[CONTRIBUTING](../../CONTRIBUTING.md#bundled-libraries)).
+
+## Models
+
+`ModelXmlParser.parse` reads a `.mps` file into a `ParsedModel`. Concepts, properties and links of its `ModelNode`s are
+identified by their stable ids (`MetaId`: the language UUID and the concept and feature ids), resolved through the
+registry of the model, so they don't depend on the short indexes of the file. References are kept only to nodes of the
+same model.
+
+```java
+ParsedModel model = ModelXmlParser.parse(modelFile);
+for (ModelNode root : model.roots()) {
+    Optional<String> name = root.property(1169194664001L); // INamedConcept.name
+}
+```
+
+Other persistence versions and the binary and file-per-root formats are not supported.
+
+## Module descriptors
+
+`ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a
+`ModuleDescriptor`, with the generators of a language. Module references are kept as module UUIDs, and `${module}` is
+expanded in paths. `ModuleDescriptors.readProjectModulePaths` reads the module descriptor paths listed in a project's
+`.mps/modules.xml`, resolved against the project directory, the parent of `.mps`.
+
+## Build projects
+
+`BuildProjects.read`, in package `com.specificlanguages.mps.modelparser.build`, reads the `BuildProject` roots of a
+parsed build model (`jetbrains.mps.build` and `jetbrains.mps.build.mps`): the generated build script, the modules with
+their descriptor paths, generator options, Java level, folder macros and whether the module tests plugin is applied.
+Folder macros are resolved from their default paths unless a value is given for them.
