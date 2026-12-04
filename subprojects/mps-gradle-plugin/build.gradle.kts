@@ -1,5 +1,5 @@
 plugins {
-    `plugin-conventions`
+    `bundled-libraries`
 }
 
 repositories {
@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":mps-platform-cache"))
     implementation(project(":jbr-toolchain"))
     implementation(libs.mps.launcher)
+    bundled(project(":mps-model-parser"))
+    bundled(project(":mps-product-info-parser"))
 
     // mbeddr plugin is an optional dependency, used only when the user opts in by applying it.
     compileOnly(libs.mbeddr.plugin)
