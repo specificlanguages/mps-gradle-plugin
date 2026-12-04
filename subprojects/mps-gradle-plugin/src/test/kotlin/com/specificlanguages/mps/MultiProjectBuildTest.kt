@@ -44,10 +44,17 @@ class MultiProjectBuildTest {
         assertTrue(workDir.resolve("mps-to-json-exporter/solutions/com.specificlanguages.dependencies/lib/jackson-databind.jar").isFile,
             "setup should resolve bundled dependencies")
 
+        // The build solution of mps-to-json-exporter depends on the build solution of mps-json, which the make of
+        // build solutions loads from the artifacts of mps-json.
+        val generateResult = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+
+        assertEquals(TaskOutcome.SUCCESS, generateResult.task(":mps-json:assembleMain")?.outcome,
+            "the project dependency should be assembled before build scripts are generated")
+        assertEquals(TaskOutcome.SUCCESS, generateResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+
         val assembleResult = runner(rootDir, ":mps-to-json-exporter:assemble").build()
 
-        assertEquals(TaskOutcome.SUCCESS, assembleResult.task(":mps-json:assembleMain")?.outcome,
-            "the project dependency should be assembled")
+        assertNotNull(assembleResult.task(":mps-json:assembleMain"), "the project dependency should be assembled")
         assertNull(assembleResult.task(":mps-json:zip"), "the project dependency should not be packaged")
         // The build model of mps-to-json-exporter uses this location of the mps-json artifacts unless the
         // artifacts.com.specificlanguages.json property overrides it.
