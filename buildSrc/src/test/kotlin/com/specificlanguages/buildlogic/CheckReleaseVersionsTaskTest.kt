@@ -21,6 +21,11 @@ class CheckReleaseVersionsTaskTest {
         module("library"), module("middle", "library"), module("consumer", "middle"), module("unrelated")
     )
 
+    /** [chain] in which `middle` bundles the library in `subprojects/parser`. */
+    private val bundlingChain = chain.map {
+        if (it.name == "middle") it.copy(bundledPaths = listOf("subprojects/parser")) else it
+    }
+
     private fun git(vararg args: String) {
         val process = ProcessBuilder("git", *args).directory(temporaryFolder).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()
@@ -117,6 +122,28 @@ class CheckReleaseVersionsTaskTest {
         write("subprojects/library/src/main/example.txt", "changed")
         commit()
         assertRequiredBumps(setOf("library", "middle", "consumer"), modules)
+    }
+
+    @Test
+    fun `source change of a bundled library requires the bundling module and its dependents to be bumped`() {
+        releasedRepository(bundlingChain)
+        write("subprojects/parser/src/main/example.txt", "source")
+        commit()
+        git("tag", "-f", "middle-1.0.0")
+        git("tag", "-f", "consumer-1.0.0")
+        write("subprojects/parser/src/main/example.txt", "changed")
+        commit()
+        assertRequiredBumps(setOf("middle", "consumer"), bundlingChain)
+    }
+
+    @Test
+    fun `tests and Markdown of a bundled library need no bumps`() {
+        releasedRepository(bundlingChain)
+        write("subprojects/parser/src/test/Test.java", "test")
+        write("subprojects/parser/README.md", "Usage")
+        write("subprojects/parser/build.gradle.kts", "testImplementation(\"example:test:2.0\")")
+        commit()
+        checkVersions(bundlingChain)
     }
 
     @Test

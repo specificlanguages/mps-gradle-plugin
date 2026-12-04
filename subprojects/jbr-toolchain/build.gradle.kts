@@ -14,10 +14,6 @@ gradlePlugin {
     }
 }
 
-tasks.test {
-    useJUnitPlatform()
-}
-
 dependencies {
     implementation(project(":mps-platform-cache"))
 

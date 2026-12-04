@@ -1,10 +1,15 @@
+import com.specificlanguages.buildlogic.ApiCompatibilityCheckTask
 import com.specificlanguages.buildlogic.CheckReleaseVersionsTask
 import com.specificlanguages.buildlogic.ModuleInfo
+import com.specificlanguages.buildlogic.bundledLibraries
 import org.gradle.api.artifacts.ProjectDependency
 
 evaluationDependsOnChildren()
 
-val moduleInfos = subprojects.map { subproject ->
+// Libraries are released as part of the plugins that bundle them, so only plugins are release modules.
+val pluginProjects = subprojects.filter { it.plugins.hasPlugin(PluginConventionsPlugin::class) }
+
+val moduleInfos = pluginProjects.map { subproject ->
     val dependencies = listOf("api", "implementation", "runtimeOnly")
         .mapNotNull { subproject.configurations.findByName(it) }
         .flatMap { it.dependencies.withType<ProjectDependency>().map(ProjectDependency::getName) }
@@ -13,7 +18,10 @@ val moduleInfos = subprojects.map { subproject ->
         name = subproject.name,
         version = subproject.version.toString(),
         path = rootDir.toPath().relativize(subproject.projectDir.toPath()).toString().replace('\\', '/'),
-        dependencies = dependencies
+        dependencies = dependencies,
+        bundledPaths = subproject.bundledLibraries.map {
+            rootDir.toPath().relativize(it.projectDir.toPath()).toString().replace('\\', '/')
+        }
     )
 }
 
@@ -25,5 +33,5 @@ tasks.register<CheckReleaseVersionsTask>("checkReleaseVersions") {
     description = "Checks that changed modules and their dependents are bumped, and that API changes are versioned."
     modules = moduleInfos
     repositoryRoot = layout.projectDirectory
-    dependsOn(subprojects.map { "${it.path}:checkApiCompatibility" })
+    dependsOn(pluginProjects.map { it.tasks.withType<ApiCompatibilityCheckTask>() })
 }
