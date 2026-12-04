@@ -21,6 +21,8 @@ configurations {
     compileClasspath { extendsFrom(bundled) }
     runtimeClasspath { extendsFrom(bundled) }
     testImplementation { extendsFrom(bundled) }
+    // Builds that include this build use the unshadowed jar of `runtimeElements`, which lacks the bundled classes.
+    runtimeElements { extendsFrom(bundled) }
 }
 
 configurations.shadow {
