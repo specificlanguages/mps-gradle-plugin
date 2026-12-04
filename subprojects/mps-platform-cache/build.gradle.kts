@@ -14,10 +14,6 @@ dependencies {
     testRuntimeOnly(libs.junit.jupiter.engine)
 }
 
-tasks.test {
-    useJUnitPlatform()
-}
-
 gradlePlugin {
     plugins {
         register("mpsPlatformCache") {

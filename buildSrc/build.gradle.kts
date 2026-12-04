@@ -24,4 +24,5 @@ dependencies {
     implementation(plugin("org.jetbrains.kotlin.jvm", embeddedKotlinVersion))
     implementation(plugin("org.gradle.kotlin.kotlin-dsl", expectedKotlinDslPluginsVersion))
     implementation(plugin("org.jetbrains.kotlinx.binary-compatibility-validator", "0.17.0"))
+    implementation(plugin("com.gradleup.shadow", "9.6.1"))
 }

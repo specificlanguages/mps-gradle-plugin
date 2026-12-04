@@ -22,7 +22,7 @@ not just the pull request title.
 
 ## Versioning
 
-Each module under `subprojects/` is versioned independently in its own `gradle.properties` and released by tagging
+Each plugin under `subprojects/` is versioned independently in its own `gradle.properties` and released by tagging
 `<module>-<version>`. Two checks guard the versioning, both run in CI and available locally:
 
 - `./gradlew checkApiCompatibility` fails a module whose public API changed more than its version bump allows (a removed
@@ -42,6 +42,17 @@ Make the bump with the first change after a release, in the same pull request, a
 dependent's published POM. Raise the bump later in the cycle if a further change requires it. The suffix is removed by
 `prepareRelease` at release time and is never edited by hand; after a release the version rests at the released value
 until the next change.
+
+## Bundled libraries
+
+Java libraries under `subprojects/` that apply `library-conventions` are not published. A plugin that applies the
+`bundled-libraries` convention and declares a library in its `bundled` configuration compiles and tests against it, and
+[Shadow](https://gradleup.com/shadow/) copies the library's classes, without relocating them, into the plugin jar it
+publishes. The library's own dependencies become dependencies of the plugin in the published POM and Gradle module
+metadata.
+
+A library has no version, changelog or API dump of its own. `checkReleaseVersions` treats changes to its sources as
+changes to every plugin that bundles it, and the plugin's runtime lock already contains the library's dependencies.
 
 ## Dependency locking
 

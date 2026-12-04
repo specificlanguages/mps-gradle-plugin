@@ -10,17 +10,22 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
-/** A module and the internal modules it depends on, captured at configuration time. */
+/**
+ * A module and the internal modules it depends on, captured at configuration time. [bundledPaths] are the directories
+ * of the libraries whose classes are copied into the module's jar; their sources count as the module's own.
+ */
 data class ModuleInfo(
     val name: String,
     val version: String,
     val path: String,
-    val dependencies: Set<String>
+    val dependencies: Set<String>,
+    val bundledPaths: List<String> = emptyList()
 ) : java.io.Serializable
 
 /**
  * Requires at least a patch bump for a changed module and all its transitive dependents.
  * Tests, Markdown documentation, and build scripts are excluded; dependencies are compared through runtime locks.
+ * The runtime lock of a module includes the dependencies of its bundled libraries, so their lockfiles are not compared.
  */
 abstract class CheckReleaseVersionsTask @Inject constructor(
     private val execOperations: ExecOperations
@@ -66,6 +71,12 @@ abstract class CheckReleaseVersionsTask @Inject constructor(
         // A module that has never been released is treated as changed: it must be released to carry any fix.
         if (lastReleased == null) return true
         val baseline = "${module.name}-$lastReleased"
+        if (module.bundledPaths.any { path ->
+                git.changedPaths(baseline, "HEAD", path).any { !isExcludedPath(it.removePrefix("$path/")) }
+            }
+        ) {
+            return true
+        }
         val changedPaths = git.changedPaths(baseline, "HEAD", module.path)
             .map { it.removePrefix("${module.path}/") }
         if (changedPaths.any { !isExcludedPath(it) }) return true
