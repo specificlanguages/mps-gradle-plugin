@@ -1,0 +1,131 @@
+# mps-gradle-plugin
+
+Terms for building MPS projects with Gradle: how MPS projects map to Gradle projects, how MPS modules from elsewhere
+reach a developer's machine and MPS projects, and how modules are made.
+
+## Worlds
+
+MPS runs in three settings that know modules and plugins differently. When a term or a decision is unclear, say which
+world it is in and how it maps to the others.
+
+**Design time**: A developer opens an **MPS project** in MPS, with its **project library entries** and the plugins
+installed into that MPS. _Avoid_: IDE (when the world, not the program, is meant)
+
+**Build time**: An **Ant build script** runs MPS in a mostly synthetic **MPS project**; the **MPS build project**
+specifies which modules and plugins MPS loads.
+
+**Make worker**: The MPS that the plugin runs for its makes, close to **build time** but taking some input in **design
+time** form. It loads the **packaged modules** of every **artifacts root** without reading the **MPS build projects**
+that describe them.
+
+## Projects
+
+Bare "project" is ambiguous here and is not used: always say which kind.
+
+**Gradle project**: A project of the Gradle build that applies the plugin. It holds one or more **MPS projects**.
+_Avoid_: project (alone)
+
+**MPS project**: A directory with an `.mps` directory, whose modules MPS opens together. _Avoid_: project (alone)
+
+**Gradle build**: All **Gradle projects** that one Gradle invocation configures together. _Avoid_: build (alone, when an
+**MPS build** could be meant)
+
+**Gradle project dependency**: A dependency of a **Gradle project** on another **Gradle project** of the same **Gradle
+build**. _Avoid_: in-build dependency, project dependency (alone, ambiguous with MPS module dependencies), internal
+library
+
+**Gradle module dependency**: A dependency of a **Gradle project** on a published component, such as an **external
+library**. _Avoid_: external dependency, library dependency
+
+## Builds
+
+**MPS build project**: A root of an MPS build model that describes how its modules are built and packaged, and from
+which MPS generates an **Ant build script**. _Avoid_: build project, project (alone), build script, MPS build script,
+build model (that is the model holding it)
+
+**Build solution**: The MPS solution whose models hold **MPS build projects**. _Avoid_: build module
+
+**Artifacts directory**: The directory into which the **assemble step** of an **MPS build** puts what its **MPS build
+project** packages, and where **Ant build scripts** of dependent **MPS build projects** find it. _Avoid_: artifacts
+folder, build artifacts
+
+**Ant build script**: The Ant file that MPS generates from an **MPS build project**. _Avoid_: build script (alone),
+build file, MPS build script
+
+**MPS build project dependency**: A dependency of an **MPS build project** on another **MPS build project**, whose
+packaged modules its **Ant build script** finds in the other's **artifacts directory**. _Avoid_: build dependency
+
+**MPS build**: One **MPS build project** as the plugin knows it, together with the Gradle tasks that generate and run
+its **Ant build script**. _Avoid_: build (alone)
+
+## Libraries
+
+**External library**: A published zip of **packaged modules**, together with the **build solutions** whose **MPS build
+projects** describe its layout and contents, so that **MPS build projects** of its users can depend on it. _Avoid_:
+library (alone), dependency zip
+
+**Library directory**: A **design time** directory that is searched recursively for modules, so it can hold several
+**external libraries**. It usually holds **artifacts roots**. _Avoid_: library folder, dependencies directory, library
+(alone)
+
+**Artifacts root**: A directory in which the **make worker** finds **packaged modules** that an **MPS build project**
+describes: the **artifacts directory** of an **MPS build** of another **Gradle project**, or an extracted **external
+library**. _Avoid_: library root
+
+**Project library entry**: One entry in an **MPS project**'s `.mps/libraries.xml`, naming a path that MPS scans
+recursively for modules. _Avoid_: project library (alone), library (alone)
+
+## Path variables
+
+**Path variable**: A named path that MPS expands in `${name}` references of module and model paths. The plugin takes a
+path variable and the **build project macro** of the same name from one configured value. _Avoid_: macro, path macro,
+folder macro (MPS code calls them macros; its user interface calls them path variables)
+
+**Build project macro**: A folder macro that an **MPS build project** declares, whose value comes from an Ant property
+of the same name at **build time**. The **generate step** sees it as the **path variable** of the same name; tests that
+an **Ant build script** launches see one named `mps.macro.<name>` as the **path variable** `<name>`. _Avoid_: macro
+(alone), path variable
+
+## Modules
+
+MPS knows a module only when it is in the **repository**. Whether a module is a **source module** or a **packaged
+module** depends on how it got there, so the same module can be one at **design time** and the other in a make. For
+example, a module of another **Gradle project** is often a **source module** at **design time**, but a make loads it as
+a **packaged module** from that project's **artifacts directory**.
+
+**Repository**: The modules that one running MPS knows. _Avoid_: module pool
+
+**Project module**: A module that an **MPS project** contains. _Avoid_: internal module
+
+**Project library contributor**: What adds the modules found under the **project library entries** of an **MPS project**
+to the **repository**, both **source modules** and **packaged modules**.
+
+**Plugin contributor**: What adds the modules that IDEA plugins declare as MPS libraries to the **repository**. _Avoid_:
+plugin library
+
+**Source module**: A module in the **repository** with its descriptor and models, compiled or not.
+
+**Packaged module**: A module in the **repository** in packaged, always compiled form: a jar with the module's
+descriptor, from the MPS distribution, an **external library** or an **artifacts directory**. _Avoid_: packaged
+artifact, external module
+
+## Module makes
+
+**Module make**: One MPS make (generation and compilation) of a single module, or of the modules of one **module
+cycle**, as a separate step. _Avoid_: module generation, generate task (MPS make also compiles)
+
+**Module cycle**: A set of modules that depend on each other cyclically and therefore go through one **module make**
+together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generation batch, not a cycle)
+
+**Build solution make**: A **module make** of **build solutions**, whose output is the **Ant build scripts** themselves.
+_Avoid_: build script generation
+
+**Single make task**: The experimental option "Execute a complete MPS make task" of the MPS plugin settings of an **MPS
+build project**, which turns the **generate step** into one MPS make that generates and compiles all its modules.
+_Avoid_: single make
+
+**Generate step**: The `generate` target of an **Ant build script**, which generates the modules of its **MPS build
+project**. _Avoid_: generation (when compilation is meant too)
+
+**Assemble step**: The `assemble` target of an **Ant build script**, which compiles the generated sources and packages
+the modules.
