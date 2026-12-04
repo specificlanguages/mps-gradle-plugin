@@ -18,14 +18,20 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.services.BuildServiceSpec
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Nested
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectories
 import org.gradle.api.tasks.OutputFiles
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.process.JavaForkOptions
@@ -37,7 +43,10 @@ import org.gradle.workers.WorkerExecutor
 import java.io.File
 import javax.inject.Inject
 
-/** A make (generation and compilation) of MPS modules in a long-lived worker process that runs MPS. */
+/**
+ * A make (generation and compilation) of MPS modules in a long-lived worker process that runs MPS: what
+ * [MpsModuleMake] and [MakeBuildSolutions] share.
+ */
 @DisableCachingByDefault(because = "The inputs of a module make are not declared completely yet")
 internal abstract class MpsMake : DefaultTask() {
     @get:Inject
@@ -51,6 +60,11 @@ internal abstract class MpsMake : DefaultTask() {
 
     @get:Input
     abstract val generatorOptions: Property<GeneratorOptions>
+
+    /** Java language level to compile for, from the build's Java options. */
+    @get:Input
+    @get:Optional
+    abstract val javaLevel: Property<String>
 
     @get:Internal("not all inputs are declared yet, the task never is up to date")
     abstract val mpsHome: DirectoryProperty
@@ -116,13 +130,37 @@ internal abstract class MpsMake : DefaultTask() {
                     /* targets = */ targets.map { it.absolutePath },
                     /* closure = */ closure.map { it.absolutePath },
                     /* generatorOptions = */ generatorOptions.get(),
-                    /* javaLevel = */ null,
+                    /* javaLevel = */ javaLevel.orNull,
                 )
             )
             taskPath.set(path)
         }
         queue.await()
     }
+}
+
+/** Makes one MPS module, or the modules of one module cycle. */
+@DisableCachingByDefault(because = "The inputs of a module make are not declared completely yet")
+internal abstract class MpsModuleMake : MpsMake() {
+    /** Descriptors of the modules to make. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val targetDescriptors: ConfigurableFileCollection
+
+    /** Model folders of the modules to make. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val targetModels: ConfigurableFileCollection
+
+    /** Descriptors of the modules of this project the make needs loaded besides the targets. */
+    @get:Internal("not all inputs are declared yet, the task never is up to date")
+    abstract val closureDescriptors: ConfigurableFileCollection
+
+    @get:OutputDirectories
+    abstract val outputDirectories: ConfigurableFileCollection
+
+    @TaskAction
+    fun make() = make(targetDescriptors.files, closureDescriptors.files, outputDirectories.files)
 }
 
 /**
@@ -134,12 +172,16 @@ internal abstract class MakeBuildSolutions : MpsMake() {
     @get:Internal("not all inputs are declared yet, the task never is up to date")
     abstract val builds: ListProperty<PlannedBuild>
 
+    /** Modules (UUIDs) that module makes of their own make. The make only loads them. */
+    @get:Input
+    abstract val madeSeparately: SetProperty<String>
+
     @get:OutputFiles
     abstract val buildFiles: ConfigurableFileCollection
 
     @TaskAction
     fun make() {
-        val plan = planBuildScriptMake(builds.get(), FileSystemMpsFiles())
+        val plan = planBuildScriptMake(builds.get(), madeSeparately.get(), FileSystemMpsFiles())
         if (plan.targets.isEmpty()) {
             didWork = false
             return

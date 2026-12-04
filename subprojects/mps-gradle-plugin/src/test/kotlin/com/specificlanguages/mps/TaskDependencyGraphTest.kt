@@ -43,7 +43,8 @@ class TaskDependencyGraphTest {
 
         project.evaluate()
 
-        assertTaskDependsOn("generateMain", "generateBuildScripts")
+        assertTaskDependsOn("generateMain", "antGenerateMain")
+        assertTaskDependsOn("antGenerateMain", "generateBuildScripts")
         assertTaskDependsOn("assembleMain", "generateMain")
         assertTaskDependsOn("zip", "assembleMain")
         assertTaskDependsOn("assemble", "zip")
@@ -57,7 +58,8 @@ class TaskDependencyGraphTest {
 
         project.evaluate()
 
-        assertTaskDependsOn("generateMyTest", "generateBuildScripts")
+        assertTaskDependsOn("generateMyTest", "antGenerateMyTest")
+        assertTaskDependsOn("antGenerateMyTest", "generateBuildScripts")
         assertTaskDependsOn("checkMyTest", "generateMyTest")
         assertTaskDependsOn("test", "checkMyTest")
         assertTaskDependsOn("check", "test")
@@ -78,19 +80,21 @@ class TaskDependencyGraphTest {
         project.evaluate()
 
         // MainBuild wiring
-        assertTaskDependsOn("generateMain", "generateBuildScripts")
+        assertTaskDependsOn("generateMain", "antGenerateMain")
+        assertTaskDependsOn("antGenerateMain", "generateBuildScripts")
         assertTaskDependsOn("assembleMain", "generateMain")
         assertTaskDependsOn("zip", "assembleMain")
         assertTaskDependsOn("assemble", "zip")
 
         // TestBuild wiring
-        assertTaskDependsOn("generateTests", "generateBuildScripts")
+        assertTaskDependsOn("generateTests", "antGenerateTests")
+        assertTaskDependsOn("antGenerateTests", "generateBuildScripts")
         assertTaskDependsOn("checkTests", "generateTests")
         assertTaskDependsOn("test", "checkTests")
         assertTaskDependsOn("check", "test")
 
-        // Cross-build dependency: TestBuild's generate depends on MainBuild's assemble
-        assertTaskDependsOn("generateTests", "assembleMain")
+        // Cross-build dependency: TestBuild's Ant generate depends on MainBuild's assemble
+        assertTaskDependsOn("antGenerateTests", "assembleMain")
     }
 
     @Test
@@ -109,15 +113,17 @@ class TaskDependencyGraphTest {
         project.evaluate()
 
         // Build A wiring
-        assertTaskDependsOn("generateBuildA", "generateBuildScripts")
+        assertTaskDependsOn("generateBuildA", "antGenerateBuildA")
+        assertTaskDependsOn("antGenerateBuildA", "generateBuildScripts")
         assertTaskDependsOn("assembleBuildA", "generateBuildA")
 
         // Build B wiring
-        assertTaskDependsOn("generateBuildB", "generateBuildScripts")
+        assertTaskDependsOn("generateBuildB", "antGenerateBuildB")
+        assertTaskDependsOn("antGenerateBuildB", "generateBuildScripts")
         assertTaskDependsOn("assembleBuildB", "generateBuildB")
 
-        // Cross-build dependency: B's generate depends on A's assemble
-        assertTaskDependsOn("generateBuildB", "assembleBuildA")
+        // Cross-build dependency: B's Ant generate depends on A's assemble
+        assertTaskDependsOn("antGenerateBuildB", "assembleBuildA")
 
         // Both contribute to zip
         assertTaskDependsOn("zip", "assembleBuildA")

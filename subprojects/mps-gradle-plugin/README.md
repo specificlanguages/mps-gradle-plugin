@@ -214,12 +214,40 @@ depending on `languages` in the example above). A script (test or main) may only
 below). Use `generateTask`, `assembleTask` (`MainBuild` only), and `assembleAndCheckTask` (`TestBuild` only) properties
 to add custom configuration to the tasks, for example.
 
+### Making modules separately (experimental)
+
+```kotlin
+mpsDefaults {
+    makeModulesSeparately()
+}
+```
+
+Call `makeModulesSeparately()` after describing all MPS builds of the project. The `generate` step of each main build
+then no longer runs the Ant `generate` target. Instead, the plugin registers a `make_<module>` task for each module of
+the main builds, or a `make_<module>_cycle` task for each group of modules that depend on each other cyclically. A
+module make generates and compiles its modules into their usual folders (`source_gen`, `classes_gen`, …) in a long-lived
+worker process that runs MPS, and depends on the makes of the modules it needs. The `assemble<Name>` task packages the
+results with Ant as before.
+
+The plugin reads the modules of each build, folder macros, generator options and the Java level from the build models of
+the build solution, and module dependencies from the module descriptors, when the project is configured. Build models
+must use XML persistence (`.mps` files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their
+default paths in the build model. Configuration fails if the module descriptor of a module of a build refers to a module
+of the MPS project (listed in `.mps/modules.xml`) that no build lists.
+
+The build solutions are made by `generateBuildScripts`, see [Generating build scripts](#generating-build-scripts).
+
+Test builds keep using the Ant `generate` target. Module makes are not cached and always run.
+
 ## Generating build scripts
 
-`generateBuildScripts` generates the Ant build scripts by making the build solutions of all builds in one make, in a
-long-lived worker process that runs MPS. The make also makes the modules of the MPS project (listed in
-`.mps/modules.xml`) that the build solutions need, such as languages used in the build models. Modules of the builds
-that a build solution needs are therefore made by both `generateBuildScripts` and the Ant `generate` target.
+`generateBuildScripts` generates the Ant build scripts by making the build solutions of all builds in one make, in the
+same worker process as module makes. The make also makes the modules of the MPS project (listed in `.mps/modules.xml`)
+that the build solutions need, such as languages used in the build models. When the project makes modules separately,
+modules that a build lists are made by their own module makes instead, and `generateBuildScripts` runs after them.
+
+When the project doesn't make modules separately, modules of the builds that a build solution needs are made by both
+`generateBuildScripts` and the Ant `generate` target.
 
 ## Describing bundled dependencies
 
@@ -281,9 +309,12 @@ For each entry in `bundledDependencies` the following task is created:
 
 For each build script in `mpsBuilds` the following tasks are created:
 
-- `generate<Name>` – runs the `generate` Ant target of a single build script. Depends on the `assemble` targets of its
-  build script dependencies and on the `assemble<Name>` tasks of published main builds of other projects this project
-  depends on (see [Internal dependencies](#internal-dependencies-on-other-projects)).
+- `generate<Name>` – generates the modules of a single build script. A lifecycle task that depends on
+  `antGenerate<Name>`, or on the module makes of the build if the project makes modules separately (see
+  [Making modules separately](#making-modules-separately-experimental)).
+- `antGenerate<Name>` – runs the `generate` Ant target of a single build script. Depends on the `assemble` targets of
+  its build script dependencies and on the `assemble<Name>` tasks of published main builds of other projects this
+  project depends on (see [Internal dependencies](#internal-dependencies-on-other-projects)).
 - `assemble<Name>` (main build scripts only) – runs the `clean` and `assemble` targets of the generated build script, in
   that order.
 - `check<Name>` (test build scripts only) – runs the `clean` and `check` targets of the generated build script, in that
@@ -312,9 +343,11 @@ flowchart RL
     setup --> resolveMpsLibraries
     generateBuildScripts --> resolveMpsLibraries
     generateBuildScripts --> setup
-    generateFoo --> generateBuildScripts
+    generateFoo --> antGenerateFoo
+    antGenerateFoo --> generateBuildScripts
     assembleFoo --> generateFoo
-    generateTests --> assembleFoo
+    generateTests --> antGenerateTests
+    antGenerateTests --> assembleFoo
     checkTests --> generateTests
     zip --> assembleFoo
     assemble["`_assemble_`"] --> assembleFoo
@@ -412,8 +445,8 @@ The following properties can be customized:
 - `antClasspath` – uses the Ant distribution bundled with MPS by default. Override to use a different Ant version.
 - `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api`, `testImplementation`,
   and `embedded` configurations will be extracted.
-- `pathVariables` – can be used to specify custom path variables. These are passed to the make of the build solutions
-  and as Ant properties to all `RunAnt` tasks.
+- `pathVariables` – can be used to specify custom path variables. These are passed to module makes and as Ant properties
+  to all `RunAnt` tasks.
 
 ## Using the mbeddr Gradle plugin
 

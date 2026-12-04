@@ -8,13 +8,13 @@ public abstract class com/specificlanguages/mps/BundledDependency : org/gradle/a
 }
 
 public abstract class com/specificlanguages/mps/MainBuild : com/specificlanguages/mps/MpsBuild {
-	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
+	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun getAssembleTask ()Lorg/gradle/api/tasks/TaskProvider;
 	public abstract fun getPublished ()Lorg/gradle/api/provider/Property;
 }
 
 public abstract class com/specificlanguages/mps/MpsBuild : org/gradle/api/Named {
-	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;)V
+	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun dependsOn ([Lcom/specificlanguages/mps/MainBuild;)V
 	public abstract fun getBuildArtifactsDirectory ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getBuildFile ()Lorg/gradle/api/file/RegularFileProperty;
@@ -31,6 +31,7 @@ public abstract interface class com/specificlanguages/mps/MpsDefaultsExtension {
 	public abstract fun getMpsHome ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getMpsLibrariesDirectory ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getPathVariables ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun makeModulesSeparately ()V
 }
 
 public class com/specificlanguages/mps/MpsPlugin : org/gradle/api/Plugin {
@@ -61,7 +62,7 @@ public abstract class com/specificlanguages/mps/RunAnt : org/gradle/api/DefaultT
 }
 
 public abstract class com/specificlanguages/mps/TestBuild : com/specificlanguages/mps/MpsBuild {
-	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
+	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun getAssembleAndCheckTask ()Lorg/gradle/api/tasks/TaskProvider;
 }
 
