@@ -47,6 +47,7 @@ jobs:
           ./gradlew dependencies
           :artifact-transforms:dependencies :jbr-toolchain:dependencies
           :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies
+          :mps-model-parser:dependencies :mps-product-info-parser:dependencies
           --write-locks
       - name: Commit changes
         run: |

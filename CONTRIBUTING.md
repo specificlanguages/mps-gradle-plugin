@@ -60,7 +60,7 @@ Each module has a `gradle.lockfile` recording resolved dependencies for all conf
 regenerate the locks and commit them alongside the dependency declarations:
 
 ```shell
-./gradlew :artifact-transforms:dependencies :jbr-toolchain:dependencies :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies --write-locks
+./gradlew :artifact-transforms:dependencies :jbr-toolchain:dependencies :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies :mps-model-parser:dependencies :mps-product-info-parser:dependencies --write-locks
 ```
 
 Runtime lock changes require version bumps for the affected modules and their transitive dependents, including changes

@@ -2,7 +2,8 @@
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :mps-gradle-plugin:dependencies --write-locks
-de.itemis.mps.build-backends:launcher:2.9.2.239.aeb5185=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.eclipsesource.minimal-json:minimal-json:0.9.5=compileClasspath,runtimeClasspath,shadow,testRuntimeClasspath
+de.itemis.mps.build-backends:launcher:2.9.2.239.aeb5185=compileClasspath,runtimeClasspath,shadow,testCompileClasspath,testRuntimeClasspath
 de.itemis.mps.gradle:git-based-versioning:1.1.0=compileClasspath,testCompileClasspath,testRuntimeClasspath
 de.itemis.mps:mps-gradle-plugin:1.32.0=compileClasspath,testCompileClasspath,testRuntimeClasspath
 net.swiftzer.semver:semver:1.1.2=testRuntimeClasspath
@@ -52,4 +53,4 @@ org.junit:junit-bom:6.1.3=testCompileClasspath,testRuntimeClasspath
 org.opentest4j:opentest4j:1.3.0=testCompileClasspath,testRuntimeClasspath
 org.ow2.asm:asm-tree:9.6=bcv-rt-jvm-cp-resolver
 org.ow2.asm:asm:9.6=bcv-rt-jvm-cp-resolver
-empty=annotationProcessor,implementationDependenciesMetadata,kotlinCompilerPluginClasspath,kotlinNativeCompilerPluginClasspath,kotlinScriptDefExtensions,testAnnotationProcessor,testImplementationDependenciesMetadata,testKotlinScriptDefExtensions
+empty=annotationProcessor,bundledClasses,implementationDependenciesMetadata,kotlinCompilerPluginClasspath,kotlinNativeCompilerPluginClasspath,kotlinScriptDefExtensions,testAnnotationProcessor,testImplementationDependenciesMetadata,testKotlinScriptDefExtensions
