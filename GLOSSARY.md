@@ -82,9 +82,9 @@ path variable and the **build project macro** of the same name from one configur
 folder macro (MPS code calls them macros; its user interface calls them path variables)
 
 **Build project macro**: A folder macro that an **MPS build project** declares, whose value comes from an Ant property
-of the same name at **build time**. The **generate step** sees it as the **path variable** of the same name; tests that
-an **Ant build script** launches see one named `mps.macro.<name>` as the **path variable** `<name>`. _Avoid_: macro
-(alone), path variable
+of the same name at **build time**. MPS maps build project macros to **path variables** differently by task: for
+example, tests that an **Ant build script** launches see one named `mps.macro.<name>` as the **path variable** `<name>`.
+_Avoid_: macro (alone), path variable
 
 ## Modules
 
@@ -121,11 +121,11 @@ together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generati
 _Avoid_: build script generation
 
 **Single make task**: The experimental option "Execute a complete MPS make task" of the MPS plugin settings of an **MPS
-build project**, which turns the **generate step** into one MPS make that generates and compiles all its modules.
-_Avoid_: single make
+build project**, which turns the **generate step** into one MPS make that generates and compiles all its modules, so
+that the **assemble step** does not compile them again. _Avoid_: single make
 
-**Generate step**: The `generate` target of an **Ant build script**, which generates the modules of its **MPS build
-project**. _Avoid_: generation (when compilation is meant too)
+**Generate step**: The `generate` target of an **Ant build script**, which generates and compiles the modules of its
+**MPS build project**; the part that **module makes** replace. _Avoid_: generation (when compilation is meant too)
 
-**Assemble step**: The `assemble` target of an **Ant build script**, which compiles the generated sources and packages
-the modules.
+**Assemble step**: The `assemble` target of an **Ant build script**, which compiles the generated sources again and
+packages the modules.
