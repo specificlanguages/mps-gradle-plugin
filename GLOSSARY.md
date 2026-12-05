@@ -15,8 +15,8 @@ installed into that MPS. _Avoid_: IDE (when the world, not the program, is meant
 specifies which modules and plugins MPS loads.
 
 **Make worker**: The MPS that the plugin runs for its makes, close to **build time** but taking some input in **design
-time** form. It loads the **packaged modules** of every **artifacts root** without reading the **MPS build projects**
-that describe them.
+time** form. It loads the IDEA plugins in every **artifacts root**, without reading the **MPS build projects** that
+describe them.
 
 ## Projects
 
