@@ -95,6 +95,10 @@ a **packaged module** from that project's **artifacts directory**.
 
 **Repository**: The modules that one running MPS knows. _Avoid_: module pool
 
+**Module ID**: What identifies a module in the **repository**: usually a UUID, or, for a foreign module ID, `~` followed
+by a name. A module reference holds its module ID and, only as a cached hint, its name. _Avoid_: UUID (when a module is
+meant), module UUID, module reference.
+
 **Project module**: A module that an **MPS project** contains. _Avoid_: internal module
 
 **Project library contributor**: What adds the modules found under the **project library entries** of an **MPS project**

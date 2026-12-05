@@ -84,7 +84,7 @@ class ModuleDescriptorsTest {
 
         assertEquals(ModuleKind.LANGUAGE, language.kind());
         assertEquals("sample.lang", language.name());
-        assertEquals("11111111-1111-1111-1111-111111111111", language.uuid());
+        assertEquals("11111111-1111-1111-1111-111111111111", language.id());
         assertEquals(file.getParent(), language.moduleDirectory());
         assertEquals(List.of("55555555-5555-5555-5555-555555555555"), language.dependencies());
         assertEquals(List.of("f3061a53-9226-4cc5-a443-f952ceaf5816"), language.usedLanguages());

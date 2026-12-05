@@ -61,8 +61,8 @@ public final class ModuleDescriptors {
                     Xml.childElements(root, "exported-language").stream()
                             .map(element -> moduleId(element.getAttribute("name")))
                             .collect(Collectors.toList()),
-                    moduleReferences(root, "exported-solutions", "exported-solution"),
-                    moduleReferences(root, "extendedDevKits", "extendedDevKit"));
+                    moduleIds(root, "exported-solutions", "exported-solution"),
+                    moduleIds(root, "extendedDevKits", "extendedDevKit"));
             default -> throw new MpsFileFormatException(
                     file + " is not an MPS module descriptor (root element <" + root.getTagName() + ">)");
         };
@@ -159,13 +159,13 @@ public final class ModuleDescriptors {
                 name,
                 element.getAttribute("uuid"),
                 file,
-                moduleReferences(element, "dependencies", "dependency"),
+                moduleIds(element, "dependencies", "dependency"),
                 Xml.grandchildElements(element, "languageVersions", "language").stream()
                         .map(language -> languageId(language.getAttribute("slang")))
                         .flatMap(Optional::stream)
                         .collect(Collectors.toList()),
-                moduleReferences(element, "extendedLanguages", "extendedLanguage"),
-                moduleReferences(element, "runtime", "dependency"),
+                moduleIds(element, "extendedLanguages", "extendedLanguage"),
+                moduleIds(element, "runtime", "dependency"),
                 generators,
                 Xml.grandchildElements(element, "external-templates", "generator").stream()
                         .map(generator -> moduleId(generator.getAttribute("generatorUID")))
@@ -179,7 +179,7 @@ public final class ModuleDescriptors {
                 List.of());
     }
 
-    private static List<String> moduleReferences(Element element, String parentTagName, String tagName) {
+    private static List<String> moduleIds(Element element, String parentTagName, String tagName) {
         return Xml.grandchildElements(element, parentTagName, tagName).stream()
                 .map(reference -> moduleId(reference.getTextContent()))
                 .collect(Collectors.toList());
@@ -189,7 +189,7 @@ public final class ModuleDescriptors {
         return Path.of(path.replace(MODULE_MACRO, moduleDirectory.toString())).normalize();
     }
 
-    /** The UUID of a module reference written as {@code uuid(name)}. */
+    /** The module ID of a module reference written as {@code id(name)}. */
     private static String moduleId(String reference) {
         String trimmed = reference.trim();
         int parenthesis = trimmed.indexOf('(');

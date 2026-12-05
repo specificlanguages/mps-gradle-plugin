@@ -9,11 +9,11 @@ import java.util.Optional;
 /**
  * The parts of a module descriptor ({@code .mpl}, {@code .msd}, {@code .devkit}, or a generator nested in an
  * {@code .mpl}) that decide which modules a module needs and where it writes. Module references are kept as module
- * UUIDs.
+ * IDs.
  *
  * @param file the descriptor file; for a generator, the descriptor of its language
- * @param usedLanguages UUIDs of the languages from {@code languageVersions}
- * @param externalTemplateGenerators for generators: UUIDs of the generators whose templates this generator uses
+ * @param usedLanguages IDs of the languages from {@code languageVersions}
+ * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
  * @param classesDirectory the {@code classes} path of the Java facet with {@code ${module}} expanded, if the facet sets
  *     one
@@ -22,7 +22,7 @@ import java.util.Optional;
 public record ModuleDescriptor(
         ModuleKind kind,
         String name,
-        String uuid,
+        String id,
         Path file,
         List<String> dependencies,
         List<String> usedLanguages,
@@ -41,7 +41,7 @@ public record ModuleDescriptor(
     public ModuleDescriptor {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(uuid, "uuid");
+        Objects.requireNonNull(id, "id");
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(javaCompile, "javaCompile");
         Objects.requireNonNull(classesDirectory, "classesDirectory");

@@ -25,7 +25,7 @@ Other persistence versions and the binary and file-per-root formats are not supp
 ## Module descriptors
 
 `ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a
-`ModuleDescriptor`, with the generators of a language. Module references are kept as module UUIDs, and `${module}` is
+`ModuleDescriptor`, with the generators of a language. Module references are kept as module IDs, and `${module}` is
 expanded in paths. `ModuleDescriptors.readProjectModulePaths` reads the module descriptor paths listed in a project's
 `.mps/modules.xml`, resolved against the project directory, the parent of `.mps`.
 
