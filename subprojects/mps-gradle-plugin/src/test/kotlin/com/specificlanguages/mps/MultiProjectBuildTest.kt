@@ -44,6 +44,22 @@ class MultiProjectBuildTest {
         assertTrue(workDir.resolve("mps-to-json-exporter/solutions/com.specificlanguages.dependencies/lib/jackson-databind.jar").isFile,
             "setup should resolve bundled dependencies")
 
+        // The build solution of mps-to-json-exporter depends on the build solution of mps-json, which the make of
+        // build solutions loads from the sources of mps-json. That in turn depends on a solution of the MPS project of
+        // mps-json that is not a build solution, which is loaded from its sources too.
+        val generateResult = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+
+        assertEquals(TaskOutcome.SUCCESS, generateResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        val dependencyTasks = generateResult.tasks.map { it.path }.filter { it.startsWith(":mps-json:") }
+        assertEquals(emptyList<String>(), dependencyTasks.filterNot { it == ":mps-json:setup" || it.startsWith(":mps-json:resolve") },
+            "generating build scripts should not build the project dependency")
+
+        val ownGenerateResult = runner(rootDir, ":mps-json:generateBuildScripts").build()
+
+        assertEquals(TaskOutcome.SUCCESS, ownGenerateResult.task(":mps-json:generateBuildScripts")?.outcome)
+        assertFalse(workDir.resolve("mps-json/solutions/com.specificlanguages.json.build.common/source_gen").exists(),
+            "the solution that the build solution of mps-json depends on should not be made")
+
         val assembleResult = runner(rootDir, ":mps-to-json-exporter:assemble").build()
 
         assertEquals(TaskOutcome.SUCCESS, assembleResult.task(":mps-json:assembleMain")?.outcome,

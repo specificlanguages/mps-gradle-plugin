@@ -33,7 +33,7 @@ internal fun registerArtifactDirectoriesVariant(
     attributesSchema: AttributesSchema
 ) {
     attributesSchema.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE) {
-        disambiguationRules.add(PreferNonDirectoryArtifactType::class.java)
+        disambiguationRules.add(PreferZipArtifactType::class.java)
     }
 
     apiElements.configure {
@@ -49,12 +49,15 @@ internal fun registerArtifactDirectoriesVariant(
 }
 
 /**
- * Selects the zip over the artifacts directories when the consumer does not ask for an artifact type.
+ * Selects the zip over the artifacts directories and the build solution descriptors when the consumer does not ask for
+ * an artifact type.
  */
-internal abstract class PreferNonDirectoryArtifactType : AttributeDisambiguationRule<String> {
+internal abstract class PreferZipArtifactType : AttributeDisambiguationRule<String> {
     override fun execute(details: MultipleCandidatesDetails<String>) {
         if (details.consumerValue == null) {
-            details.candidateValues.singleOrNull { it != ArtifactTypeDefinition.DIRECTORY_TYPE }?.let(details::closestMatch)
+            details.candidateValues
+                .singleOrNull { it != ArtifactTypeDefinition.DIRECTORY_TYPE && it != BUILD_SOLUTION_ARTIFACT_TYPE }
+                ?.let(details::closestMatch)
         }
     }
 }
@@ -117,7 +120,7 @@ private fun transitiveDependencies(build: MpsBuild): Set<MainBuild> {
 }
 
 /**
- * The artifacts directory of a main build, built by its assemble task.
+ * The artifacts directory of a main build, built by its `assemble` task.
  *
  * `ConfigurationVariant.artifact(...)` would create and configure the artifact for us, but it adds the artifact
  * immediately, so it would have to be called once [MainBuild.published] is known. That is not the case in

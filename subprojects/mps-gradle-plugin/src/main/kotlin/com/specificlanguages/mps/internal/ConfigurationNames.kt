@@ -47,10 +47,9 @@ internal class ConfigurationNames {
         const val MPS = "mps"
 
         /**
-         * The `execute-generators` backend from mps-build-backends (resolvable, dependency scope). This is a somewhat
-         * internal configuration with a default dependency that can be overridden if the project needs to use a custom
-         * version of the backend.
+         * project-loader from mps-build-backends, which the make worker uses (resolvable, dependency scope). It has a
+         * default dependency that can be overridden if the project needs a different version.
          */
-        const val EXECUTE_GENERATORS = "executeGenerators"
+        const val MPS_MAKE_WORKER = "mpsMakeWorker"
     }
 }

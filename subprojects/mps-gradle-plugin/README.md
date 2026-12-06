@@ -214,6 +214,30 @@ depending on `languages` in the example above). A script (test or main) may only
 below). Use `generateTask`, `assembleTask` (`MainBuild` only), and `assembleAndCheckTask` (`TestBuild` only) properties
 to add custom configuration to the tasks, for example.
 
+## Generating build scripts
+
+`generateBuildScripts` generates the Ant build scripts of all MPS builds of the Gradle project by making their build
+solutions. The make runs in a make worker: MPS in a worker process that Gradle keeps running until the end of the build.
+
+Of the MPS project of the build solutions, the make loads the build solutions and the modules that they depend on,
+directly or through other modules, as source modules. Only module dependencies count, not used languages, and the
+modules are not built. A language that a build solution uses must therefore not come from the same MPS project.
+
+Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
+projects, together with the modules of those projects that they depend on. Nothing in those projects is built for this,
+only their bundled dependencies are resolved. Build solutions of external libraries are loaded in packaged form from the
+extracted libraries.
+
+Before the make, `generateBuildScripts` deletes the `source_gen`, `source_gen.caches` and `classes_gen` directories of
+the build solutions.
+
+When the make fails, the task shows the errors that MPS reported. MPS writes its other messages to the `idea.log` of the
+worker in `build/tmp/mpsMakeWorker/system/log`. The task names that file when the make fails, and with `--info` also
+when it succeeds.
+
+The worker uses project-loader from [mps-build-backends](https://github.com/mbeddr/mps-build-backends), which the
+`mpsMakeWorker` configuration resolves. Declare a dependency in that configuration to use a different version.
+
 ## Describing bundled dependencies
 
 Add an entry to the `bundledDependencies` container to have Gradle download external libraries and place them in a
@@ -254,7 +278,8 @@ Version numbers are stripped from the downloaded files to reduce the number of c
 
 Based on the above configuration, the plugin creates the following tasks:
 
-- `generateBuildScripts` – runs the MPS generator to generate Ant files for all specified build scripts.
+- `generateBuildScripts` – generates the Ant build scripts of all builds by making their build solutions (see
+  [Generating build scripts](#generating-build-scripts)).
 - `setup` – depends on tasks necessary to be able to open the project in MPS: downloading external MPS dependencies,
   bundled dependencies, and `setup` of other projects this project depends on (see
   [Internal dependencies](#internal-dependencies-on-other-projects)).
@@ -403,8 +428,8 @@ The following properties can be customized:
 - `antClasspath` – uses the Ant distribution bundled with MPS by default. Override to use a different Ant version.
 - `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api`, `testImplementation`,
   and `embedded` configurations will be extracted.
-- `pathVariables` – can be used to specify custom path variables. These are added to the MPS environment for the
-  `generateBuildScripts` task and passed as Ant properties to all `RunAnt` tasks.
+- `pathVariables` – can be used to specify custom path variables. These are passed to the make of the build solutions
+  and as Ant properties to all `RunAnt` tasks.
 
 ## Using the mbeddr Gradle plugin
 
