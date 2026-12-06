@@ -113,6 +113,99 @@ class ConfigurationCacheTest {
         assertThat(result.output, containsString("Hello from Ant"))
     }
 
+    @Test
+    fun `editing a module that a published build solution depends on invalidates the configuration cache`(
+        @TempDir rootDir: File,
+    ) {
+        rootDir.resolve("settings.gradle.kts").writeText("""include("producer", "consumer")""")
+        listOf("producer/.mps", "consumer").forEach { rootDir.resolve(it).mkdirs() }
+        rootDir.resolve("producer/build.gradle.kts").writeText(
+            """
+            import com.specificlanguages.mps.MainBuild
+
+            plugins {
+                id("com.specificlanguages.mps")
+            }
+
+            mpsBuilds {
+                create<MainBuild>("main") {
+                    buildSolutionDescriptor = file("solutions/build/build.msd")
+                    buildFile = layout.projectDirectory.file("build.xml")
+                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts")
+                }
+            }
+            """.trimIndent()
+        )
+        rootDir.resolve("consumer/build.gradle.kts").writeText(
+            """
+            import com.specificlanguages.mps.MainBuild
+
+            plugins {
+                `java-base`
+                id("com.specificlanguages.mps")
+            }
+
+            dependencies {
+                api(project(":producer"))
+                // Not resolved from a repository: the make does not run.
+                mpsMakeWorker(files())
+            }
+
+            mpsDefaults {
+                mpsHome = layout.projectDirectory.dir("fake-mps")
+                javaLauncher = javaToolchains.launcherFor { }
+            }
+
+            mpsBuilds {
+                create<MainBuild>("main") {
+                    buildSolutionDescriptor = file("solutions/build/build.msd")
+                    buildFile = layout.projectDirectory.file("build.xml")
+                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts")
+                }
+            }
+            """.trimIndent()
+        )
+        val producerRuntime = rootDir.resolve("producer/solutions/runtime/runtime.msd")
+        writeSolution(rootDir.resolve("producer/solutions/build/build.msd"), "producer-build", "runtime")
+        writeSolution(producerRuntime, "runtime")
+        rootDir.resolve("producer/.mps/modules.xml").writeText(
+            """
+            <project version="4">
+              <component name="MPSProject">
+                <projectModules>
+                  <modulePath path="${'$'}PROJECT_DIR${'$'}/solutions/build/build.msd" />
+                  <modulePath path="${'$'}PROJECT_DIR${'$'}/solutions/runtime/runtime.msd" />
+                </projectModules>
+              </component>
+            </project>
+            """.trimIndent()
+        )
+        writeSolution(rootDir.resolve("consumer/solutions/build/build.msd"), "consumer-build", "producer-build")
+
+        runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
+        val reused = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
+        assertThat(reused.output, containsString("Reusing configuration cache."))
+
+        writeSolution(producerRuntime, "runtime", "jdk")
+        val edited = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
+        assertThat(edited.output, containsString("runtime.msd' has changed"))
+    }
+
+    /** Writes a solution descriptor whose module ID is its [name], with module dependencies on [dependencies]. */
+    private fun writeSolution(descriptor: File, name: String, vararg dependencies: String) {
+        descriptor.parentFile.mkdirs()
+        descriptor.writeText(
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <solution name="$name" uuid="$name">
+              <dependencies>
+                ${dependencies.joinToString("") { "<dependency>$it($it)</dependency>" }}
+              </dependencies>
+            </solution>
+            """.trimIndent()
+        )
+    }
+
     private fun runner(projectDir: File, vararg tasks: String): GradleRunner = GradleRunner.create()
         .withProjectDir(projectDir)
         .withPluginClasspath()

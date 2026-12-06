@@ -7,6 +7,7 @@
   </languages>
   <imports>
     <import index="ffeo" ref="r:874d959d-e3b4-4d04-b931-ca849af130dd(jetbrains.mps.ide.build)" />
+    <import index="jcmn" ref="r:5bc7c361-633b-48bc-9e4e-dc36f6958a9f(com.specificlanguages.json.build.common)" />
   </imports>
   <registry>
     <language id="479c7a8c-02f9-43b5-9139-d910cb22f298" name="jetbrains.mps.core.xml">
@@ -160,6 +161,14 @@
         <ref role="398BVh" node="2Hp7a1emEZ" resolve="mps_home" />
       </node>
     </node>
+    <node concept="2sgV4H" id="5mGq3bEXy9Z" role="1l3spa">
+      <ref role="1l3spb" to="jcmn:5mGq3bEXy9Y" resolve="com.specificlanguages.json.common" />
+      <node concept="55IIr" id="5mGq3bEXya0" role="2JcizS">
+        <node concept="2Ry0Ak" id="5mGq3bEXya1" role="iGT6I">
+          <property role="2Ry0Am" value="build" />
+        </node>
+      </node>
+    </node>
     <node concept="1l3spV" id="2Hp7a1emFu" role="1l3spN">
       <node concept="m$_wl" id="2Hp7a1emFy" role="39821P">
         <ref role="m_rDy" node="2Hp7a1emFh" resolve="com.specificlanguages.json" />
@@ -282,6 +291,11 @@
             <ref role="3bR37D" to="ffeo:78GwwOvB3tw" resolve="jetbrains.mps.ide.build" />
           </node>
         </node>
+        <node concept="1SiIV0" id="5mGq3bEXya2" role="3bR37C">
+          <node concept="3bR9La" id="5mGq3bEXya3" role="1SiIV1">
+            <ref role="3bR37D" node="5mGq3bEXya4" resolve="com.specificlanguages.json.build.common" />
+          </node>
+        </node>
         <node concept="1BupzO" id="2Hp7a1emHF" role="3bR31x">
           <property role="3ZfqAx" value="models" />
           <property role="1Hdu6h" value="true" />
@@ -300,6 +314,22 @@
             </node>
             <node concept="3qWCbU" id="2Hp7a1emHH" role="3LXTna">
               <property role="3qWCbO" value="**/*.mps, **/*.mpsr, **/.model" />
+            </node>
+          </node>
+        </node>
+      </node>
+      <node concept="1E1JtA" id="5mGq3bEXya4" role="2G$12L">
+        <property role="BnDLt" value="true" />
+        <property role="TrG5h" value="com.specificlanguages.json.build.common" />
+        <property role="3LESm3" value="d647aee6-ce95-490c-93dc-d75fe0d8098f" />
+        <node concept="55IIr" id="5mGq3bEXya5" role="3LF7KH">
+          <node concept="2Ry0Ak" id="5mGq3bEXya6" role="iGT6I">
+            <property role="2Ry0Am" value="solutions" />
+            <node concept="2Ry0Ak" id="5mGq3bEXya7" role="2Ry0An">
+              <property role="2Ry0Am" value="com.specificlanguages.json.build.common" />
+              <node concept="2Ry0Ak" id="5mGq3bEXya8" role="2Ry0An">
+                <property role="2Ry0Am" value="com.specificlanguages.json.build.common.msd" />
+              </node>
             </node>
           </node>
         </node>

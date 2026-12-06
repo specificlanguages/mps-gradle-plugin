@@ -20,6 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **Breaking:** `generateBuildScripts` makes the build solutions in an MPS worker process that Gradle keeps running,
+  instead of starting `execute-generators` for each MPS project. Build solutions of other projects are loaded from their
+  sources, so the other projects no longer need to be built first. Of the build solutions' own MPS project, only the
+  build solutions and the modules that they depend on are loaded, instead of the whole project. The
+  `GenerateBuildScripts` task type and the `executeGenerators` configuration are removed; the `mpsMakeWorker`
+  configuration provides the project-loader that the worker uses. See
+  [Generating build scripts](README.md#generating-build-scripts).
 - **Breaking:** `setup` no longer builds the other projects of the build that a project depends on. Their sources are
   expected to be added to the MPS project as project libraries.
 - **Breaking:** Other projects of the build that a project depends on are no longer extracted into `build/dependencies`.

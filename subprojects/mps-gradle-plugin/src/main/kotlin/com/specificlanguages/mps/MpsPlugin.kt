@@ -2,25 +2,18 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.jbrtoolchain.JbrToolchainExtension
 import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
-import com.specificlanguages.mps.internal.ARTIFACT_DIRECTORIES_VARIANT
-import com.specificlanguages.mps.internal.ConfigurationNames
-import com.specificlanguages.mps.internal.configureMbeddrIntegration
-import com.specificlanguages.mps.internal.configureArtifactsDirectories
-import com.specificlanguages.mps.internal.createBundledDependenciesContainer
-import com.specificlanguages.mps.internal.createMpsBuildsContainer
-import com.specificlanguages.mps.internal.registerArtifactDirectoriesVariant
+import com.specificlanguages.mps.internal.*
+import com.specificlanguages.mps.internal.make.*
 import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import org.gradle.api.*
-import org.gradle.api.artifacts.Configuration
-import org.gradle.api.artifacts.ConfigurationContainer
-import org.gradle.api.artifacts.ConsumableConfiguration
-import org.gradle.api.artifacts.Dependency
-import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.artifacts.*
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.attributes.Usage
 import org.gradle.api.component.SoftwareComponentContainer
 import org.gradle.api.component.SoftwareComponentFactory
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.model.ObjectFactory
@@ -39,7 +32,6 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.Callable
 import javax.inject.Inject
-import kotlin.collections.emptyList
 
 /**
  * Finds directories with MPS-generated files under [roots]. Does not follow symbolic links and does not descend into
@@ -138,29 +130,48 @@ open class MpsPlugin @Inject constructor(
                 description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
             }
 
-            val executeGeneratorsConfiguration = configurations.register(ConfigurationNames.EXECUTE_GENERATORS) {
+            val mpsMakeWorkerConfiguration = configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
                 isCanBeConsumed = false
+                isTransitive = false
 
                 defaultDependencies {
-                    add(project.dependencies.create("de.itemis.mps.build-backends:execute-generators:[1.0,2.0)"))
+                    add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY))
                 }
             }
 
-            configureTaskDefaults(tasks, providers, mpsDefaults, executeGeneratorsConfiguration)
+            configureTaskDefaults(tasks, providers, mpsDefaults)
 
-            val generateBuildScriptsTask = tasks.register("generateBuildScripts", GenerateBuildScripts::class.java)
+            val generateBuildScriptsTask = tasks.register("generateBuildScripts", MakeBuildSolutions::class.java)
 
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, generateBuildScriptsTask)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
             configureArtifactsDirectories(mpsBuilds, mpsLibraries, resolveMpsLibraries, providers)
+            val moduleGraph = projectModuleGraph(mpsBuilds, providers, objects)
 
             configureMbeddrIntegration(project, mpsDefaults)
 
             generateBuildScriptsTask.configure {
-                dependsOn(setupTask)
-                buildSolutionDescriptorsByProject.putAll(provider {
-                    mpsBuilds.groupBy({ it.mpsProjectDirectory.get() }, { it.buildSolutionDescriptor.get() })
+                group = LifecycleBasePlugin.BUILD_GROUP
+                description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
+
+                val otherProjects = otherProjectsBuildSolutions(mpsLibraries)
+                dependsOn(setupTask, otherProjects)
+                // The make writes into directories that the clean tasks delete.
+                mustRunAfter(BasePlugin.CLEAN_TASK_NAME, CLEAN_MPS_GENERATED_TASK_NAME)
+
+                val buildSolutions = provider { mpsBuilds.map { it.buildSolutionDescriptor.get().asFile } }
+                buildSolutionDescriptors.from(buildSolutions)
+                modulesToLoad.from(moduleGraph.zip(buildSolutions, ModuleGraph::dependencies), otherProjects)
+                outputDirectories.from(moduleGraph.zip(buildSolutions) { graph, files ->
+                    files.mapNotNull(graph::module).flatMap(::outputDirectoriesOf)
                 })
+                mpsHome.set(mpsDefaults.mpsHome)
+                artifactRoots.from(extractedMpsLibraries(resolveMpsLibraries))
+                pathVariables.set(mpsDefaults.pathVariables)
+                workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
+                javaLauncher.set(mpsDefaults.javaLauncher)
+                maxHeapSize.set("2g")
+                workerDirectory.set(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
             }
 
             // Directories with MPS-generated files are searched for when the task runs, so that the search does not
@@ -195,6 +206,7 @@ open class MpsPlugin @Inject constructor(
             val apiElementsConfiguration =
                 registerApiElementsConfiguration(apiConfiguration, zipTask, configurations, objects)
             registerArtifactDirectoriesVariant(apiElementsConfiguration, mpsBuilds, providers, dependencies.attributesSchema)
+            registerBuildSolutionsVariant(apiElementsConfiguration, mpsBuilds, moduleGraph, bundledDependencies)
 
             configurations[Dependency.DEFAULT_CONFIGURATION].apply {
                 extendsFrom(apiElementsConfiguration.get())
@@ -269,7 +281,7 @@ open class MpsPlugin @Inject constructor(
     ) {
         val mpsComponent = softwareComponentFactory.adhoc("mps")
         mpsComponent.addVariantsFromConfiguration(apiElements.get()) {
-            if (configurationVariant.name == ARTIFACT_DIRECTORIES_VARIANT) {
+            if (configurationVariant.name in setOf(ARTIFACT_DIRECTORIES_VARIANT, BUILD_SOLUTIONS_VARIANT)) {
                 skip()
             } else {
                 mapToMavenScope("compile")
@@ -310,7 +322,6 @@ open class MpsPlugin @Inject constructor(
         tasks: TaskContainer,
         providers: ProviderFactory,
         mpsDefaults: MpsDefaultsExtension,
-        generateBackendConfiguration: NamedDomainObjectProvider<Configuration>
     ) {
         tasks.withType(RunAnt::class.java).configureEach {
             // RunAnt tasks declare no outputs, and the cleanMpsGenerated task does not declare the directories it
@@ -339,13 +350,22 @@ open class MpsPlugin @Inject constructor(
             valueProperties.put("version", providers.provider { project.version.toString() })
             classpath.convention(mpsDefaults.antClasspath)
         }
-
-        tasks.withType(GenerateBuildScripts::class.java).configureEach {
-            javaLauncher.convention(mpsDefaults.javaLauncher)
-            generateBackendClasspath.convention(generateBackendConfiguration)
-            mpsHome.convention(mpsDefaults.mpsHome)
-
-            pathVariables.putAll(mpsDefaults.pathVariables)
-        }
     }
 }
+
+/** The external libraries that [resolveMpsLibraries] extracts. */
+private fun extractedMpsLibraries(resolveMpsLibraries: TaskProvider<Sync>): Provider<List<File>> =
+    resolveMpsLibraries.map { task -> task.destinationDir.listFiles()?.filter { it.isDirectory }.orEmpty() }
+
+
+/**
+ * The descriptors of the build solutions of the published main builds of other projects in [mpsLibraries], and of the
+ * modules that they depend on.
+ */
+private fun otherProjectsBuildSolutions(mpsLibraries: Provider<ResolvableConfiguration>): Provider<FileCollection> =
+    mpsLibraries.map { configuration ->
+        configuration.incoming.artifactView {
+            componentFilter { it is ProjectComponentIdentifier }
+            attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, BUILD_SOLUTION_ARTIFACT_TYPE)
+        }.files
+    }

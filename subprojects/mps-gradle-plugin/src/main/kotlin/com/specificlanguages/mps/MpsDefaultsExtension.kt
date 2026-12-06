@@ -28,7 +28,7 @@ interface MpsDefaultsExtension {
     val javaLauncher: Property<JavaLauncher>
 
     /**
-     * Path variables/folder macros, added to both [RunAnt.pathProperties] and [GenerateBuildScripts.pathVariables].
+     * Path variables/folder macros, added to [RunAnt.pathProperties] and passed to the make of the build solutions.
      */
     val pathVariables: MapProperty<String, File>
 

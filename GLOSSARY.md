@@ -15,7 +15,7 @@ installed into that MPS. _Avoid_: IDE (when the world, not the program, is meant
 specifies which modules and plugins MPS loads.
 
 **Make worker**: The MPS that the plugin runs for its makes, close to **build time** but taking some input in **design
-time** form. It loads the **packaged modules** of every **artifacts root** without reading the **MPS build projects**
+time** form. It loads the **packaged modules** of every **artifact root** without reading the **MPS build projects**
 that describe them.
 
 ## Projects
@@ -65,12 +65,12 @@ projects** describe its layout and contents, so that **MPS build projects** of i
 library (alone), dependency zip
 
 **Library directory**: A **design time** directory that is searched recursively for modules, so it can hold several
-**external libraries**. It usually holds **artifacts roots**. _Avoid_: library folder, dependencies directory, library
+**external libraries**. It usually holds **artifact roots**. _Avoid_: library folder, dependencies directory, library
 (alone)
 
-**Artifacts root**: A directory in which the **make worker** finds **packaged modules** that an **MPS build project**
+**Artifact root**: A directory in which the **make worker** finds **packaged modules** that an **MPS build project**
 describes: the **artifacts directory** of an **MPS build** of another **Gradle project**, or an extracted **external
-library**. _Avoid_: library root
+library**. _Avoid_: artifacts root, library root
 
 **Project library entry**: One entry in an **MPS project**'s `.mps/libraries.xml`, naming a path that MPS scans
 recursively for modules. _Avoid_: project library (alone), library (alone)
