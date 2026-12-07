@@ -11,4 +11,7 @@ hamcrest = { module = "org.hamcrest:hamcrest", version = "3.0" }
 mps-launcher = { module = "de.itemis.mps.build-backends:launcher", version = "2.9.2.239.aeb5185" }
 mps-project-loader = { module = "de.itemis.mps.build-backends:project-loader", version = "6.1.0.239.aeb5185" }
 mps-worker-compilation = { module = "com.jetbrains:mps", version = "2025.1.5" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version = "2.53.0" }
+nullaway = { module = "com.uber.nullaway:nullaway", version = "0.14.4" }
+jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 mbeddr-plugin = { module = "de.itemis.mps:mps-gradle-plugin", version = "1.32.0" }

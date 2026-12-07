@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 /** Reads the build projects of MPS build models ({@code jetbrains.mps.build} and {@code jetbrains.mps.build.mps}). */
 public final class BuildProjects {
@@ -157,7 +158,7 @@ public final class BuildProjects {
                     macros);
         }
 
-        private static BuildModuleKind moduleKind(MetaId concept) {
+        private static @Nullable BuildModuleKind moduleKind(MetaId concept) {
             if (concept.equals(BUILD_MPS_LANGUAGE)) {
                 return BuildModuleKind.LANGUAGE;
             } else if (concept.equals(BUILD_MPS_SOLUTION)) {

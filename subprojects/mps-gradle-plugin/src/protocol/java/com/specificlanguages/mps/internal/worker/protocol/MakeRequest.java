@@ -3,6 +3,7 @@ package com.specificlanguages.mps.internal.worker.protocol;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One make of modules.
@@ -13,7 +14,8 @@ import java.util.Objects;
  * @param javaLevel the Java language level to compile for, or {@code null} for the default of MPS
  */
 public record MakeRequest(
-        List<String> modules, List<String> dependencies, GeneratorOptions generatorOptions, String javaLevel)
+        List<String> modules, List<String> dependencies, GeneratorOptions generatorOptions,
+        @Nullable String javaLevel)
         implements Serializable {
     public MakeRequest {
         modules = List.copyOf(modules);

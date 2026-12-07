@@ -112,7 +112,7 @@ public final class ModuleDescriptors {
     }
 
     private static ModuleDescriptor readModule(Element element, Path file, ModuleKind kind, String name) {
-        Path moduleDirectory = file.getParent();
+        Path moduleDirectory = ModuleDescriptor.directoryOf(file);
 
         List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
         Optional<Element> javaFacet = facets.stream()

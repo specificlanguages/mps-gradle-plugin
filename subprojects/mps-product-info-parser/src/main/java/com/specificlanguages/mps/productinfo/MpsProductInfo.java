@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * How to launch the MPS runtime of an MPS installation: its class path and the JVM arguments that extend the boot class
@@ -108,7 +109,7 @@ public final class MpsProductInfo {
         return bootClassPathJvmArguments;
     }
 
-    private static Path findDescriptor(Path mpsHome) {
+    private static @Nullable Path findDescriptor(Path mpsHome) {
         for (Path candidate : List.of(
                 mpsHome.resolve("product-info.json"), mpsHome.resolve("Resources").resolve("product-info.json"))) {
             if (Files.isRegularFile(candidate)) {
@@ -259,6 +260,6 @@ public final class MpsProductInfo {
     }
 
     private record Launch(
-            String os, String arch, List<String> bootClassPathJarNames, List<String> bootClassPathJvmArguments) {
+            String os, @Nullable String arch, List<String> bootClassPathJarNames, List<String> bootClassPathJvmArguments) {
     }
 }

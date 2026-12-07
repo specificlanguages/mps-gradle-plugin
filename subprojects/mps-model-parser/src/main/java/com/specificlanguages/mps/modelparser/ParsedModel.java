@@ -6,11 +6,12 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /** The nodes of an MPS model. */
 public final class ParsedModel {
     private final List<ModelNode> roots;
-    private volatile Map<String, ModelNode> nodesById;
+    private volatile @Nullable Map<String, ModelNode> nodesById;
 
     public ParsedModel(List<ModelNode> roots) {
         this.roots = List.copyOf(roots);

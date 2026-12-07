@@ -1,5 +1,6 @@
 plugins {
     `bundled-libraries`
+    `null-checking-conventions`
 }
 
 repositories {
@@ -60,7 +61,6 @@ gradlePlugin {
 // The worker runs in the JVM of the MPS it makes, which can be a Java 17 one.
 for (sourceSet in listOf(worker, protocol)) {
     tasks.named<JavaCompile>(sourceSet.compileJavaTaskName) {
-        javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
         options.release = 17
     }
 }
