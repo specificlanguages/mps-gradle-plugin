@@ -35,7 +35,7 @@ class ModuleCyclesTest {
         /* runtimes = */ emptyList(),
         /* generators = */ generators,
         /* externalTemplateGenerators = */ emptyList(),
-        /* javaFacet = */ javaCompile?.let { JavaFacet(it, null) },
+        /* javaFacet = */ javaCompile?.let { JavaFacet(it, null, emptyList()) },
         /* testsFacet = */ null,
         /* modelRootDirectories = */ emptyList(),
         /* exportedLanguages = */ exportedLanguages.map { "id-$it" },

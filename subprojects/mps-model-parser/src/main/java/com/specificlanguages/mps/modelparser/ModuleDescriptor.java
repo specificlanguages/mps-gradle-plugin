@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  *     ({@code external-templates})
  * @param javaFacet the Java facet, or null if the module has none
  * @param testsFacet the tests facet, or null if the module has none
- * @param modelRootDirectories directories that the model roots of the module point to
+ * @param modelRootDirectories directories (or jars) that the model roots of the module point to; paths that start
+ *     with a path macro other than {@code ${module}} are left out
  * @param outputRoot the directory that MPS generates sources into ({@code generatorOutputPath}), with
  *     {@code ${module}} expanded; by default {@code ${module}/generator/source_gen} for a generator and
  *     {@code ${module}/source_gen} for a language or solution. Null for a devkit and if the attribute is blank. MPS
@@ -62,6 +63,15 @@ public record ModuleDescriptor(
     /** The directory that {@code ${module}} expands to. */
     public Path moduleDirectory() {
         return Objects.requireNonNull(file.getParent(), "parent of file");
+    }
+
+    /** The model root directories (or jars) and the Java libraries of this module, without those of its generators. */
+    public List<Path> modelRootsAndLibraries() {
+        List<Path> result = new ArrayList<>(modelRootDirectories);
+        if (javaFacet != null) {
+            result.addAll(javaFacet.libraries());
+        }
+        return result;
     }
 
     /** All modules defined by this descriptor: the module itself and its generators. */
