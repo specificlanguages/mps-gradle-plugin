@@ -133,13 +133,24 @@ public final class ModuleDescriptors {
 
         List<Path> modelRootDirectories = new ArrayList<>();
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
-            Path contentPath = expand(modelRoot.getAttribute("contentPath"), moduleDirectory);
+            Path contentPath = expandInModule(modelRoot.getAttribute("contentPath"), moduleDirectory);
+            if (contentPath == null) {
+                continue;
+            }
             List<Element> sourceRoots = Xml.childElements(modelRoot, "sourceRoot");
             if (sourceRoots.isEmpty()) {
                 modelRootDirectories.add(contentPath);
             } else {
                 for (Element sourceRoot : sourceRoots) {
-                    modelRootDirectories.add(contentPath.resolve(sourceRoot.getAttribute("location")).normalize());
+                    String location = sourceRoot.getAttribute("location");
+                    if (!location.isEmpty()) {
+                        modelRootDirectories.add(contentPath.resolve(location).normalize());
+                    } else {
+                        Path path = expandInModule(sourceRoot.getAttribute("path"), moduleDirectory);
+                        if (path != null) {
+                            modelRootDirectories.add(path);
+                        }
+                    }
                 }
             }
         }
@@ -189,7 +200,14 @@ public final class ModuleDescriptors {
         Path classesDirectory = hasNoSettings(facet)
                 ? moduleDirectory.resolve("classes_gen")
                 : generatedClassesDirectory(facet, moduleDirectory);
-        return new JavaFacet(compile, classesDirectory);
+        List<Path> libraries = new ArrayList<>();
+        for (Element library : Xml.childElements(facet, "library")) {
+            Path location = expandInModule(library.getAttribute("location"), moduleDirectory);
+            if (location != null) {
+                libraries.add(location);
+            }
+        }
+        return new JavaFacet(compile, classesDirectory, libraries);
     }
 
     /** Whether {@code facet} has no attributes other than {@code type} and no child elements. */
@@ -213,6 +231,11 @@ public final class ModuleDescriptors {
         return Xml.grandchildElements(element, parentTagName, tagName).stream()
                 .map(reference -> moduleId(reference.getTextContent()))
                 .collect(Collectors.toList());
+    }
+
+    /** Expands {@code ${module}} in {@code path}, or returns null if the path uses another path macro. */
+    private static @Nullable Path expandInModule(String path, Path moduleDirectory) {
+        return path.replace(MODULE_MACRO, "").contains("${") ? null : expand(path, moduleDirectory);
     }
 
     private static Path expand(String path, Path moduleDirectory) {

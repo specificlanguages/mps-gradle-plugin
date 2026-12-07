@@ -90,7 +90,8 @@ class ModuleDescriptorsTest {
         assertEquals(List.of("f3061a53-9226-4cc5-a443-f952ceaf5816"), language.usedLanguages());
         assertEquals(List.of("66666666-6666-6666-6666-666666666666"), language.runtimes());
         assertEquals(List.of("77777777-7777-7777-7777-777777777777"), language.extendedLanguages());
-        assertEquals(new JavaFacet(JavaCompile.MPS, file.getParent().resolve("classes_gen")), language.javaFacet());
+        assertEquals(
+                new JavaFacet(JavaCompile.MPS, file.getParent().resolve("classes_gen"), List.of()), language.javaFacet());
         assertEquals(
                 List.of(file.getParent().resolve("models"), file.getParent().resolve("more")),
                 language.modelRootDirectories());
@@ -101,7 +102,7 @@ class ModuleDescriptorsTest {
         assertEquals(ModuleKind.GENERATOR, generator.kind());
         assertEquals("sample.lang.generator", generator.name());
         assertEquals(file, generator.file());
-        assertEquals(new JavaFacet(JavaCompile.OFF, null), generator.javaFacet());
+        assertEquals(new JavaFacet(JavaCompile.OFF, null, List.of()), generator.javaFacet());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
         assertEquals(List.of("33333333-3333-3333-3333-333333333333"), generator.externalTemplateGenerators());
         assertEquals(List.of("44444444-4444-4444-4444-444444444444"), generator.dependencies());
@@ -180,6 +181,40 @@ class ModuleDescriptorsTest {
         assertEquals(JavaCompile.EXT, Objects.requireNonNull(solution.javaFacet()).compile());
         assertEquals(new TestsFacet(file.getParent().resolve("test_gen")), solution.testsFacet());
         assertEquals(List.of(), solution.generators());
+    }
+
+    @Test
+    void keepsModelRootsAndLibrariesInsideTheModuleAndDropsThoseUnderOtherPathMacros() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        String content = """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <models>
+                    <modelRoot contentPath="${module}" type="default"><sourceRoot location="models" /></modelRoot>
+                    <modelRoot contentPath="${module}" type="java_classes">
+                      <sourceRoot path="${module}/lib/a.jar" />
+                    </modelRoot>
+                    <modelRoot contentPath="${mps_home}/lib" type="java_classes">
+                      <sourceRoot location="b.jar" />
+                    </modelRoot>
+                  </models>
+                  <facets>
+                    <facet type="java" compile="ext">
+                      <library location="${module}/lib/a.jar" />
+                      <library location="${mps_home}/lib/b.jar" />
+                    </facet>
+                  </facets>
+                </solution>
+                """;
+
+        ModuleDescriptor solution = parse(file, content);
+
+        Path directory = file.getParent();
+        assertEquals(
+                List.of(directory.resolve("models"), directory.resolve("lib/a.jar")), solution.modelRootDirectories());
+        assertEquals(List.of(directory.resolve("lib/a.jar")), Objects.requireNonNull(solution.javaFacet()).libraries());
+        assertEquals(
+                List.of(directory.resolve("models"), directory.resolve("lib/a.jar"), directory.resolve("lib/a.jar")),
+                solution.modelRootsAndLibraries());
     }
 
     @Test
