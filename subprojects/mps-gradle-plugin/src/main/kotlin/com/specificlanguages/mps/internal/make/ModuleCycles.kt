@@ -81,7 +81,7 @@ internal class ModuleDependencyGraph(modules: Collection<ModuleDescriptor>) {
  * refer to one that no build lists: the build language would reject that build too. Modules in [madeElsewhere] (IDs)
  * get no module make.
  *
- * Devkits and modules whose classes come from elsewhere (`ext`) get no make but are loaded by makes that need them.
+ * Modules that [isMade] rejects get no make but are loaded by makes that need them.
  */
 internal fun planModuleCycles(
     modulesByBuild: Map<String, List<ModuleDescriptor>>,
@@ -145,11 +145,12 @@ internal fun planModuleCycles(
 }
 
 /**
- * Whether a make generates and compiles the module. Devkits and modules whose classes come from elsewhere (`ext`) are
- * only loaded.
+ * Whether a make generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`), and
+ * modules without a facet that MPS generates into are only loaded.
  */
 internal fun ModuleDescriptor.isMade() =
-    kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT
+    kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT &&
+            allModules().any { it.hasGenerationTarget() }
 
 /** Tarjan's algorithm; components come out in reverse topological order (dependencies first). */
 private fun stronglyConnectedComponents(nodes: List<String>, edges: Map<String, Set<String>>): List<List<String>> {

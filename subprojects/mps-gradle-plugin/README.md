@@ -235,6 +235,10 @@ must use XML persistence (`.mps` files). Folder macros are resolved from `mpsDef
 default paths in the build model. Configuration fails if a module of a build is not a module of the MPS project (listed
 in `.mps/modules.xml`), or if its module descriptor refers to a module of the MPS project that no build lists.
 
+Devkits, modules whose Java facet compiles them externally (`ext`), and modules that have no facet that MPS generates
+into (Java, plain text, documentation or tests), not even in their generators, get no module makes either. Makes that
+need them load them.
+
 Build solutions get no module makes, even if a build lists them: `generateBuildScripts` makes them, see
 [Generating build scripts](#generating-build-scripts). `generate<Name>` depends on `generateBuildScripts`, and so do
 module makes of modules that need a build solution.
@@ -257,9 +261,11 @@ File inputs are compared by their paths relative to their roots, so a checkout a
 from the build cache. Values of path variables are not inputs. Files outside model roots that models refer to, such as
 icons, are not inputs either: module makes assume that generating a module doesn't read them. A module make deletes the
 directories it writes before it runs, and caches each of them as a whole. They are where the module descriptors put
-them: the output root of each module and generator (`generatorOutputPath`, by default `source_gen`, or
-`generator/source_gen` for a generator) with its `.caches` sibling, the classes directory of the Java facet, and
-`test_gen` and `test_gen.caches` for modules with the tests facet.
+them: the output root of each module and generator with a Java facet (`generatorOutputPath`, by default `source_gen`, or
+`generator/source_gen` for a generator) with its `.caches` sibling, the classes directory of the Java facet, the output
+directory of the plain text facet (its `root`, or else the output root) with its `.caches` sibling, the output directory
+of the documentation facet (by default `doc_gen`), and `test_gen` and `test_gen.caches` for modules with the tests
+facet.
 
 ## Generating build scripts
 
