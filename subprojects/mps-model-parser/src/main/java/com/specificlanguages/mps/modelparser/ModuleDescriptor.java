@@ -17,6 +17,8 @@ import org.jspecify.annotations.Nullable;
  *     ({@code external-templates})
  * @param javaFacet the Java facet, or null if the module has none
  * @param testsFacet the tests facet, or null if the module has none
+ * @param plainTextFacet the plain text facet, or null if the module has none
+ * @param documentationFacet the documentation facet, or null if the module has none
  * @param modelRootDirectories directories (or jars) that the model roots of the module point to; paths that start
  *     with a path macro other than {@code ${module}} are left out
  * @param outputRoot the directory that MPS generates sources into ({@code generatorOutputPath}), with
@@ -37,6 +39,8 @@ public record ModuleDescriptor(
         List<String> externalTemplateGenerators,
         @Nullable JavaFacet javaFacet,
         @Nullable TestsFacet testsFacet,
+        @Nullable PlainTextFacet plainTextFacet,
+        @Nullable DocumentationFacet documentationFacet,
         List<Path> modelRootDirectories,
         List<String> exportedLanguages,
         List<String> exportedSolutions,
@@ -72,6 +76,15 @@ public record ModuleDescriptor(
             result.addAll(javaFacet.libraries());
         }
         return result;
+    }
+
+    /**
+     * Whether the module has a facet that MPS generates models into: a Java, plain text, documentation or tests facet.
+     * MPS fails to generate a model of a module without one. The tests facet takes only models with the {@code @tests}
+     * stereotype.
+     */
+    public boolean hasGenerationTarget() {
+        return javaFacet != null || plainTextFacet != null || documentationFacet != null || testsFacet != null;
     }
 
     /** All modules defined by this descriptor: the module itself and its generators. */

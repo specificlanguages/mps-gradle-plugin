@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.modelparser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -181,6 +182,62 @@ class ModuleDescriptorsTest {
         assertEquals(JavaCompile.EXT, Objects.requireNonNull(solution.javaFacet()).compile());
         assertEquals(new TestsFacet(file.getParent().resolve("test_gen")), solution.testsFacet());
         assertEquals(List.of(), solution.generators());
+    }
+
+    @Test
+    void readsPlainTextAndDocumentationFacets() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        Path directory = file.getParent();
+
+        ModuleDescriptor defaults = parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <facets>
+                    <facet type="plaintext" folders="true" />
+                    <facet type="documentation" />
+                  </facets>
+                </solution>
+                """);
+        ModuleDescriptor configured = parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888" generatorOutputPath="">
+                  <facets>
+                    <facet type="plaintext" root="${module}/text_gen" />
+                    <facet type="documentation" doc_src="${module}/docs" />
+                  </facets>
+                </solution>
+                """);
+        ModuleDescriptor unresolved = parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888" generatorOutputPath="">
+                  <facets>
+                    <facet type="plaintext" />
+                    <facet type="documentation" doc_src="${mps_home}/docs" />
+                  </facets>
+                </solution>
+                """);
+
+        assertEquals(new PlainTextFacet(directory.resolve("source_gen")), defaults.plainTextFacet());
+        assertEquals(new DocumentationFacet(directory.resolve("doc_gen")), defaults.documentationFacet());
+        assertEquals(new PlainTextFacet(directory.resolve("text_gen")), configured.plainTextFacet());
+        assertEquals(new DocumentationFacet(directory.resolve("docs")), configured.documentationFacet());
+        assertEquals(new PlainTextFacet(null), unresolved.plainTextFacet());
+        assertEquals(new DocumentationFacet(null), unresolved.documentationFacet());
+    }
+
+    @Test
+    void hasAGenerationTargetWithAnyFacetThatMpsGeneratesInto() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        for (String facet : List.of("java", "plaintext", "documentation", "tests")) {
+            String content = """
+                    <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                      <facets><facet type="%s" /></facets>
+                    </solution>
+                    """.formatted(facet);
+            assertTrue(parse(file, content).hasGenerationTarget(), facet);
+        }
+        assertFalse(parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <facets><facet type="other" /></facets>
+                </solution>
+                """).hasGenerationTarget());
     }
 
     @Test
