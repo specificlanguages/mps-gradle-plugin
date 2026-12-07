@@ -21,29 +21,31 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
  * Modules and the dependencies between them. Only module dependencies count, not used languages. A language counts with
  * its generators.
  */
-internal class ModuleGraph private constructor(modules: Collection<ModuleDescriptor>) {
-    private val modulesByFile = modules.associateBy { normalize(it.file().toFile()) }
+internal class ModuleGraph private constructor(
+    /** The modules of the graph, without generators, which are part of their languages. */
+    val modules: Collection<ModuleDescriptor>,
+) {
+    private val modulesByFile = modules.associateBy { key(it.file().toFile()) }
     private val modulesById = modules.flatMap { module -> module.allModules().map { it.id() to module } }.toMap()
 
     /** The module that [file] describes, if the graph has it. */
-    fun module(file: File): ModuleDescriptor? = modulesByFile[normalize(file)]
+    fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
 
     /**
      * The descriptor files of the modules of the graph that the modules in [roots] depend on, directly or through other
      * modules, without [roots] themselves. Roots that the graph doesn't have are left out.
      */
     fun dependencies(roots: Collection<File>): List<File> {
-        val rootFiles = roots.map(::normalize).toSet()
-        val loaded = mutableSetOf<File>()
-        val pending = ArrayDeque(rootFiles.mapNotNull(modulesByFile::get))
+        val rootModules = roots.mapNotNull(::module).toSet()
+        val loaded = mutableSetOf<ModuleDescriptor>()
+        val pending = ArrayDeque(rootModules)
         while (pending.isNotEmpty()) {
             for (id in pending.removeFirst().allModules().flatMap(ModuleDescriptor::dependencies)) {
                 val dependency = modulesById[id] ?: continue
-                val file = normalize(dependency.file().toFile())
-                if (file !in rootFiles && loaded.add(file)) pending.add(dependency)
+                if (dependency !in rootModules && loaded.add(dependency)) pending.add(dependency)
             }
         }
-        return loaded.sorted()
+        return loaded.map { it.file().toFile() }.sorted()
     }
 
     companion object {
@@ -55,8 +57,8 @@ internal class ModuleGraph private constructor(modules: Collection<ModuleDescrip
         fun read(moduleLists: Collection<File>, descriptors: Collection<File>, read: FileReader = readFromDisk) =
             ModuleGraph(
                 (moduleLists.flatMap { moduleList -> listedModules(moduleList, read) } + descriptors)
-                    .map(::normalize)
-                    .distinct()
+                    .map { it.absoluteFile.normalize() }
+                    .distinctBy(::key)
                     .mapNotNull { file -> read(file)?.let { ModuleDescriptors.parse(file.toPath(), it) } }
             )
 
@@ -65,7 +67,8 @@ internal class ModuleGraph private constructor(modules: Collection<ModuleDescrip
             return ModuleDescriptors.readProjectModulePaths(moduleList.toPath(), content).map { it.toFile() }
         }
 
-        private fun normalize(file: File) = file.absoluteFile.normalize()
+        /** Identifies the file, also through symbolic links. */
+        private fun key(file: File): File = file.canonicalFile
     }
 }
 
@@ -82,7 +85,12 @@ internal fun projectModuleGraph(
         ModuleGraph.read(
             moduleLists = mpsBuilds.map { moduleList(it.mpsProjectDirectory.get().asFile) },
             descriptors = mpsBuilds.map { it.buildSolutionDescriptor.get().asFile },
-        ) { file -> providers.fileContents(objects.fileProperty().fileValue(file)).asBytes.orNull }
+            read = gradleFileReader(providers, objects),
+        )
     }
     return providers.provider { graph }
 }
+
+/** Reads files through [providers], so that the configuration cache sees them. */
+internal fun gradleFileReader(providers: ProviderFactory, objects: ObjectFactory): FileReader =
+    { file -> providers.fileContents(objects.fileProperty().fileValue(file)).asBytes.orNull }

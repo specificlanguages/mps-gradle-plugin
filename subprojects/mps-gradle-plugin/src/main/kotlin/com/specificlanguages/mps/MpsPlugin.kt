@@ -80,7 +80,9 @@ open class MpsPlugin @Inject constructor(
 
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
 
-            val mpsDefaults = registerMpsDefaultsExtension(extensions, layout, mpsConfiguration, mpsPlatformCache)
+            val moduleMakeOptIn = ModuleMakeOptIn()
+            val mpsDefaults =
+                registerMpsDefaultsExtension(extensions, layout, mpsConfiguration, mpsPlatformCache, moduleMakeOptIn)
 
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             extensions.add(
@@ -150,21 +152,11 @@ open class MpsPlugin @Inject constructor(
 
             configureMbeddrIntegration(project, mpsDefaults)
 
-            generateBuildScriptsTask.configure {
-                group = LifecycleBasePlugin.BUILD_GROUP
-                description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
-
-                val otherProjects = otherProjectsBuildSolutions(mpsLibraries)
-                dependsOn(setupTask, otherProjects)
+            val makeWorkerSlot = registerMakeWorkerSlot(project)
+            tasks.withType(MpsMake::class.java).configureEach {
                 // The make writes into directories that the clean tasks delete.
                 mustRunAfter(BasePlugin.CLEAN_TASK_NAME, CLEAN_MPS_GENERATED_TASK_NAME)
-
-                val buildSolutions = provider { mpsBuilds.map { it.buildSolutionDescriptor.get().asFile } }
-                buildSolutionDescriptors.from(buildSolutions)
-                modulesToLoad.from(moduleGraph.zip(buildSolutions, ModuleGraph::dependencies), otherProjects)
-                outputDirectories.from(moduleGraph.zip(buildSolutions) { graph, files ->
-                    files.mapNotNull(graph::module).flatMap(::outputDirectoriesOf)
-                })
+                usesService(makeWorkerSlot)
                 mpsHome.set(mpsDefaults.mpsHome)
                 artifactRoots.from(extractedMpsLibraries(resolveMpsLibraries))
                 pathVariables.set(mpsDefaults.pathVariables)
@@ -172,6 +164,26 @@ open class MpsPlugin @Inject constructor(
                 javaLauncher.set(mpsDefaults.javaLauncher)
                 maxHeapSize.set("2g")
                 workerDirectory.set(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
+            }
+
+            configureModuleMakes(
+                mpsBuilds, moduleMakeOptIn, moduleGraph, generateBuildScriptsTask, resolveMpsLibraries,
+                bundledDependencies, mpsDefaults,
+            )
+
+            generateBuildScriptsTask.configure {
+                group = LifecycleBasePlugin.BUILD_GROUP
+                description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
+
+                val otherProjects = otherProjectsBuildSolutions(mpsLibraries)
+                dependsOn(setupTask, otherProjects)
+
+                val buildSolutions = provider { mpsBuilds.map { it.buildSolutionDescriptor.get().asFile } }
+                buildSolutionDescriptors.from(buildSolutions)
+                modulesToLoad.from(moduleGraph.zip(buildSolutions, ModuleGraph::dependencies), otherProjects)
+                outputDirectories.from(moduleGraph.zip(buildSolutions) { graph, files ->
+                    files.mapNotNull(graph::module).flatMap(::outputDirectoriesOf)
+                })
             }
 
             // Directories with MPS-generated files are searched for when the task runs, so that the search does not
@@ -296,13 +308,66 @@ open class MpsPlugin @Inject constructor(
             isCanBeConsumed = false
         }
 
+    /**
+     * Registers the module makes of the main builds once the project opts in with
+     * [MpsDefaultsExtension.makeModulesSeparately], and makes `generate<Name>` depend on them instead of on
+     * `antGenerate<Name>`.
+     */
+    private fun Project.configureModuleMakes(
+        mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
+        optIn: ModuleMakeOptIn,
+        moduleGraph: Provider<ModuleGraph>,
+        generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+        resolveMpsLibraries: TaskProvider<Sync>,
+        bundledDependencies: Collection<BundledDependency>,
+        mpsDefaults: MpsDefaultsExtension,
+    ) {
+        var makesByBuild = emptyMap<String, List<TaskProvider<MpsModuleMake>>>()
+        optIn.whenRequested {
+            mpsBuilds.whenObjectAdded {
+                throw GradleException(
+                    "MPS build $name cannot be created after mpsDefaults.makeModulesSeparately() was called."
+                )
+            }
+            val builds = mpsBuilds.withType(MainBuild::class.java).map { build ->
+                PlannedBuild(build.name, build.buildSolutionDescriptor.get().asFile, build.buildFile.get().asFile)
+            }
+            val makes = planModuleMakes(
+                builds = builds,
+                buildSolutions = mpsBuilds.map { it.buildSolutionDescriptor.get().asFile },
+                graph = moduleGraph.get(),
+                pathVariables = mpsDefaults.pathVariables.get(),
+                read = gradleFileReader(providers, objects),
+            )
+            makesByBuild = registerModuleMakes(tasks, makes, generateBuildScriptsTask, bundledDependencies)
+            tasks.withType(MpsModuleMake::class.java).configureEach { dependsOn(resolveMpsLibraries) }
+        }
+
+        mpsBuilds.configureEach {
+            val build = this
+            generateTask.configure {
+                dependsOn(Callable {
+                    if (optIn.requested && build is MainBuild) {
+                        // The build solutions are made by generateBuildScripts.
+                        makesByBuild[build.name].orEmpty() + generateBuildScriptsTask
+                    } else {
+                        listOf(build.antGenerateTask)
+                    }
+                })
+            }
+        }
+    }
+
     private fun registerMpsDefaultsExtension(
         extensions: ExtensionContainer,
         layout: ProjectLayout,
         mpsConfiguration: Provider<out Configuration>,
-        mpsPlatformCache: MpsPlatformCache
+        mpsPlatformCache: MpsPlatformCache,
+        moduleMakeOptIn: ModuleMakeOptIn,
     ): MpsDefaultsExtension =
-        extensions.create<MpsDefaultsExtension>("mpsDefaults").apply {
+        (extensions.create(
+            MpsDefaultsExtension::class.java, "mpsDefaults", DefaultMpsDefaultsExtension::class.java, moduleMakeOptIn
+        ) as MpsDefaultsExtension).apply {
             mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
             mpsLibrariesDirectory.convention(layout.buildDirectory.dir("dependencies"))
             javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)

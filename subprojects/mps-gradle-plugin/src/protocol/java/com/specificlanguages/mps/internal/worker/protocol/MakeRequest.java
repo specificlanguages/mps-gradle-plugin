@@ -2,16 +2,22 @@ package com.specificlanguages.mps.internal.worker.protocol;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * One make of modules.
  *
  * @param modules descriptor files of the modules to make
  * @param dependencies descriptor files of modules that the make loads as source modules, but doesn't make
+ * @param generatorOptions the generator options of the make
+ * @param javaLevel the Java language level to compile for, or {@code null} for the default of MPS
  */
-public record MakeRequest(List<String> modules, List<String> dependencies) implements Serializable {
+public record MakeRequest(
+        List<String> modules, List<String> dependencies, GeneratorOptions generatorOptions, String javaLevel)
+        implements Serializable {
     public MakeRequest {
         modules = List.copyOf(modules);
         dependencies = List.copyOf(dependencies);
+        Objects.requireNonNull(generatorOptions, "generatorOptions");
     }
 }
