@@ -278,6 +278,13 @@ extracted libraries.
 Before the make, `generateBuildScripts` deletes the `source_gen`, `source_gen.caches` and `classes_gen` directories of
 the build solutions.
 
+In a project that calls `makeModulesSeparately()`, `generateBuildScripts` is cacheable like module makes. Its inputs are
+the descriptors and model roots of the build solutions, the descriptors of the modules that their build projects list
+(MPS reads them when it generates the build scripts), the model roots of the modules it loads, including build solutions
+of other Gradle projects, and the same MPS distribution, JDK and worker code as module makes. Its outputs are the
+directories of the build solutions and the build script of each build project in their models, which it also deletes
+before the make. In other projects, `generateBuildScripts` runs every time.
+
 When the make fails, the task shows the errors that MPS reported. MPS writes its other messages to the `idea.log` of the
 worker in `build/tmp/mpsMakeWorker/system/log`. The task names that file when the make fails, and with `--info` also
 when it succeeds.

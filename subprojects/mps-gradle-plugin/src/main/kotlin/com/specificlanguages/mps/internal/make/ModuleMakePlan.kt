@@ -55,13 +55,7 @@ private fun buildProject(
 ): BuildProject {
     val buildSolution = graph.module(build.buildSolutionDescriptor)
         ?: throw GradleException("Build solution of build ${build.name} not found: ${build.buildSolutionDescriptor}")
-    val macros = pathVariables.mapValues { it.value.toPath() }
-    val buildProjects = buildSolution.modelRootDirectories().flatMap { modelFiles(it.toFile()) }.distinct()
-        .flatMap { modelFile ->
-            val content = read(modelFile) ?: return@flatMap emptyList()
-            val model = ModelXmlParser.parse(content, modelFile.path)
-            BuildProjects.read(model, modelFile.path, buildSolution.moduleDirectory(), macros)
-        }
+    val buildProjects = buildProjectsOf(buildSolution, pathVariables, read)
     val buildFile = build.buildFile.canonicalFile
     return buildProjects.firstOrNull { it.buildFile().toFile().canonicalFile == buildFile }
         ?: throw GradleException(
@@ -69,6 +63,57 @@ private fun buildProject(
                     "buildFile of build ${build.name}. Build projects found: " +
                     buildProjects.joinToString { "${it.name()} (${it.buildFile()})" }.ifEmpty { "none" }
         )
+}
+
+/**
+ * The build solution make to register: makes [buildSolutions], loading [dependencies], and writes [buildScripts], by
+ * build solution name and build project name. [buildModuleDescriptors] are the descriptors of the modules that the
+ * build projects list.
+ */
+internal class PlannedBuildSolutionMake(
+    val buildSolutions: List<ModuleDescriptor>,
+    val dependencies: List<ModuleDescriptor>,
+    val buildScripts: Map<String, File>,
+    val buildModuleDescriptors: List<File>,
+)
+
+/**
+ * Plans the make of [buildSolutions], the descriptors of the build solutions of all builds, from the build projects in
+ * their models and from [graph]. Build solutions that [graph] doesn't know are left out. Files are read through
+ * [read]; folder macros of the build projects take their values from [pathVariables], or else from their default
+ * paths.
+ */
+internal fun planBuildSolutionMake(
+    buildSolutions: Collection<File>,
+    graph: ModuleGraph,
+    pathVariables: Map<String, File>,
+    read: FileReader,
+): PlannedBuildSolutionMake {
+    val modules = buildSolutions.mapNotNull(graph::module).distinct()
+    val buildProjects = modules.associateWith { buildProjectsOf(it, pathVariables, read) }
+    return PlannedBuildSolutionMake(
+        buildSolutions = modules,
+        dependencies = graph.dependencies(modules.map { it.file().toFile() }).mapNotNull(graph::module),
+        buildScripts = buildProjects.entries.flatMap { (buildSolution, projects) ->
+            projects.map { "${buildSolution.name()}/${it.name()}" to it.buildFile().toFile() }
+        }.toMap(),
+        buildModuleDescriptors = buildProjects.values.flatten().flatMap { it.modules() }
+            .map { it.descriptor().toFile() }.distinct(),
+    )
+}
+
+/** The build projects in the models of [buildSolution]. */
+private fun buildProjectsOf(
+    buildSolution: ModuleDescriptor,
+    pathVariables: Map<String, File>,
+    read: FileReader,
+): List<BuildProject> {
+    val macros = pathVariables.mapValues { it.value.toPath() }
+    return buildSolution.modelRootDirectories().flatMap { modelFiles(it.toFile()) }.distinct().flatMap { modelFile ->
+        val content = read(modelFile) ?: return@flatMap emptyList()
+        val model = ModelXmlParser.parse(content, modelFile.path)
+        BuildProjects.read(model, modelFile.path, buildSolution.moduleDirectory(), macros)
+    }
 }
 
 /**

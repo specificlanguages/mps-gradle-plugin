@@ -20,10 +20,10 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectories
+import org.gradle.api.tasks.OutputFiles
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
-import org.gradle.api.tasks.UntrackedTask
 import org.gradle.work.DisableCachingByDefault
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.workers.WorkerExecutor
@@ -53,12 +53,42 @@ internal abstract class MpsMake : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val modulesToLoad: ConfigurableFileCollection
 
+    /** Model roots and Java libraries of the modules to make, without the directories that makes write. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val moduleSources: ConfigurableFileCollection
+
+    /** Model roots and Java libraries of [modulesToLoad], like [moduleSources]. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dependencySources: ConfigurableFileCollection
+
+    /** The directories that makes write for [modulesToLoad]: classes, generated sources and generation caches. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dependencyOutputs: ConfigurableFileCollection
+
+    /**
+     * The directories that the make writes, by name: the module name and the path relative to the module directory.
+     * They are also [outputDirectories], deleted before the make.
+     */
+    @get:OutputDirectories
+    abstract val namedOutputDirectories: MapProperty<String, File>
+
     /** The directories that the make writes, deleted before the make. */
     @get:Internal
     abstract val outputDirectories: ConfigurableFileCollection
 
-    @get:Internal("Fingerprinted by the mpsDistribution of a module make")
+    @get:Internal("Fingerprinted by mpsDistribution")
     abstract val mpsHome: DirectoryProperty
+
+    /**
+     * The MPS distribution in [mpsHome]: the archive it was extracted from, or the `lib`, `plugins` and `languages`
+     * directories of an MPS home set by the build.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mpsDistribution: ConfigurableFileCollection
 
     /** The artifact roots: the extracted external libraries, from which the make worker loads their modules. */
     @get:InputFiles
@@ -110,11 +140,30 @@ internal abstract class MpsMake : DefaultTask() {
     }
 }
 
-/** Makes build solutions, which generates the Ant build scripts of their MPS build projects. */
-@UntrackedTask(because = "The models of the build solutions and the build scripts they generate are not declared")
+/**
+ * Makes build solutions, which generates the Ant build scripts of their MPS build projects.
+ *
+ * Its inputs and outputs are declared only in projects that call `makeModulesSeparately()`, because declaring the
+ * build scripts means reading the build models; elsewhere the task doesn't track its state.
+ */
+@CacheableTask
 internal abstract class MakeBuildSolutions : MpsMake() {
-    @get:Internal
+    /** Descriptors of the build solutions to make. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val buildSolutionDescriptors: ConfigurableFileCollection
+
+    /** Descriptors of the modules that the build projects list, which MPS reads when it generates the build scripts. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val buildModuleDescriptors: ConfigurableFileCollection
+
+    /**
+     * The Ant build scripts that the make writes, by name: the build solution name and the build project name. They
+     * are deleted before the make.
+     */
+    @get:OutputFiles
+    abstract val namedBuildScripts: MapProperty<String, File>
 
     @TaskAction
     fun make() {
@@ -123,6 +172,7 @@ internal abstract class MakeBuildSolutions : MpsMake() {
             didWork = false
             return
         }
+        fileSystemOperations.delete { delete(namedBuildScripts.get().values) }
         make(descriptors, GeneratorOptions.DEFAULTS, javaLevel = null)
     }
 }
@@ -138,36 +188,6 @@ internal abstract class MpsModuleMake : MpsMake() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val moduleDescriptors: ConfigurableFileCollection
-
-    /** Model roots and Java libraries of the modules to make, without the directories that makes write. */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val moduleSources: ConfigurableFileCollection
-
-    /** Model roots and Java libraries of [modulesToLoad], like [moduleSources]. */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val dependencySources: ConfigurableFileCollection
-
-    /** The directories that makes write for [modulesToLoad]: classes, generated sources and generation caches. */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val dependencyOutputs: ConfigurableFileCollection
-
-    /**
-     * The MPS distribution in [mpsHome]: the archive it was extracted from, or the `lib` and `plugins` directories of
-     * an MPS home set by the build.
-     */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val mpsDistribution: ConfigurableFileCollection
-
-    /**
-     * The directories that the make writes, by name: the module name and the path relative to the module directory.
-     * They are also [outputDirectories], deleted before the make.
-     */
-    @get:OutputDirectories
-    abstract val namedOutputDirectories: MapProperty<String, File>
 
     /** The generator options of the build. */
     @get:Input

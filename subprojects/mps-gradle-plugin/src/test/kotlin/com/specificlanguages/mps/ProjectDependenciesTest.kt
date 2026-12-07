@@ -149,6 +149,7 @@ class ProjectDependenciesTest {
         val metadata = projectDir.resolve("b/build/publications/mps/module.json").readText()
         assertThat(metadata, containsString("b-1.0.zip"))
         assertThat(metadata, not(containsString("artifactDirectories")))
+        assertThat(metadata, not(containsString("buildSolution")))
     }
 
     @Test
@@ -184,6 +185,38 @@ class ProjectDependenciesTest {
         val lines = runner("printFiles", "-x", ":b:zip").build().output.lines()
 
         assertThat(lines, hasItems("plain=[b-1.0.zip, ext-1.0.zip]", "apiElements=[b-1.0.zip, ext-1.0.zip]"))
+    }
+
+    @Test
+    fun `project dependencies expose the descriptors and models of their build solutions`() {
+        projectDir.resolve("b/b.msd").writeText(
+            """
+            <solution name="b" uuid="b0000000-0000-0000-0000-000000000000">
+              <models>
+                <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
+              </models>
+            </solution>
+            """.trimIndent()
+        )
+        projectDir.resolve("a/build.gradle.kts").appendText(
+            """
+
+            tasks.register("printFiles") {
+                val files = configurations["mpsLibraries"].incoming.artifactView {
+                    componentFilter { it is ProjectComponentIdentifier }
+                    attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "mps-build-solution")
+                }.files
+                val root = rootDir
+                doLast {
+                    println("files=" + files.files.map { it.relativeTo(root).invariantSeparatorsPath })
+                }
+            }
+            """.trimIndent()
+        )
+
+        val lines = runner(":a:printFiles", "-x", ":b:setup").build().output.lines()
+
+        assertThat(lines, hasItem("files=[b/b.msd, b/models]"))
     }
 
     @Test
