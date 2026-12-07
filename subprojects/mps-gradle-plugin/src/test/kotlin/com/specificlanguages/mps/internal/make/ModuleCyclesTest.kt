@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.modelparser.JavaCompile
+import com.specificlanguages.mps.modelparser.JavaFacet
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleKind
 import org.gradle.api.GradleException
@@ -20,7 +21,7 @@ class ModuleCyclesTest {
         dependencies: List<String> = emptyList(),
         usedLanguages: List<String> = emptyList(),
         generators: List<ModuleDescriptor> = emptyList(),
-        javaCompile: JavaCompile = JavaCompile.MPS,
+        javaCompile: JavaCompile? = JavaCompile.MPS,
         exportedLanguages: List<String> = emptyList(),
         exportedSolutions: List<String> = emptyList(),
     ) = ModuleDescriptor(
@@ -34,9 +35,8 @@ class ModuleCyclesTest {
         /* runtimes = */ emptyList(),
         /* generators = */ generators,
         /* externalTemplateGenerators = */ emptyList(),
-        /* javaCompile = */ javaCompile,
-        /* classesDirectory = */ null,
-        /* hasTestsFacet = */ false,
+        /* javaFacet = */ javaCompile?.let { JavaFacet(it, null) },
+        /* testsFacet = */ null,
         /* modelRootDirectories = */ emptyList(),
         /* exportedLanguages = */ exportedLanguages.map { "id-$it" },
         /* exportedSolutions = */ exportedSolutions.map { "id-$it" },
@@ -74,7 +74,7 @@ class ModuleCyclesTest {
                 "main" to listOf(
                     module("lib", javaCompile = JavaCompile.EXT),
                     module("lang", kind = ModuleKind.LANGUAGE),
-                    module("kit", kind = ModuleKind.DEVKIT, javaCompile = JavaCompile.NONE, exportedLanguages = listOf("lang")),
+                    module("kit", kind = ModuleKind.DEVKIT, javaCompile = null, exportedLanguages = listOf("lang")),
                     module("user", dependencies = listOf("lib"), usedLanguages = listOf("lang")),
                 )
             )
@@ -142,7 +142,7 @@ class ModuleCyclesTest {
             ),
             projectModules = listOf(
                 module(
-                    "kit", kind = ModuleKind.DEVKIT, javaCompile = JavaCompile.NONE,
+                    "kit", kind = ModuleKind.DEVKIT, javaCompile = null,
                     exportedLanguages = listOf("lang"), exportedSolutions = listOf("plan"),
                 ),
                 module("plan"),

@@ -130,13 +130,13 @@ internal abstract class MpsModuleMake : MpsMake() {
 
 /**
  * The directories a make of [module] writes, where MPS puts them: the output root (`source_gen` by default) and its
- * `.caches` sibling; the classes directory if MPS compiles the module; and, with the tests facet, `test_gen` and
- * `test_gen.caches` next to the module descriptor.
+ * `.caches` sibling; the classes directory if MPS compiles the module; and the tests output directory of the tests
+ * facet and its `.caches` sibling.
  */
 internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
-    val outputRoot = module.outputRoot()?.let { listOf(it, it.resolveSibling("${it.fileName}.caches")) }.orEmpty()
-    val classes = listOfNotNull(module.classesDirectory()?.takeIf { module.javaCompile() == JavaCompile.MPS })
-    val testGen = module.moduleDirectory().resolve("test_gen")
-    val tests = if (module.hasTestsFacet()) listOf(testGen, testGen.resolveSibling("test_gen.caches")) else listOf()
-    return (outputRoot + classes + tests).distinct()
+    fun withCaches(directory: Path) = listOf(directory, directory.resolveSibling("${directory.fileName}.caches"))
+    val sources = module.outputRoot()?.let(::withCaches).orEmpty()
+    val classes = listOfNotNull(module.javaFacet()?.takeIf { it.compile() == JavaCompile.MPS }?.classesDirectory())
+    val tests = module.testsFacet()?.let { withCaches(it.outputDirectory()) }.orEmpty()
+    return (sources + classes + tests).distinct()
 }

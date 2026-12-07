@@ -55,9 +55,8 @@ public final class ModuleDescriptors {
                     List.of(),
                     List.of(),
                     List.of(),
-                    JavaCompile.NONE,
                     null,
-                    false,
+                    null,
                     List.of(),
                     Xml.childElements(root, "exported-language").stream()
                             .map(element -> moduleId(element.getAttribute("name")))
@@ -117,23 +116,14 @@ public final class ModuleDescriptors {
         Path moduleDirectory = Objects.requireNonNull(file.getParent(), "parent of file");
 
         List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
-        Element javaFacet = facets.stream()
-                .filter(facet -> facet.getAttribute("type").equals("java"))
-                .findFirst()
-                .orElse(null);
-        JavaCompile javaCompile = javaFacet == null
-                ? JavaCompile.NONE
-                : switch (javaFacet.getAttribute("compile")) {
-                    case "ext" -> JavaCompile.EXT;
-                    case "off" -> JavaCompile.OFF;
-                    default -> JavaCompile.MPS;
-                };
-        Path classesDirectory = null;
-        if (javaFacet != null) {
-            if (hasNoSettings(javaFacet)) {
-                classesDirectory = moduleDirectory.resolve("classes_gen");
-            } else {
-                classesDirectory = generatedClassesDirectory(javaFacet, moduleDirectory);
+        JavaFacet javaFacet = null;
+        TestsFacet testsFacet = null;
+        for (Element facet : facets) {
+            String type = facet.getAttribute("type");
+            if (type.equals("java") && javaFacet == null) {
+                javaFacet = readJavaFacet(facet, moduleDirectory);
+            } else if (type.equals("tests") && testsFacet == null) {
+                testsFacet = new TestsFacet(moduleDirectory.resolve("test_gen"));
             }
         }
         String outputPath = element.hasAttribute("generatorOutputPath")
@@ -181,14 +171,25 @@ public final class ModuleDescriptors {
                 Xml.grandchildElements(element, "external-templates", "generator").stream()
                         .map(generator -> moduleId(generator.getAttribute("generatorUID")))
                         .collect(Collectors.toList()),
-                javaCompile,
-                classesDirectory,
-                facets.stream().anyMatch(facet -> facet.getAttribute("type").equals("tests")),
+                javaFacet,
+                testsFacet,
                 modelRootDirectories,
                 List.of(),
                 List.of(),
                 List.of(),
                 outputRoot);
+    }
+
+    private static JavaFacet readJavaFacet(Element facet, Path moduleDirectory) {
+        JavaCompile compile = switch (facet.getAttribute("compile")) {
+            case "ext" -> JavaCompile.EXT;
+            case "off" -> JavaCompile.OFF;
+            default -> JavaCompile.MPS;
+        };
+        Path classesDirectory = hasNoSettings(facet)
+                ? moduleDirectory.resolve("classes_gen")
+                : generatedClassesDirectory(facet, moduleDirectory);
+        return new JavaFacet(compile, classesDirectory);
     }
 
     /** Whether {@code facet} has no attributes other than {@code type} and no child elements. */

@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.modelparser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -90,20 +90,18 @@ class ModuleDescriptorsTest {
         assertEquals(List.of("f3061a53-9226-4cc5-a443-f952ceaf5816"), language.usedLanguages());
         assertEquals(List.of("66666666-6666-6666-6666-666666666666"), language.runtimes());
         assertEquals(List.of("77777777-7777-7777-7777-777777777777"), language.extendedLanguages());
-        assertEquals(JavaCompile.MPS, language.javaCompile());
-        assertEquals(file.getParent().resolve("classes_gen"), language.classesDirectory());
+        assertEquals(new JavaFacet(JavaCompile.MPS, file.getParent().resolve("classes_gen")), language.javaFacet());
         assertEquals(
                 List.of(file.getParent().resolve("models"), file.getParent().resolve("more")),
                 language.modelRootDirectories());
-        assertFalse(language.hasTestsFacet());
+        assertNull(language.testsFacet());
 
         ModuleDescriptor generator = language.generators().get(0);
         assertEquals(List.of(language, generator), language.allModules());
         assertEquals(ModuleKind.GENERATOR, generator.kind());
         assertEquals("sample.lang.generator", generator.name());
         assertEquals(file, generator.file());
-        assertEquals(JavaCompile.OFF, generator.javaCompile());
-        assertNull(generator.classesDirectory());
+        assertEquals(new JavaFacet(JavaCompile.OFF, null), generator.javaFacet());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
         assertEquals(List.of("33333333-3333-3333-3333-333333333333"), generator.externalTemplateGenerators());
         assertEquals(List.of("44444444-4444-4444-4444-444444444444"), generator.dependencies());
@@ -139,11 +137,11 @@ class ModuleDescriptorsTest {
         Path directory = file.getParent();
         ModuleDescriptor g2 = language.generators().get(0);
         assertEquals(directory.resolve("gen2/source_gen"), g2.outputRoot());
-        assertEquals(directory.resolve("gen2/classes_gen"), g2.classesDirectory());
+        assertEquals(directory.resolve("gen2/classes_gen"), Objects.requireNonNull(g2.javaFacet()).classesDirectory());
         ModuleDescriptor g3 = language.generators().get(1);
         assertNull(g3.outputRoot());
         // A Java facet without attributes and children gets the default classes directory of MPS.
-        assertEquals(directory.resolve("classes_gen"), g3.classesDirectory());
+        assertEquals(directory.resolve("classes_gen"), Objects.requireNonNull(g3.javaFacet()).classesDirectory());
     }
 
     @Test
@@ -160,7 +158,7 @@ class ModuleDescriptorsTest {
                 </solution>
                 """);
 
-        assertEquals(file.getParent().resolve("classes_gen"), solution.classesDirectory());
+        assertEquals(file.getParent().resolve("classes_gen"), Objects.requireNonNull(solution.javaFacet()).classesDirectory());
     }
 
     @Test
@@ -179,8 +177,8 @@ class ModuleDescriptorsTest {
 
         assertEquals(ModuleKind.SOLUTION, solution.kind());
         assertEquals("sample.solution", solution.name());
-        assertEquals(JavaCompile.EXT, solution.javaCompile());
-        assertTrue(solution.hasTestsFacet());
+        assertEquals(JavaCompile.EXT, Objects.requireNonNull(solution.javaFacet()).compile());
+        assertEquals(new TestsFacet(file.getParent().resolve("test_gen")), solution.testsFacet());
         assertEquals(List.of(), solution.generators());
     }
 
@@ -188,7 +186,7 @@ class ModuleDescriptorsTest {
     void moduleWithoutJavaFacetIsNotCompiled() {
         ModuleDescriptor solution = parse(PROJECT.resolve("s.msd"), "<solution name=\"s\" uuid=\"u\" />");
 
-        assertEquals(JavaCompile.NONE, solution.javaCompile());
+        assertNull(solution.javaFacet());
     }
 
     @Test
