@@ -1,4 +1,6 @@
 build/
+# Source packages named build, e.g. com.example.build
+!**/src/**/build/
 .idea/
 .gradle/
 .kotlin/
