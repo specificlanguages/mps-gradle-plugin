@@ -225,9 +225,9 @@ mpsDefaults {
 Call `makeModulesSeparately()` after describing all MPS builds of the project. The `generate` step of each main build
 then no longer runs the Ant `generate` target. Instead, the plugin registers a `make_<module>` task for each module of
 the main builds, or a `make_<module>_cycle` task for each group of modules that depend on each other cyclically. A
-module make generates and compiles its modules into their usual directories (`source_gen`, `classes_gen`, …) in the make
-worker that also generates the build scripts, and depends on the makes of the modules that it needs. Makes run one at a
-time. The `assemble<Name>` task packages the results with Ant as before.
+module make generates and compiles its modules into the directories that their module descriptors set (by default
+`source_gen`, `classes_gen`, …) in the make worker that also generates the build scripts, and depends on the makes of
+the modules that it needs. Makes run one at a time. The `assemble<Name>` task packages the results with Ant as before.
 
 The plugin reads the modules of each build, folder macros, generator options and the Java level from the build models of
 the build solution, and module dependencies from the module descriptors, when the project is configured. Build models

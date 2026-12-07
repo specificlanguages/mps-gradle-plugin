@@ -5,7 +5,6 @@ import com.specificlanguages.mps.internal.worker.protocol.MakeRequest
 import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity
 import com.specificlanguages.mps.modelparser.JavaCompile
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
-import com.specificlanguages.mps.modelparser.ModuleKind
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -130,18 +129,14 @@ internal abstract class MpsModuleMake : MpsMake() {
 }
 
 /**
- * The directories a make of [module] writes, by the defaults of MPS: the classes directory is `classes_gen` in the
- * module directory (`generator/classes_gen` for a generator) unless the Java facet sets another, and `source_gen`,
- * `source_gen.caches` and, with the tests facet, `test_gen` and `test_gen.caches` are next to it (for a language or a
- * solution, in the module directory). The classes directory is included only if MPS compiles the module.
+ * The directories a make of [module] writes, where MPS puts them: the output root (`source_gen` by default) and its
+ * `.caches` sibling; the classes directory if MPS compiles the module; and, with the tests facet, `test_gen` and
+ * `test_gen.caches` next to the module descriptor.
  */
 internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
-    val moduleDirectory = module.moduleDirectory()
-    val classes = module.classesDirectory()
-        ?: if (module.kind() == ModuleKind.GENERATOR) moduleDirectory.resolve("generator/classes_gen")
-        else moduleDirectory.resolve("classes_gen")
-    val parent = if (module.kind() == ModuleKind.GENERATOR) classes.parent else moduleDirectory
-    val tests = if (module.hasTestsFacet()) listOf("test_gen", "test_gen.caches") else emptyList()
-    return listOfNotNull(classes.takeIf { module.javaCompile() == JavaCompile.MPS }) +
-            (listOf("source_gen", "source_gen.caches") + tests).map(parent::resolve)
+    val outputRoot = module.outputRoot()?.let { listOf(it, it.resolveSibling("${it.fileName}.caches")) }.orEmpty()
+    val classes = listOfNotNull(module.classesDirectory()?.takeIf { module.javaCompile() == JavaCompile.MPS })
+    val testGen = module.moduleDirectory().resolve("test_gen")
+    val tests = if (module.hasTestsFacet()) listOf(testGen, testGen.resolveSibling("test_gen.caches")) else listOf()
+    return (outputRoot + classes + tests).distinct()
 }

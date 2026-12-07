@@ -63,7 +63,8 @@ public final class ModuleDescriptors {
                             .map(element -> moduleId(element.getAttribute("name")))
                             .collect(Collectors.toList()),
                     moduleIds(root, "exported-solutions", "exported-solution"),
-                    moduleIds(root, "extendedDevKits", "extendedDevKit"));
+                    moduleIds(root, "extendedDevKits", "extendedDevKit"),
+                    null);
             default -> throw new MpsFileFormatException(
                     file + " is not an MPS module descriptor (root element <" + root.getTagName() + ">)");
         };
@@ -129,12 +130,16 @@ public final class ModuleDescriptors {
                 };
         Path classesDirectory = null;
         if (javaFacet != null) {
-            List<Element> classes = Xml.childElements(javaFacet, "classes");
-            String path = classes.isEmpty() ? "" : classes.get(0).getAttribute("path");
-            if (!path.isEmpty()) {
-                classesDirectory = expand(path, moduleDirectory);
+            if (hasNoSettings(javaFacet)) {
+                classesDirectory = moduleDirectory.resolve("classes_gen");
+            } else {
+                classesDirectory = generatedClassesDirectory(javaFacet, moduleDirectory);
             }
         }
+        String outputPath = element.hasAttribute("generatorOutputPath")
+                ? element.getAttribute("generatorOutputPath")
+                : kind == ModuleKind.GENERATOR ? MODULE_MACRO + "/generator/source_gen" : MODULE_MACRO + "/source_gen";
+        Path outputRoot = outputPath.isBlank() ? null : expand(outputPath, moduleDirectory);
 
         List<Path> modelRootDirectories = new ArrayList<>();
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
@@ -182,7 +187,25 @@ public final class ModuleDescriptors {
                 modelRootDirectories,
                 List.of(),
                 List.of(),
-                List.of());
+                List.of(),
+                outputRoot);
+    }
+
+    /** Whether {@code facet} has no attributes other than {@code type} and no child elements. */
+    private static boolean hasNoSettings(Element facet) {
+        return facet.getAttributes().getLength() == (facet.hasAttribute("type") ? 1 : 0)
+                && Xml.childElements(facet).isEmpty();
+    }
+
+    /** The path of the first {@code classes} entry of {@code javaFacet} marked {@code generated="true"}, if any. */
+    private static @Nullable Path generatedClassesDirectory(Element javaFacet, Path moduleDirectory) {
+        for (Element classes : Xml.childElements(javaFacet, "classes")) {
+            if (Boolean.parseBoolean(classes.getAttribute("generated"))) {
+                String path = classes.getAttribute("path");
+                return path.isEmpty() ? null : expand(path, moduleDirectory);
+            }
+        }
+        return null;
     }
 
     private static List<String> moduleIds(Element element, String parentTagName, String tagName) {
