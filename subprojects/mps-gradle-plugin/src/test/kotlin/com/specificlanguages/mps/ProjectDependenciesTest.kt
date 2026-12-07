@@ -229,8 +229,8 @@ class ProjectDependenciesTest {
     }
 
     /**
-     * Runs `:a:generateMain` with a build file that echoes [properties], using a real Ant. The build scripts are not
-     * generated and the builds `:a:main` depends on are excluded, everything else `:a:generateMain` depends on does.
+     * Runs `:a:antGenerateMain` with a build file that echoes [properties], using a real Ant. The build scripts are not
+     * generated and the builds `:a:main` depends on are excluded, everything else `:a:antGenerateMain` depends on does.
      */
     private fun runEchoingGenerateMain(properties: List<String>, extraConfiguration: String = ""): List<String> {
         val echoes = properties.joinToString("\n") { """        <echo message="$it=${'$'}{$it}"/>""" }
@@ -264,14 +264,14 @@ class ProjectDependenciesTest {
                 antClasspath.from(antLibraries)
             }
 
-            tasks.named<RunAnt>("generateMain") {
+            tasks.named<RunAnt>("antGenerateMain") {
                 buildFile = file("echo.xml")
                 targets = listOf("echo")
             }
             """.trimIndent() + "\n" + extraConfiguration.trimIndent()
         )
 
-        return runner(":a:generateMain", "-x", ":a:generateBuildScripts", "-x", ":b:assembleBLibs", "-x", ":a:assembleLib",
+        return runner(":a:antGenerateMain", "-x", ":a:generateBuildScripts", "-x", ":b:assembleBLibs", "-x", ":a:assembleLib",
             "-x", ":a:assembleBase")
             .build().output.lines().map { it.trim() }
     }

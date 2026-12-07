@@ -1,8 +1,12 @@
 package com.specificlanguages.mps.internal.worker;
 
+import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions;
 import com.specificlanguages.mps.internal.worker.protocol.MakeRequest;
 import com.specificlanguages.mps.internal.worker.protocol.MakeResult;
+import jetbrains.mps.compiler.JavaCompilerOptions;
 import jetbrains.mps.compiler.JavaCompilerOptionsComponent;
+import jetbrains.mps.generator.GenerationSettingsProvider;
+import jetbrains.mps.generator.IModifiableGenerationSettings;
 import jetbrains.mps.internal.make.cfg.JavaCompileFacetInitializer;
 import jetbrains.mps.library.ModulesMiner;
 import jetbrains.mps.make.MakeSession;
@@ -16,13 +20,19 @@ import jetbrains.mps.messages.MessageKind;
 import jetbrains.mps.progress.EmptyProgressMonitor;
 import jetbrains.mps.project.AbstractModule;
 import jetbrains.mps.project.Project;
+import jetbrains.mps.smodel.Generator;
+import jetbrains.mps.smodel.Language;
+import jetbrains.mps.smodel.MPSModuleRepository;
 import jetbrains.mps.smodel.ModelAccessHelper;
+import jetbrains.mps.smodel.language.LanguageRegistry;
 import jetbrains.mps.smodel.resources.ModelsToResources;
 import jetbrains.mps.tool.environment.Environment;
 import jetbrains.mps.tool.environment.ProjectModulesFiller;
 import jetbrains.mps.tool.environment.ProjectStrategy;
+import jetbrains.mps.vfs.IFile;
 import jetbrains.mps.vfs.IFileSystem;
 import jetbrains.mps.vfs.VFSManager;
+import org.jetbrains.mps.openapi.language.SLanguage;
 import org.jetbrains.mps.openapi.model.SModel;
 import org.jetbrains.mps.openapi.module.SModule;
 
@@ -38,23 +48,32 @@ import java.util.logging.Logger;
 
 /**
  * One make: creates a temporary MPS project with the modules to make and their dependencies, makes the models of the
- * modules to make, and closes the project again, which removes its modules from the repository. Runs on the MPS thread.
+ * modules to make and of their generators, and closes the project again, which removes its modules from the
+ * repository. Runs on the MPS thread.
  */
 final class ModuleMake {
     private static final Logger LOG = Logger.getLogger(ModuleMake.class.getName());
 
     private final Environment env;
     private final MakeRequest request;
+    private final List<String> descriptorFiles;
+    private final Set<File> modulesToMake = new HashSet<>();
     private final List<String> errors = new ArrayList<>();
 
     ModuleMake(Environment env, MakeRequest request) {
         this.env = env;
         this.request = request;
+        this.descriptorFiles = new ArrayList<>(request.modules());
+        descriptorFiles.addAll(request.dependencies());
+        for (String file : request.modules()) modulesToMake.add(canonicalFile(file));
     }
 
     MakeResult run() {
-        List<String> descriptorFiles = new ArrayList<>(request.modules());
-        descriptorFiles.addAll(request.dependencies());
+        String duplicate = findAlreadyLoadedModule();
+        if (duplicate != null) {
+            errors.add(duplicate);
+            return new MakeResult(errors);
+        }
         Project project = env.createProject(new ModuleFilesStrategy(descriptorFiles));
         try {
             make(project);
@@ -66,17 +85,19 @@ final class ModuleMake {
     }
 
     private void make(Project project) {
+        ModelAccessHelper modelAccess = new ModelAccessHelper(project.getModelAccess());
+        List<SModule> modules = modelAccess.runReadAction(() -> modulesToMake(project));
+        String missingRuntime = modelAccess.runReadAction(() -> findLanguageWithoutRuntime(modules));
+        if (missingRuntime != null) {
+            errors.add(missingRuntime);
+            return;
+        }
+
+        applyGeneratorOptions();
         MakeSession session = new MakeSession(project, this::handle, true);
-        MakeSequence sequence = new ModelAccessHelper(project.getModelAccess()).runReadAction(() -> {
+        MakeSequence sequence = modelAccess.runReadAction(() -> {
             List<SModel> models = new ArrayList<>();
-            Set<File> modulesToMake = new HashSet<>();
-            for (String file : request.modules()) modulesToMake.add(canonicalFile(file));
-            for (SModule module : project.getProjectModulesWithGenerators()) {
-                if (module instanceof AbstractModule abstractModule && abstractModule.getDescriptorFile() != null
-                        && modulesToMake.contains(canonicalFile(abstractModule.getDescriptorFile().getPath()))) {
-                    module.getModels().forEach(models::add);
-                }
-            }
+            for (SModule module : modules) module.getModels().forEach(models::add);
             List<IResource> resources = new ArrayList<>();
             new ModelsToResources(models).resources().forEach(resources::add);
             return resources.isEmpty() ? null : new MakeSequence(resources, null, session);
@@ -85,7 +106,7 @@ final class ModuleMake {
 
         JavaCompileFacetInitializer javaCompile = new JavaCompileFacetInitializer()
                 .skipCompilation(false)
-                .setJavaCompileOptions(JavaCompilerOptionsComponent.DEFAULT_JAVA_COMPILER_OPTIONS);
+                .setJavaCompileOptions(javaCompilerOptions());
         CoreMakeTask task = new CoreMakeTask(sequence, new IScriptController.Stub2(session, javaCompile), this::handle);
         env.flushAllEvents();
         task.run(new EmptyProgressMonitor());
@@ -94,6 +115,92 @@ final class ModuleMake {
         if ((result == null || !result.isSucessful()) && errors.isEmpty()) {
             errors.add("The make was not successful, but MPS reported no error.");
         }
+    }
+
+    /** The modules of the project to make, with the generators of languages to make. Must run in a read action. */
+    private List<SModule> modulesToMake(Project project) {
+        List<SModule> result = new ArrayList<>();
+        for (SModule module : project.getProjectModulesWithGenerators()) {
+            SModule owner = module;
+            if (module instanceof Generator generator) {
+                var language = generator.sourceLanguage().getSourceModuleReference();
+                owner = language == null ? null : language.resolve(module.getRepository());
+            }
+            if (owner instanceof AbstractModule abstractModule && abstractModule.getDescriptorFile() != null
+                    && modulesToMake.contains(canonicalFile(abstractModule.getDescriptorFile().getPath()))) {
+                result.add(module);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Finds a module to load whose ID is already registered, from an IDEA plugin of MPS or of an artifact root. MPS
+     * would keep the registered module and ignore the one to load.
+     */
+    private String findAlreadyLoadedModule() {
+        IFileSystem fs = env.getPlatform().findComponent(VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
+        ModulesMiner miner = new ModulesMiner(env.getPlatform());
+        for (String file : descriptorFiles) miner.collectModules(fs.getFile(file));
+        MPSModuleRepository repository = env.getPlatform().findComponent(MPSModuleRepository.class);
+        return new ModelAccessHelper(repository.getModelAccess()).runReadAction(() -> {
+            for (ModulesMiner.ModuleHandle handle : miner.getCollectedModules()) {
+                SModule existing = repository.getModule(handle.getDescriptor().getId());
+                if (existing == null) continue;
+                IFile existingFile = existing instanceof AbstractModule module ? module.getDescriptorFile() : null;
+                return "Module " + handle.getDescriptor().getNamespace() + " from " + handle.getFile().getPath()
+                        + " is also loaded from "
+                        + (existingFile != null ? existingFile.getPath() : "a packaged library or plugin") + ".";
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Finds a language that a module to make uses but that has no runtime because it isn't compiled. MPS would only
+     * report that there are no facets to make. Must run in a read action.
+     */
+    private String findLanguageWithoutRuntime(List<SModule> modules) {
+        Set<String> languagesToMake = new HashSet<>();
+        for (SModule module : modules) {
+            if (module instanceof Language) languagesToMake.add(module.getModuleName());
+        }
+        LanguageRegistry registry = LanguageRegistry.getInstance(env.getPlatform().findComponent(MPSModuleRepository.class));
+        for (SModule module : modules) {
+            for (SLanguage language : module.getUsedLanguages()) {
+                if (languagesToMake.contains(language.getQualifiedName()) || registry.getLanguage(language) != null) {
+                    continue;
+                }
+                return "Module " + module.getModuleName() + " uses language " + language.getQualifiedName()
+                        + ", which has no runtime: it is not compiled or not available to the make.";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Applies the generator options the way MPS's Ant {@code generate} task does. The settings are global to MPS, so
+     * every option is set for each make.
+     */
+    private void applyGeneratorOptions() {
+        GeneratorOptions options = request.generatorOptions();
+        IModifiableGenerationSettings settings =
+                env.getPlatform().findComponent(GenerationSettingsProvider.class).getGenerationSettings();
+        boolean parallel = options.strict() && options.parallelThreads() > 1;
+        settings.setStrictMode(options.strict());
+        settings.setParallelGenerator(parallel);
+        if (parallel) settings.setNumberOfParallelThreads(options.parallelThreads());
+        settings.enableInplaceTransformations(options.inplace());
+        settings.setShowBadChildWarning(!options.hideWarnings());
+        settings.setCreateStaticReferences(options.createStaticRefs());
+        settings.setCheckModelsBeforeGeneration(false);
+    }
+
+    private JavaCompilerOptions javaCompilerOptions() {
+        JavaCompilerOptionsComponent.JavaVersion version = request.javaLevel() == null
+                ? null : JavaCompilerOptionsComponent.JavaVersion.parse(request.javaLevel());
+        return version == null
+                ? JavaCompilerOptionsComponent.DEFAULT_JAVA_COMPILER_OPTIONS : new JavaCompilerOptions(version);
     }
 
     /** Logs {@code message} to the MPS log and keeps it if it is an error. */

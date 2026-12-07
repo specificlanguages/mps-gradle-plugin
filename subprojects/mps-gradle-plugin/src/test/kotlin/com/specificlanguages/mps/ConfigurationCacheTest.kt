@@ -191,6 +191,56 @@ class ConfigurationCacheTest {
         assertThat(edited.output, containsString("runtime.msd' has changed"))
     }
 
+    @Test
+    fun `editing a build model invalidates the configuration cache of a project that makes modules separately`(
+        @TempDir projectDir: File,
+    ) {
+        File("etc/test-projects/mps-json").copyRecursively(projectDir)
+        projectDir.resolve("settings.gradle.kts").writeText("")
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            import com.specificlanguages.mps.MainBuild
+
+            plugins {
+                `java-base`
+                id("com.specificlanguages.mps")
+            }
+
+            dependencies {
+                // Not resolved from a repository: the make does not run.
+                mpsMakeWorker(files())
+            }
+
+            mpsDefaults {
+                mpsHome = layout.projectDirectory.dir("fake-mps")
+                javaLauncher = javaToolchains.launcherFor { }
+            }
+
+            mpsBuilds {
+                create<MainBuild>("main") {
+                    buildSolutionDescriptor =
+                        file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
+                    buildFile = layout.projectDirectory.file("build.xml")
+                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts")
+                }
+            }
+
+            mpsDefaults { makeModulesSeparately() }
+            """.trimIndent()
+        )
+
+        runner(projectDir, "generateMain", "--dry-run").build()
+        val reused = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(reused.output, containsString("Reusing configuration cache."))
+
+        val buildModel = projectDir.resolve(
+            "solutions/com.specificlanguages.json.build/models/com.specificlanguages.json.build.mps"
+        )
+        buildModel.appendText("\n")
+        val edited = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(edited.output, containsString("com.specificlanguages.json.build.mps' has changed"))
+    }
+
     /** Writes a solution descriptor whose module ID is its [name], with module dependencies on [dependencies]. */
     private fun writeSolution(descriptor: File, name: String, vararg dependencies: String) {
         descriptor.parentFile.mkdirs()

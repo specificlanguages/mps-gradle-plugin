@@ -46,17 +46,8 @@ internal class MakeWorkerSpec(
     val workerDirectory: File,
 )
 
-/**
- * Makes the modules with descriptor files [modules] in a make worker, with the modules with descriptor files
- * [dependencies] loaded but not made. Fails with MPS's errors if the make fails.
- */
-internal fun make(
-    workerExecutor: WorkerExecutor,
-    objects: ObjectFactory,
-    spec: MakeWorkerSpec,
-    modules: List<File>,
-    dependencies: List<File>,
-) {
+/** Runs [request] in a make worker. Fails with MPS's errors if the make fails. */
+internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: MakeWorkerSpec, request: MakeRequest) {
     val mpsHome = File(spec.identity.mpsHome())
     val productInfo = MpsProductInfo.read(mpsHome.toPath())
     val queue = workerExecutor.processIsolation {
@@ -83,7 +74,7 @@ internal fun make(
         workerClasspath.from(spec.workerClasspath)
         mpsClassPath.set(productInfo.classPath().map { it.toFile() })
         identity.set(spec.identity)
-        request.set(MakeRequest(modules.map { it.absolutePath }, dependencies.map { it.absolutePath }))
+        this.request.set(request)
     }
     queue.await()
 }
