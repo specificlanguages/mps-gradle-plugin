@@ -6,9 +6,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.w3c.dom.Element;
+import org.jspecify.annotations.Nullable;
 import org.w3c.dom.NodeList;
 
 /** Reads MPS module descriptors and the module list of MPS projects. */
@@ -55,7 +56,7 @@ public final class ModuleDescriptors {
                     List.of(),
                     List.of(),
                     JavaCompile.NONE,
-                    Optional.empty(),
+                    null,
                     false,
                     List.of(),
                     Xml.childElements(root, "exported-language").stream()
@@ -112,23 +113,28 @@ public final class ModuleDescriptors {
     }
 
     private static ModuleDescriptor readModule(Element element, Path file, ModuleKind kind, String name) {
-        Path moduleDirectory = ModuleDescriptor.directoryOf(file);
+        Path moduleDirectory = Objects.requireNonNull(file.getParent(), "parent of file");
 
         List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
-        Optional<Element> javaFacet = facets.stream()
+        Element javaFacet = facets.stream()
                 .filter(facet -> facet.getAttribute("type").equals("java"))
-                .findFirst();
-        JavaCompile javaCompile = javaFacet.map(facet -> switch (facet.getAttribute("compile")) {
+                .findFirst()
+                .orElse(null);
+        JavaCompile javaCompile = javaFacet == null
+                ? JavaCompile.NONE
+                : switch (javaFacet.getAttribute("compile")) {
                     case "ext" -> JavaCompile.EXT;
                     case "off" -> JavaCompile.OFF;
                     default -> JavaCompile.MPS;
-                })
-                .orElse(JavaCompile.NONE);
-        Optional<Path> classesDirectory = javaFacet
-                .flatMap(facet -> Xml.childElements(facet, "classes").stream().findFirst())
-                .map(classes -> classes.getAttribute("path"))
-                .filter(path -> !path.isEmpty())
-                .map(path -> expand(path, moduleDirectory));
+                };
+        Path classesDirectory = null;
+        if (javaFacet != null) {
+            List<Element> classes = Xml.childElements(javaFacet, "classes");
+            String path = classes.isEmpty() ? "" : classes.get(0).getAttribute("path");
+            if (!path.isEmpty()) {
+                classesDirectory = expand(path, moduleDirectory);
+            }
+        }
 
         List<Path> modelRootDirectories = new ArrayList<>();
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
@@ -162,7 +168,7 @@ public final class ModuleDescriptors {
                 moduleIds(element, "dependencies", "dependency"),
                 Xml.grandchildElements(element, "languageVersions", "language").stream()
                         .map(language -> languageId(language.getAttribute("slang")))
-                        .flatMap(Optional::stream)
+                        .filter(Objects::nonNull)
                         .collect(Collectors.toList()),
                 moduleIds(element, "extendedLanguages", "extendedLanguage"),
                 moduleIds(element, "runtime", "dependency"),
@@ -196,9 +202,9 @@ public final class ModuleDescriptors {
         return parenthesis < 0 ? trimmed : trimmed.substring(0, parenthesis);
     }
 
-    /** The UUID of a language reference written as {@code l:uuid:name}. */
-    private static Optional<String> languageId(String slang) {
+    /** The UUID of a language reference written as {@code l:uuid:name}, or null if {@code slang} isn't one. */
+    private static @Nullable String languageId(String slang) {
         String[] parts = slang.split(":", -1);
-        return parts.length >= 3 && parts[0].equals("l") ? Optional.of(parts[1]) : Optional.empty();
+        return parts.length >= 3 && parts[0].equals("l") ? parts[1] : null;
     }
 }

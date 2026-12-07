@@ -3,9 +3,9 @@ package com.specificlanguages.mps.modelparser;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A node of an MPS model. Its concept and the keys of its properties, children and references are resolved through the
@@ -75,9 +75,9 @@ public final class ModelNode {
         return localReferences;
     }
 
-    /** The value of the property with the given id. */
-    public Optional<String> property(long propertyId) {
-        return Optional.ofNullable(properties.get(propertyId));
+    /** The value of the property with the given id, or null if the node doesn't set it. */
+    public @Nullable String property(long propertyId) {
+        return properties.get(propertyId);
     }
 
     /** The children in the child link with the given id. */
@@ -85,14 +85,22 @@ public final class ModelNode {
         return children.stream().filter(child -> child.link() == linkId).map(Child::node).collect(Collectors.toList());
     }
 
-    /** The first child in the child link with the given id. */
-    public Optional<ModelNode> child(long linkId) {
-        return children.stream().filter(child -> child.link() == linkId).map(Child::node).findFirst();
+    /** The first child in the child link with the given id, or null if there is none. */
+    public @Nullable ModelNode child(long linkId) {
+        for (Child child : children) {
+            if (child.link() == linkId) {
+                return child.node();
+            }
+        }
+        return null;
     }
 
-    /** The id of the node that the reference link with the given id points to, if it is in the same model. */
-    public Optional<String> localReference(long linkId) {
-        return Optional.ofNullable(localReferences.get(linkId));
+    /**
+     * The id of the node that the reference link with the given id points to, or null if the link is not set or points
+     * to a node of another model.
+     */
+    public @Nullable String localReference(long linkId) {
+        return localReferences.get(linkId);
     }
 
     /** All descendants of the node, depth first, in model order. */

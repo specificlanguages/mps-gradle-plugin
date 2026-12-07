@@ -2,7 +2,6 @@ package com.specificlanguages.mps.modelparser;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -22,8 +21,8 @@ public final class ParsedModel {
         return roots;
     }
 
-    /** The node with the given id. */
-    public Optional<ModelNode> node(String id) {
+    /** The node with the given id, or null if the model has none. */
+    public @Nullable ModelNode node(String id) {
         Map<String, ModelNode> byId = nodesById;
         if (byId == null) {
             byId = roots.stream()
@@ -32,6 +31,6 @@ public final class ParsedModel {
                             ModelNode::id, Function.identity(), (first, second) -> first));
             nodesById = byId;
         }
-        return Optional.ofNullable(byId.get(id));
+        return byId.get(id);
     }
 }

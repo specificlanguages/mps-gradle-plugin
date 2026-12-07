@@ -39,10 +39,10 @@ internal fun planModuleMakes(
     val buildSolutionIds = buildSolutions.mapNotNull(graph::module).map(ModuleDescriptor::id).toSet()
     return planModuleCycles(modulesByBuild, graph.modules, buildSolutionIds).map { cycle ->
         val buildProject = buildProjects.getValue(cycle.buildName)
-        val options = buildProject.generatorOptions().map {
+        val options = buildProject.generatorOptions()?.let {
             GeneratorOptions(it.strict(), it.parallelThreads(), it.inplace(), it.hideWarnings(), it.createStaticRefs())
         }
-        PlannedMake(cycle, options.orElse(GeneratorOptions.DEFAULTS), buildProject.javaLevel().orElse(null))
+        PlannedMake(cycle, options ?: GeneratorOptions.DEFAULTS, buildProject.javaLevel())
     }
 }
 

@@ -137,10 +137,9 @@ internal abstract class MpsModuleMake : MpsMake() {
  */
 internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
     val moduleDirectory = module.moduleDirectory()
-    val classes = module.classesDirectory().orElseGet {
-        if (module.kind() == ModuleKind.GENERATOR) moduleDirectory.resolve("generator/classes_gen")
+    val classes = module.classesDirectory()
+        ?: if (module.kind() == ModuleKind.GENERATOR) moduleDirectory.resolve("generator/classes_gen")
         else moduleDirectory.resolve("classes_gen")
-    }
     val parent = if (module.kind() == ModuleKind.GENERATOR) classes.parent else moduleDirectory
     val tests = if (module.hasTestsFacet()) listOf("test_gen", "test_gen.caches") else emptyList()
     return listOfNotNull(classes.takeIf { module.javaCompile() == JavaCompile.MPS }) +

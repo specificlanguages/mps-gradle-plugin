@@ -2,6 +2,7 @@ package com.specificlanguages.mps.modelparser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,7 +91,7 @@ class ModuleDescriptorsTest {
         assertEquals(List.of("66666666-6666-6666-6666-666666666666"), language.runtimes());
         assertEquals(List.of("77777777-7777-7777-7777-777777777777"), language.extendedLanguages());
         assertEquals(JavaCompile.MPS, language.javaCompile());
-        assertEquals(Optional.of(file.getParent().resolve("classes_gen")), language.classesDirectory());
+        assertEquals(file.getParent().resolve("classes_gen"), language.classesDirectory());
         assertEquals(
                 List.of(file.getParent().resolve("models"), file.getParent().resolve("more")),
                 language.modelRootDirectories());
@@ -103,7 +103,7 @@ class ModuleDescriptorsTest {
         assertEquals("sample.lang.generator", generator.name());
         assertEquals(file, generator.file());
         assertEquals(JavaCompile.OFF, generator.javaCompile());
-        assertEquals(Optional.empty(), generator.classesDirectory());
+        assertNull(generator.classesDirectory());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
         assertEquals(List.of("33333333-3333-3333-3333-333333333333"), generator.externalTemplateGenerators());
         assertEquals(List.of("44444444-4444-4444-4444-444444444444"), generator.dependencies());

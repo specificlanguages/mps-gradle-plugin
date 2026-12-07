@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.nio.file.Path
-import java.util.Optional
 
 class ModuleCyclesTest {
     private fun module(
@@ -36,7 +35,7 @@ class ModuleCyclesTest {
         /* generators = */ generators,
         /* externalTemplateGenerators = */ emptyList(),
         /* javaCompile = */ javaCompile,
-        /* classesDirectory = */ Optional.empty(),
+        /* classesDirectory = */ null,
         /* hasTestsFacet = */ false,
         /* modelRootDirectories = */ emptyList(),
         /* exportedLanguages = */ exportedLanguages.map { "id-$it" },
