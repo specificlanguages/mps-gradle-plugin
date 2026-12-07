@@ -12,17 +12,32 @@ import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Nested
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectories
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
+import org.gradle.work.DisableCachingByDefault
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.workers.WorkerExecutor
 import java.io.File
 import java.nio.file.Path
 import javax.inject.Inject
 
-/** A make of MPS modules in a make worker: what [MakeBuildSolutions] and [MpsModuleMake] share. */
-@UntrackedTask(because = "The inputs of a make are not declared")
+/**
+ * A make of MPS modules in a make worker: what [MakeBuildSolutions] and [MpsModuleMake] share.
+ *
+ * File inputs are fingerprinted by their paths relative to their roots, so that outputs can be taken from the build
+ * cache in a checkout at another location.
+ */
+@DisableCachingByDefault(because = "Subclasses decide whether their makes are cacheable")
 internal abstract class MpsMake : DefaultTask() {
     @get:Inject
     protected abstract val workerExecutor: WorkerExecutor
@@ -34,28 +49,31 @@ internal abstract class MpsMake : DefaultTask() {
     protected abstract val objects: ObjectFactory
 
     /** Descriptors of the modules that the make loads without making them. */
-    @get:Internal
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val modulesToLoad: ConfigurableFileCollection
 
     /** The directories that the make writes, deleted before the make. */
     @get:Internal
     abstract val outputDirectories: ConfigurableFileCollection
 
-    @get:Internal
+    @get:Internal("Fingerprinted by the mpsDistribution of a module make")
     abstract val mpsHome: DirectoryProperty
 
     /** The artifact roots: the extracted external libraries, from which the make worker loads their modules. */
-    @get:Internal
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val artifactRoots: ConfigurableFileCollection
 
+    /** Path variables. Their values are absolute paths; the files they point to are covered by other inputs. */
     @get:Internal
     abstract val pathVariables: MapProperty<String, File>
 
     /** The worker code and project-loader. */
-    @get:Internal
+    @get:Classpath
     abstract val workerClasspath: ConfigurableFileCollection
 
-    @get:Internal
+    @get:Nested
     abstract val javaLauncher: Property<JavaLauncher>
 
     @get:Internal
@@ -93,7 +111,7 @@ internal abstract class MpsMake : DefaultTask() {
 }
 
 /** Makes build solutions, which generates the Ant build scripts of their MPS build projects. */
-@UntrackedTask(because = "The inputs of a make are not declared")
+@UntrackedTask(because = "The models of the build solutions and the build scripts they generate are not declared")
 internal abstract class MakeBuildSolutions : MpsMake() {
     @get:Internal
     abstract val buildSolutionDescriptors: ConfigurableFileCollection
@@ -109,19 +127,55 @@ internal abstract class MakeBuildSolutions : MpsMake() {
     }
 }
 
-/** Makes the modules of one module cycle of a build: one module, or modules that depend on each other. */
-@UntrackedTask(because = "The inputs of a make are not declared")
+/**
+ * Makes the modules of one module cycle of a build: one module, or modules that depend on each other.
+ *
+ * Its outputs are the directories that MPS writes for the modules, each cached whole.
+ */
+@CacheableTask
 internal abstract class MpsModuleMake : MpsMake() {
     /** Descriptors of the modules to make. */
-    @get:Internal
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val moduleDescriptors: ConfigurableFileCollection
 
+    /** Model roots and Java libraries of the modules to make, without the directories that makes write. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val moduleSources: ConfigurableFileCollection
+
+    /** Model roots and Java libraries of [modulesToLoad], like [moduleSources]. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dependencySources: ConfigurableFileCollection
+
+    /** The directories that makes write for [modulesToLoad]: classes, generated sources and generation caches. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dependencyOutputs: ConfigurableFileCollection
+
+    /**
+     * The MPS distribution in [mpsHome]: the archive it was extracted from, or the `lib` and `plugins` directories of
+     * an MPS home set by the build.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mpsDistribution: ConfigurableFileCollection
+
+    /**
+     * The directories that the make writes, by name: the module name and the path relative to the module directory.
+     * They are also [outputDirectories], deleted before the make.
+     */
+    @get:OutputDirectories
+    abstract val namedOutputDirectories: MapProperty<String, File>
+
     /** The generator options of the build. */
-    @get:Internal
+    @get:Input
     abstract val generatorOptions: Property<GeneratorOptions>
 
     /** The Java language level to compile for, from the Java options of the build. */
-    @get:Internal
+    @get:Input
+    @get:Optional
     abstract val javaLevel: Property<String>
 
     @TaskAction
@@ -140,3 +194,10 @@ internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
     val tests = module.testsFacet()?.let { withCaches(it.outputDirectory()) }.orEmpty()
     return (sources + classes + tests).distinct()
 }
+
+/** [outputDirectoriesOf] [module] by name: the module name and the path relative to the module directory. */
+internal fun namedOutputDirectoriesOf(module: ModuleDescriptor): Map<String, File> =
+    outputDirectoriesOf(module).associate { directory ->
+        val relativePath = module.moduleDirectory().relativize(directory).joinToString("/")
+        "${module.name()}/$relativePath" to directory.toFile()
+    }

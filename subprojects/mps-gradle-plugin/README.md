@@ -240,7 +240,26 @@ Build solutions get no module makes, even if a build lists them: `generateBuildS
 module makes of modules that need a build solution.
 
 Module makes load modules of external libraries from the extracted libraries, but not modules of other Gradle projects.
-Test builds keep using the Ant `generate` target. Module makes are not cached and always run.
+Test builds keep using the Ant `generate` target.
+
+Module makes are cacheable. Their inputs are:
+
+- the descriptors, model roots and Java libraries of their modules and of the modules they load, without the directories
+  that makes write;
+- the directories that the makes of the loaded modules write;
+- the extracted external libraries;
+- the MPS distribution: the archive it was extracted from, or the `lib`, `plugins` and `languages` directories of an
+  `mpsDefaults.mpsHome` set by the build;
+- the JDK and the worker code;
+- the generator options and the Java level of the build.
+
+File inputs are compared by their paths relative to their roots, so a checkout at another location can take module makes
+from the build cache. Values of path variables are not inputs. Files outside model roots that models refer to, such as
+icons, are not inputs either: module makes assume that generating a module doesn't read them. A module make deletes the
+directories it writes before it runs, and caches each of them as a whole. They are where the module descriptors put
+them: the output root of each module and generator (`generatorOutputPath`, by default `source_gen`, or
+`generator/source_gen` for a generator) with its `.caches` sibling, the classes directory of the Java facet, and
+`test_gen` and `test_gen.caches` for modules with the tests facet.
 
 ## Generating build scripts
 

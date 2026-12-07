@@ -168,7 +168,7 @@ open class MpsPlugin @Inject constructor(
 
             configureModuleMakes(
                 mpsBuilds, moduleMakeOptIn, moduleGraph, generateBuildScriptsTask, resolveMpsLibraries,
-                bundledDependencies, mpsDefaults,
+                bundledDependencies, mpsDefaults, mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
             )
 
             generateBuildScriptsTask.configure {
@@ -321,6 +321,7 @@ open class MpsPlugin @Inject constructor(
         resolveMpsLibraries: TaskProvider<Sync>,
         bundledDependencies: Collection<BundledDependency>,
         mpsDefaults: MpsDefaultsExtension,
+        mpsDistribution: FileCollection,
     ) {
         var makesByBuild = emptyMap<String, List<TaskProvider<MpsModuleMake>>>()
         optIn.whenRequested {
@@ -339,8 +340,11 @@ open class MpsPlugin @Inject constructor(
                 pathVariables = mpsDefaults.pathVariables.get(),
                 read = gradleFileReader(providers, objects),
             )
-            makesByBuild = registerModuleMakes(tasks, makes, generateBuildScriptsTask, bundledDependencies)
-            tasks.withType(MpsModuleMake::class.java).configureEach { dependsOn(resolveMpsLibraries) }
+            makesByBuild = registerModuleMakes(tasks, objects, makes, generateBuildScriptsTask, bundledDependencies)
+            tasks.withType(MpsModuleMake::class.java).configureEach {
+                dependsOn(resolveMpsLibraries)
+                this.mpsDistribution.from(mpsDistribution)
+            }
         }
 
         mpsBuilds.configureEach {
@@ -357,6 +361,22 @@ open class MpsPlugin @Inject constructor(
             }
         }
     }
+
+    /**
+     * The files that identify the MPS distribution in `mpsDefaults.mpsHome`: the archive that the platform cache
+     * extracted it from, or the `lib`, `plugins` and `languages` directories of an MPS home that the build sets.
+     */
+    private fun Project.mpsDistribution(
+        mpsDefaults: MpsDefaultsExtension,
+        mpsConfiguration: Provider<out Configuration>,
+        mpsPlatformCache: MpsPlatformCache,
+    ): FileCollection = files(mpsDefaults.mpsHome.map { home ->
+        val directory = home.asFile
+        val extractedByPlatformCache = directory.startsWith(mpsPlatformCache.cacheRoot.get().asFile) &&
+                directory == mpsPlatformCache.getMpsRoot(mpsConfiguration).get()
+        if (extractedByPlatformCache) mpsPlatformCache.getMpsDistribution(mpsConfiguration).get()
+        else home.asFileTree.matching { include("lib/**", "plugins/**", "languages/**") }
+    })
 
     private fun registerMpsDefaultsExtension(
         extensions: ExtensionContainer,
