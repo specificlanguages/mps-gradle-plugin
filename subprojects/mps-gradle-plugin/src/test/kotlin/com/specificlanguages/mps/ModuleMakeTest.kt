@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.MpsModuleMake
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
@@ -121,5 +122,72 @@ class ModuleMakeTest {
             ZipFile(jar).use { inner -> inner.entries().asSequence().map { it.name }.toList() }
         }
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
+    }
+
+    @Test
+    fun `module makes are taken from the build cache, also in a copy at another path, until a model changes`(@TempDir tempDir: File) {
+        val buildCache = tempDir.resolve("build-cache")
+        fun prepare(projectDir: File) {
+            TEST_PROJECT_DIR.copyRecursively(projectDir)
+            projectDir.resolve("gradle.properties").outputStream().use {
+                val properties = Properties()
+                properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = CACHE_ROOT.absolutePath
+                properties.store(it, null)
+            }
+            projectDir.resolve("settings.gradle.kts").appendText(
+                "\nbuildCache { local { directory = file(\"${buildCache.invariantSeparatorsPath}\") } }\n"
+            )
+            projectDir.resolve("build.gradle.kts").appendText("\nmpsDefaults { makeModulesSeparately() }\n")
+        }
+        fun make(projectDir: File, vararg tasks: String): TaskOutcome? =
+            GradleRunner.create()
+                .withProjectDir(projectDir)
+                .withPluginClasspath()
+                .withArguments(*tasks, "generateMain", "--build-cache", "--configuration-cache")
+                .build()
+                .task(":make_com.specificlanguages.json")?.outcome
+
+        val first = tempDir.resolve("first/mps-json")
+        prepare(first)
+        assertEquals(TaskOutcome.SUCCESS, make(first))
+        val classes = first.resolve("languages/com.specificlanguages.json/classes_gen")
+        val madeClasses = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }.toSet()
+
+        assertEquals(TaskOutcome.FROM_CACHE, make(first, "cleanMpsGenerated"))
+        val classesAfterCacheHit = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }
+        assertEquals(madeClasses, classesAfterCacheHit.toSet())
+
+        val relocated = tempDir.resolve("second/nested/mps-json")
+        prepare(relocated)
+        assertEquals(TaskOutcome.FROM_CACHE, make(relocated))
+
+        // Files outside model roots, such as icons that models refer to, are not inputs.
+        val language = relocated.resolve("languages/com.specificlanguages.json")
+        language.resolve("icons/new.svg").apply { parentFile.mkdirs() }.writeText("<svg/>")
+        assertEquals(TaskOutcome.UP_TO_DATE, make(relocated))
+
+        language.resolve("models/com.specificlanguages.json.editor.mps").appendText("\n")
+        assertEquals(TaskOutcome.SUCCESS, make(relocated))
+    }
+
+    @Test
+    fun `declares each output directory under its own name and the models as inputs`(@TempDir tempDir: File) {
+        val workDir = tempDir.canonicalFile
+        val project = mpsJsonProject(workDir)
+        val language = workDir.resolve("languages/com.specificlanguages.json")
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val make = project.tasks.getByName("make_com.specificlanguages.json") as MpsModuleMake
+        assertEquals(
+            mapOf(
+                "com.specificlanguages.json/classes_gen" to language.resolve("classes_gen"),
+                "com.specificlanguages.json/source_gen" to language.resolve("source_gen"),
+                "com.specificlanguages.json/source_gen.caches" to language.resolve("source_gen.caches"),
+            ),
+            make.namedOutputDirectories.get(),
+        )
+        assertEquals(make.namedOutputDirectories.get().values.toSet(), make.outputDirectories.files)
+        assertThat(make.moduleSources.files, hasItem(language.resolve("models/com.specificlanguages.json.editor.mps")))
     }
 }

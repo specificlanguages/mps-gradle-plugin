@@ -1,13 +1,17 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import org.gradle.api.Project
+import org.gradle.api.file.FileCollection
+import org.gradle.api.model.ObjectFactory
 import org.gradle.api.Task
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
+import java.io.File
 import java.util.concurrent.Callable
 
 internal const val MODULE_MAKE_GROUP = "mps make"
@@ -23,19 +27,27 @@ internal fun moduleMakeTaskName(cycle: ModuleCycle): String =
  */
 internal fun registerModuleMakes(
     tasks: TaskContainer,
+    objects: ObjectFactory,
     makes: List<PlannedMake>,
     generateBuildScriptsTask: TaskProvider<*>,
     bundledDependencies: Collection<BundledDependency>,
 ): Map<String, List<TaskProvider<MpsModuleMake>>> {
+    val sources = ModuleSources(objects, makes)
     val taskByCycle = makes.associate { make ->
         val cycle = make.cycle
         cycle to tasks.register(moduleMakeTaskName(cycle), MpsModuleMake::class.java) {
             group = MODULE_MAKE_GROUP
             description = "Generates and compiles ${cycle.modules.joinToString { it.name() }}."
 
+            val dependencies = cycle.dependencies.distinct()
             moduleDescriptors.from(cycle.modules.map { it.file() })
-            modulesToLoad.from(cycle.dependencies.map { it.file() }.distinct())
-            outputDirectories.from(cycle.modules.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf))
+            moduleSources.from(cycle.modules.map(sources::of))
+            modulesToLoad.from(dependencies.map { it.file() })
+            dependencySources.from(dependencies.map(sources::of))
+            dependencyOutputs.from(dependencies.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf))
+            val outputs = cycle.modules.flatMap { it.allModules() }.map(::namedOutputDirectoriesOf)
+            namedOutputDirectories.set(outputs.fold(emptyMap()) { result, named -> result + named })
+            outputDirectories.from(outputs.flatMap { it.values })
             generatorOptions.set(make.generatorOptions)
             javaLevel.set(make.javaLevel)
 
@@ -53,6 +65,33 @@ internal fun registerModuleMakes(
         task.configure { dependsOn(cycle.cyclesBefore.map(taskByCycle::getValue)) }
     }
     return taskByCycle.entries.groupBy({ it.key.buildName }, { it.value })
+}
+
+/**
+ * The source files of the modules of [makes]: model roots and Java libraries, without the directories that makes
+ * write. Collections are shared between the makes that use them.
+ */
+private class ModuleSources(private val objects: ObjectFactory, makes: List<PlannedMake>) {
+    private val outputDirectories = makes.flatMap { it.cycle.modules + it.cycle.dependencies }
+        .flatMap { it.allModules() }.flatMap(::outputDirectoriesOf).map { it.toFile() }.toSet()
+    private val byModule = mutableMapOf<String, FileCollection>()
+
+    /** The source files of [module] and its generators. */
+    fun of(module: ModuleDescriptor): FileCollection = byModule.getOrPut(module.id()) {
+        val locations = module.allModules().flatMap { it.modelRootsAndLibraries() }.map { location ->
+            if (location.fileName.toString().endsWith(".jar")) location.toFile() else tree(location.toFile())
+        }
+        objects.fileCollection().from(locations)
+    }
+
+    private fun tree(directory: File) =
+        objects.fileTree().from(directory).apply {
+            for (output in outputDirectories) {
+                if (output != directory && output.startsWith(directory)) {
+                    exclude(output.relativeTo(directory).invariantSeparatorsPath + "/**")
+                }
+            }
+        }
 }
 
 /** Limits makes to one at a time across the build. */

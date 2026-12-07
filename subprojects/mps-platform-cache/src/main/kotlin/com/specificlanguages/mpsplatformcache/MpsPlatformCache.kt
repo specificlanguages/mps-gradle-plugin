@@ -30,6 +30,12 @@ abstract class MpsPlatformCache @Inject constructor(
 
     fun getMpsRoot(configuration: Provider<out Configuration>): Provider<File> = configuration.map(::getMpsRoot)
 
+    /**
+     * The MPS distribution archive that [configuration] resolves to, from which [getMpsRoot] extracts the MPS root.
+     */
+    fun getMpsDistribution(configuration: Provider<out Configuration>): Provider<File> =
+        configuration.map { getSingleArtifact(it).file }
+
     private fun expandTilde(path: String): Directory? {
         val expandedPath =
             when {

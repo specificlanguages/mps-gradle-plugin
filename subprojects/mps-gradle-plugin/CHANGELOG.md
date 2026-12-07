@@ -17,11 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   later).
 - `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
   `artifacts.<directory name>` property. Only their paths are task inputs.
-- `mpsDefaults.makeModulesSeparately()` (experimental): replaces the Ant `generate` step of the project's main builds
-  with one `make_<module>` task per module, or per cycle of modules that depend on each other, which generates and
-  compiles the module in the make worker. The modules, their dependencies and the generator options are read from the
-  build models and module descriptors when the project is configured. Test builds keep using Ant. Module makes are not
-  cached and always run.
+- `mpsDefaults.makeModulesSeparately()` (experimental): makes the modules of the main builds in separate, cacheable
+  tasks instead of running the Ant `generate` step. Test builds keep using Ant.
 
 ### Changed
 
@@ -74,8 +71,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Dependency updates
 
-- jbr-toolchain 1.3.0
-- mps-platform-cache 1.0.4
+- jbr-toolchain 1.3.1
+- mps-platform-cache 1.1.0
 - Gradle 9.9.3. The plugin is built with this Gradle version and may not work with older ones.
 - de.itemis.mps.build-backends:launcher 2.9.2.239.aeb5185
 

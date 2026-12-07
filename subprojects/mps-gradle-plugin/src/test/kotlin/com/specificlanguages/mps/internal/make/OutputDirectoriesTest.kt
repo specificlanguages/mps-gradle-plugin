@@ -7,7 +7,7 @@ import java.nio.file.Path
 
 class OutputDirectoriesTest {
     private val file = Path.of("/project/languages/l/l.mpl").toAbsolutePath()
-    private val directory = file.parent
+    private val directory = file.parent.toFile()
 
     private val language = ModuleDescriptors.parse(
         file,
@@ -37,36 +37,36 @@ class OutputDirectoriesTest {
     )
 
     @Test
-    fun `finds the output directories of a language`() {
+    fun `names the output directories of a language by module and path relative to the module directory`() {
         assertEquals(
-            listOf(
-                directory.resolve("source_gen"),
-                directory.resolve("source_gen.caches"),
-                directory.resolve("classes_gen"),
-                directory.resolve("test_gen"),
-                directory.resolve("test_gen.caches"),
+            mapOf(
+                "l/source_gen" to directory.resolve("source_gen"),
+                "l/source_gen.caches" to directory.resolve("source_gen.caches"),
+                "l/classes_gen" to directory.resolve("classes_gen"),
+                "l/test_gen" to directory.resolve("test_gen"),
+                "l/test_gen.caches" to directory.resolve("test_gen.caches"),
             ),
-            outputDirectoriesOf(language),
+            namedOutputDirectoriesOf(language),
         )
     }
 
     @Test
     fun `takes the output directories of generators from their descriptors`() {
         assertEquals(
-            listOf(
-                directory.resolve("generator/source_gen"),
-                directory.resolve("generator/source_gen.caches"),
-                directory.resolve("generator/classes_gen"),
+            mapOf(
+                "l#main/generator/source_gen" to directory.resolve("generator/source_gen"),
+                "l#main/generator/source_gen.caches" to directory.resolve("generator/source_gen.caches"),
+                "l#main/generator/classes_gen" to directory.resolve("generator/classes_gen"),
             ),
-            outputDirectoriesOf(language.generators()[0]),
+            namedOutputDirectoriesOf(language.generators()[0]),
         )
         assertEquals(
-            listOf(
-                directory.resolve("gen2/source_gen"),
-                directory.resolve("gen2/source_gen.caches"),
-                directory.resolve("gen2/classes_gen"),
+            mapOf(
+                "l#g2/gen2/source_gen" to directory.resolve("gen2/source_gen"),
+                "l#g2/gen2/source_gen.caches" to directory.resolve("gen2/source_gen.caches"),
+                "l#g2/gen2/classes_gen" to directory.resolve("gen2/classes_gen"),
             ),
-            outputDirectoriesOf(language.generators()[1]),
+            namedOutputDirectoriesOf(language.generators()[1]),
         )
     }
 }
