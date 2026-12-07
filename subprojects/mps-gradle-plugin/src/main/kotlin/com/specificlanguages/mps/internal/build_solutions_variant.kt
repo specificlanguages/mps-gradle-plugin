@@ -20,17 +20,23 @@ import java.util.Date
 internal const val BUILD_SOLUTIONS_VARIANT = "buildSolutions"
 
 /**
- * The artifact type of the descriptors of build solutions and of the modules that they depend on, which other projects
- * load as source modules.
+ * The artifact type of the sources of build solutions and of the modules that they depend on, which other projects load
+ * as source modules: their descriptors, model roots and Java libraries. [isModuleDescriptor] tells the descriptors
+ * apart.
  */
 internal const val BUILD_SOLUTION_ARTIFACT_TYPE = "mps-build-solution"
 
+private val MODULE_DESCRIPTOR_EXTENSIONS = setOf("msd", "mpl", "devkit")
+
+/** Whether [file] is a module descriptor, by its extension, whether or not it exists. */
+internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_DESCRIPTOR_EXTENSIONS
+
 /**
- * Adds a secondary variant to [apiElements] that exposes the descriptors of the build solutions of published main
- * builds and of the project modules that they depend on, for other projects that depend on this one and load these
- * modules as source modules. The project modules come from [moduleGraph]. The descriptors are built by the tasks that
- * resolve [bundledDependencies], because the MPS build projects in the build solutions refer to their files. The
- * variant must not be published because its artifacts are files of the project's sources.
+ * Adds a secondary variant to [apiElements] that exposes the sources of the build solutions of published main builds
+ * and of the project modules that they depend on, for other projects that depend on this one and load these modules as
+ * source modules. The project modules come from [moduleGraph]. The artifacts are built by the tasks that resolve
+ * [bundledDependencies], because the MPS build projects in the build solutions refer to their files. The variant must
+ * not be published because its artifacts are files of the project's sources.
  */
 internal fun registerBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
@@ -46,15 +52,17 @@ internal fun registerBuildSolutionsVariant(
                     .filter { it.published.get() }
                     .map { it.buildSolutionDescriptor.get().asFile }
                 // A missing build solution is published too, and fails the make that loads it.
-                (buildSolutions + graph.dependencies(buildSolutions))
-                    .map { ModuleDescriptorArtifact(it, bundledDependencies) }
+                val descriptors = buildSolutions + graph.dependencies(buildSolutions)
+                val sources = descriptors.mapNotNull(graph::module).flatMap { it.allModules() }
+                    .flatMap { it.modelRootsAndLibraries() }.distinct().map { it.toFile() }
+                (descriptors + sources).map { SourceArtifact(it, bundledDependencies) }
             })
         }
     }
 }
 
-/** A module descriptor. Added lazily for the same reason as [BuildArtifactsDirectory]. */
-private class ModuleDescriptorArtifact(
+/** A file or directory of the project's sources. Added lazily for the same reason as [BuildArtifactsDirectory]. */
+private class SourceArtifact(
     private val file: File,
     private val bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) : PublishArtifact {

@@ -1,8 +1,10 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.MakeBuildSolutions
 import com.specificlanguages.mps.internal.make.MpsModuleMake
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.internal.TaskInternal
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.testfixtures.ProjectBuilder
 import org.gradle.testkit.runner.GradleRunner
@@ -11,6 +13,7 @@ import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -125,7 +128,7 @@ class ModuleMakeTest {
     }
 
     @Test
-    fun `module makes are taken from the build cache, also in a copy at another path, until a model changes`(@TempDir tempDir: File) {
+    fun `makes are taken from the build cache, also in a copy at another path, until a model changes`(@TempDir tempDir: File) {
         val buildCache = tempDir.resolve("build-cache")
         fun prepare(projectDir: File) {
             TEST_PROJECT_DIR.copyRecursively(projectDir)
@@ -139,27 +142,40 @@ class ModuleMakeTest {
             )
             projectDir.resolve("build.gradle.kts").appendText("\nmpsDefaults { makeModulesSeparately() }\n")
         }
-        fun make(projectDir: File, vararg tasks: String): TaskOutcome? =
+        fun build(projectDir: File, vararg tasks: String) =
             GradleRunner.create()
                 .withProjectDir(projectDir)
                 .withPluginClasspath()
                 .withArguments(*tasks, "generateMain", "--build-cache", "--configuration-cache")
                 .build()
-                .task(":make_com.specificlanguages.json")?.outcome
+        fun make(projectDir: File, vararg tasks: String): TaskOutcome? =
+            build(projectDir, *tasks).task(":make_com.specificlanguages.json")?.outcome
 
         val first = tempDir.resolve("first/mps-json")
         prepare(first)
-        assertEquals(TaskOutcome.SUCCESS, make(first))
+        val firstBuild = build(first)
+        assertEquals(TaskOutcome.SUCCESS, firstBuild.task(":make_com.specificlanguages.json")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, firstBuild.task(":generateBuildScripts")?.outcome)
         val classes = first.resolve("languages/com.specificlanguages.json/classes_gen")
         val madeClasses = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }.toSet()
+        val buildScript = first.resolve("build.xml").readText()
+        // The build script can be taken from the cache in another checkout only if it refers to no path of this one.
+        assertThat(buildScript, not(containsString(first.canonicalFile.parentFile.path)))
+        assertThat(buildScript, not(containsString(first.absoluteFile.parentFile.path)))
 
-        assertEquals(TaskOutcome.FROM_CACHE, make(first, "cleanMpsGenerated"))
+        first.resolve("build.xml").delete()
+        val cleanBuild = build(first, "cleanMpsGenerated")
+        assertEquals(TaskOutcome.FROM_CACHE, cleanBuild.task(":make_com.specificlanguages.json")?.outcome)
+        assertEquals(TaskOutcome.FROM_CACHE, cleanBuild.task(":generateBuildScripts")?.outcome)
         val classesAfterCacheHit = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }
         assertEquals(madeClasses, classesAfterCacheHit.toSet())
+        assertEquals(buildScript, first.resolve("build.xml").readText())
 
         val relocated = tempDir.resolve("second/nested/mps-json")
         prepare(relocated)
-        assertEquals(TaskOutcome.FROM_CACHE, make(relocated))
+        val relocatedBuild = build(relocated)
+        assertEquals(TaskOutcome.FROM_CACHE, relocatedBuild.task(":make_com.specificlanguages.json")?.outcome)
+        assertEquals(TaskOutcome.FROM_CACHE, relocatedBuild.task(":generateBuildScripts")?.outcome)
 
         // Files outside model roots, such as icons that models refer to, are not inputs.
         val language = relocated.resolve("languages/com.specificlanguages.json")
@@ -189,5 +205,43 @@ class ModuleMakeTest {
         )
         assertEquals(make.namedOutputDirectories.get().values.toSet(), make.outputDirectories.files)
         assertThat(make.moduleSources.files, hasItem(language.resolve("models/com.specificlanguages.json.editor.mps")))
+    }
+
+    @Test
+    fun `declares the build scripts and the build solution models as outputs and inputs of generateBuildScripts`(@TempDir tempDir: File) {
+        val workDir = tempDir.canonicalFile
+        val project = mpsJsonProject(workDir)
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val make = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val buildSolution = workDir.resolve("solutions/com.specificlanguages.json.build")
+        assertEquals(
+            mapOf("com.specificlanguages.json.build/com.specificlanguages.json" to workDir.resolve("build.xml")),
+            make.namedBuildScripts.get(),
+        )
+        assertEquals(
+            mapOf(
+                "com.specificlanguages.json.build/classes_gen" to buildSolution.resolve("classes_gen"),
+                "com.specificlanguages.json.build/source_gen" to buildSolution.resolve("source_gen"),
+                "com.specificlanguages.json.build/source_gen.caches" to buildSolution.resolve("source_gen.caches"),
+            ),
+            make.namedOutputDirectories.get(),
+        )
+        val buildModel = buildSolution.resolve("models/com.specificlanguages.json.build.mps")
+        assertThat(make.moduleSources.files, hasItem(buildModel))
+        assertThat(
+            make.buildModuleDescriptors.files,
+            hasItem(workDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")),
+        )
+    }
+
+    @Test
+    fun `generateBuildScripts doesn't track its state if the project doesn't opt in`(@TempDir workDir: File) {
+        val project = mpsJsonProject(workDir)
+        (project as ProjectInternal).evaluate()
+
+        val make = project.tasks.getByName("generateBuildScripts") as TaskInternal
+        assertTrue(make.reasonNotToTrackState.isPresent)
     }
 }

@@ -21,45 +21,33 @@ internal fun moduleMakeTaskName(cycle: ModuleCycle): String =
     if (cycle.modules.size == 1) "make_${cycle.modules[0].name()}" else "make_${cycle.modules[0].name()}_cycle"
 
 /**
- * Registers one [MpsModuleMake] task per make of [makes] and returns them by build name. A make whose modules need a
- * build solution runs after [generateBuildScriptsTask], which makes the build solutions. A make runs after the tasks
- * that resolve the [bundledDependencies] whose destination is in the directory of a module that it loads or makes.
+ * Registers one [MpsModuleMake] task per make of [makes] (see [registerModuleMake]) and returns them by build name, and
+ * declares the inputs and outputs of [generateBuildScriptsTask], which makes the build solutions as [buildSolutionMake]
+ * plans.
  */
 internal fun registerModuleMakes(
     tasks: TaskContainer,
     objects: ObjectFactory,
     makes: List<PlannedMake>,
-    generateBuildScriptsTask: TaskProvider<*>,
+    buildSolutionMake: PlannedBuildSolutionMake,
+    generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
 ): Map<String, List<TaskProvider<MpsModuleMake>>> {
-    val sources = ModuleSources(objects, makes)
+    val sources = ModuleSources(
+        objects,
+        makes.flatMap { it.cycle.modules + it.cycle.dependencies } +
+                buildSolutionMake.buildSolutions + buildSolutionMake.dependencies,
+    )
+    generateBuildScriptsTask.configure {
+        moduleSources.from(buildSolutionMake.buildSolutions.map(sources::of))
+        buildModuleDescriptors.from(buildSolutionMake.buildModuleDescriptors)
+        dependencySources.from(buildSolutionMake.dependencies.map(sources::of))
+        val outputs = buildSolutionMake.buildSolutions.flatMap { it.allModules() }.map(::namedOutputDirectoriesOf)
+        namedOutputDirectories.set(outputs.fold(emptyMap()) { result, named -> result + named })
+        namedBuildScripts.set(buildSolutionMake.buildScripts)
+    }
     val taskByCycle = makes.associate { make ->
-        val cycle = make.cycle
-        cycle to tasks.register(moduleMakeTaskName(cycle), MpsModuleMake::class.java) {
-            group = MODULE_MAKE_GROUP
-            description = "Generates and compiles ${cycle.modules.joinToString { it.name() }}."
-
-            val dependencies = cycle.dependencies.distinct()
-            moduleDescriptors.from(cycle.modules.map { it.file() })
-            moduleSources.from(cycle.modules.map(sources::of))
-            modulesToLoad.from(dependencies.map { it.file() })
-            dependencySources.from(dependencies.map(sources::of))
-            dependencyOutputs.from(dependencies.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf))
-            val outputs = cycle.modules.flatMap { it.allModules() }.map(::namedOutputDirectoriesOf)
-            namedOutputDirectories.set(outputs.fold(emptyMap()) { result, named -> result + named })
-            outputDirectories.from(outputs.flatMap { it.values })
-            generatorOptions.set(make.generatorOptions)
-            javaLevel.set(make.javaLevel)
-
-            if (cycle.loadsModulesMadeElsewhere) dependsOn(generateBuildScriptsTask)
-            val moduleDirectories = (cycle.modules + cycle.dependencies).map { it.moduleDirectory().toFile() }
-            dependsOn(Callable {
-                bundledDependencies.filter { dependency ->
-                    val destination = dependency.destinationDir.orNull?.asFile ?: return@filter false
-                    moduleDirectories.any(destination::startsWith)
-                }.map { it.resolveTask }
-            })
-        }
+        make.cycle to registerModuleMake(tasks, make, sources, generateBuildScriptsTask, bundledDependencies)
     }
     for ((cycle, task) in taskByCycle) {
         task.configure { dependsOn(cycle.cyclesBefore.map(taskByCycle::getValue)) }
@@ -68,12 +56,52 @@ internal fun registerModuleMakes(
 }
 
 /**
- * The source files of the modules of [makes]: model roots and Java libraries, without the directories that makes
- * write. Collections are shared between the makes that use them.
+ * Registers the [MpsModuleMake] task of [make], with the inputs and outputs of its module cycle. The task runs after
+ * [generateBuildScriptsTask] if the cycle loads modules that it makes, and after the tasks that resolve the
+ * [bundledDependencies] whose destination is in the directory of a module that it loads or makes.
  */
-private class ModuleSources(private val objects: ObjectFactory, makes: List<PlannedMake>) {
-    private val outputDirectories = makes.flatMap { it.cycle.modules + it.cycle.dependencies }
-        .flatMap { it.allModules() }.flatMap(::outputDirectoriesOf).map { it.toFile() }.toSet()
+private fun registerModuleMake(
+    tasks: TaskContainer,
+    make: PlannedMake,
+    sources: ModuleSources,
+    generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+    bundledDependencies: Collection<BundledDependency>,
+): TaskProvider<MpsModuleMake> {
+    val cycle = make.cycle
+    return tasks.register(moduleMakeTaskName(cycle), MpsModuleMake::class.java) {
+        group = MODULE_MAKE_GROUP
+        description = "Generates and compiles ${cycle.modules.joinToString { it.name() }}."
+
+        val dependencies = cycle.dependencies.distinct()
+        moduleDescriptors.from(cycle.modules.map { it.file() })
+        moduleSources.from(cycle.modules.map(sources::of))
+        modulesToLoad.from(dependencies.map { it.file() })
+        dependencySources.from(dependencies.map(sources::of))
+        dependencyOutputs.from(dependencies.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf))
+        val outputs = cycle.modules.flatMap { it.allModules() }.map(::namedOutputDirectoriesOf)
+        namedOutputDirectories.set(outputs.fold(emptyMap()) { result, named -> result + named })
+        outputDirectories.from(outputs.flatMap { it.values })
+        generatorOptions.set(make.generatorOptions)
+        javaLevel.set(make.javaLevel)
+
+        if (cycle.loadsModulesMadeElsewhere) dependsOn(generateBuildScriptsTask)
+        val moduleDirectories = (cycle.modules + cycle.dependencies).map { it.moduleDirectory().toFile() }
+        dependsOn(Callable {
+            bundledDependencies.filter { dependency ->
+                val destination = dependency.destinationDir.orNull?.asFile ?: return@filter false
+                moduleDirectories.any(destination::startsWith)
+            }.map { it.resolveTask }
+        })
+    }
+}
+
+/**
+ * A cache of the source files of [modules], so that makes that use the same module share its file collection. The
+ * source files of a module are its model roots and Java libraries, without the directories that makes write.
+ */
+private class ModuleSources(private val objects: ObjectFactory, modules: List<ModuleDescriptor>) {
+    private val outputDirectories =
+        modules.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf).map { it.toFile() }.toSet()
     private val byModule = mutableMapOf<String, FileCollection>()
 
     /** The source files of [module] and its generators. */
