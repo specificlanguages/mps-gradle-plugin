@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The parts of a module descriptor ({@code .mpl}, {@code .msd}, {@code .devkit}, or a generator nested in an
@@ -15,8 +15,8 @@ import java.util.Optional;
  * @param usedLanguages IDs of the languages from {@code languageVersions}
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
- * @param classesDirectory the {@code classes} path of the Java facet with {@code ${module}} expanded, if the facet sets
- *     one
+ * @param classesDirectory the {@code classes} path of the Java facet with {@code ${module}} expanded, or null if the
+ *     facet sets none
  * @param modelRootDirectories directories that the model roots of the module point to
  */
 public record ModuleDescriptor(
@@ -31,7 +31,7 @@ public record ModuleDescriptor(
         List<ModuleDescriptor> generators,
         List<String> externalTemplateGenerators,
         JavaCompile javaCompile,
-        Optional<Path> classesDirectory,
+        @Nullable Path classesDirectory,
         boolean hasTestsFacet,
         List<Path> modelRootDirectories,
         List<String> exportedLanguages,
@@ -44,7 +44,6 @@ public record ModuleDescriptor(
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(javaCompile, "javaCompile");
-        Objects.requireNonNull(classesDirectory, "classesDirectory");
         dependencies = List.copyOf(dependencies);
         usedLanguages = List.copyOf(usedLanguages);
         extendedLanguages = List.copyOf(extendedLanguages);
@@ -59,16 +58,7 @@ public record ModuleDescriptor(
 
     /** The directory that {@code ${module}} expands to. */
     public Path moduleDirectory() {
-        return directoryOf(file);
-    }
-
-    /** The directory that contains {@code file}. */
-    static Path directoryOf(Path file) {
-        Path directory = file.getParent();
-        if (directory == null) {
-            throw new IllegalArgumentException(file + " has no parent directory");
-        }
-        return directory;
+        return Objects.requireNonNull(file.getParent(), "parent of file");
     }
 
     /** All modules defined by this descriptor: the module itself and its generators. */

@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.modelparser.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class BuildProjectsTest {
@@ -161,7 +161,7 @@ class BuildProjectsTest {
                                 BuildModuleKind.SOLUTION,
                                 buildSolution.resolve("com.specificlanguages.json.build.msd"))),
                 project.modules());
-        assertEquals(Optional.empty(), project.generatorOptions());
+        assertNull(project.generatorOptions());
         assertEquals(false, project.appliesModuleTestsPlugin());
     }
 
@@ -175,8 +175,8 @@ class BuildProjectsTest {
         assertEquals(root.resolve("code/modules/a/a.msd"), project.modules().get(0).descriptor());
         assertEquals(root.resolve("build/generated/build.xml"), project.buildFile());
         assertEquals(
-                Optional.of(new BuildGeneratorOptions(true, 16, true, false, false)), project.generatorOptions());
-        assertEquals(Optional.of("11"), project.javaLevel());
+                new BuildGeneratorOptions(true, 16, true, false, false), project.generatorOptions());
+        assertEquals("11", project.javaLevel());
         assertEquals(true, project.appliesModuleTestsPlugin());
         assertEquals(Map.of("home", root, "code", root.resolve("code")), project.folderMacros());
 

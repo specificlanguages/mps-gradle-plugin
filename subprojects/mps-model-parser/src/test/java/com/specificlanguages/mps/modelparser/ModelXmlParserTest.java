@@ -2,12 +2,13 @@ package com.specificlanguages.mps.modelparser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -55,17 +56,17 @@ class ModelXmlParserTest {
         ModelNode root = model.roots().get(0);
         assertEquals(new MetaId(LANGUAGE, 10), root.concept());
         assertEquals(Map.of(11L, "Root"), root.properties());
-        assertEquals(Optional.of("Root"), root.property(11));
-        assertEquals(Optional.empty(), root.property(99));
+        assertEquals("Root", root.property(11));
+        assertNull(root.property(99));
         assertEquals(List.of("a", "b"), root.children(12).stream().map(ModelNode::id).collect(Collectors.toList()));
-        assertEquals(Optional.of("x1"), root.child(13).map(ModelNode::id));
-        assertEquals(Optional.empty(), root.child(99));
-        assertEquals(Optional.of("b"), root.localReference(14));
+        assertEquals("x1", Objects.requireNonNull(root.child(13)).id());
+        assertNull(root.child(99));
+        assertEquals("b", root.localReference(14));
     }
 
     @Test
     void leavesOutReferencesToOtherModels() {
-        ModelNode b = parse(MODEL).node("b").orElseThrow();
+        ModelNode b = Objects.requireNonNull(parse(MODEL).node("b"));
 
         assertEquals(Map.of(), b.localReferences());
     }
@@ -77,8 +78,8 @@ class ModelXmlParserTest {
         assertEquals(
                 List.of("a", "x1", "b", "c"),
                 model.roots().get(0).descendants().map(ModelNode::id).collect(Collectors.toList()));
-        assertEquals(Optional.of(new MetaId(LANGUAGE, 20)), model.node("c").map(ModelNode::concept));
-        assertEquals(Optional.empty(), model.node("missing"));
+        assertEquals(new MetaId(LANGUAGE, 20), Objects.requireNonNull(model.node("c")).concept());
+        assertNull(model.node("missing"));
     }
 
     @Test

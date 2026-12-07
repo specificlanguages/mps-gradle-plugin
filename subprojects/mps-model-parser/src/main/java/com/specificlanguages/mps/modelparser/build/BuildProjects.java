@@ -10,7 +10,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -104,10 +104,13 @@ public final class BuildProjects {
             this.project = project;
             this.modelFileName = modelFileName;
             this.macroOverrides = macroOverrides;
-            this.name = project.property(INAMED_NAME).orElseThrow(() -> new MpsFileFormatException(
-                    modelFileName + ": build project " + project.id() + " has no name"));
+            String name = project.property(INAMED_NAME);
+            if (name == null) {
+                throw new MpsFileFormatException(modelFileName + ": build project " + project.id() + " has no name");
+            }
+            this.name = name;
             this.baseDirectory = buildSolutionDirectory
-                    .resolve(project.property(BUILD_PROJECT_INTERNAL_BASE_DIRECTORY).orElse(""))
+                    .resolve(Objects.requireNonNullElse(project.property(BUILD_PROJECT_INTERNAL_BASE_DIRECTORY), ""))
                     .normalize();
             this.macroNodesById = project.children(BUILD_PROJECT_MACROS).stream()
                     .filter(node -> node.concept().equals(BUILD_FOLDER_MACRO))
@@ -115,7 +118,7 @@ public final class BuildProjects {
         }
 
         BuildProject read() {
-            String fileName = project.property(BUILD_PROJECT_FILE_NAME).orElse("build.xml");
+            String fileName = Objects.requireNonNullElse(project.property(BUILD_PROJECT_FILE_NAME), "build.xml");
             List<ModelNode> parts = project.children(BUILD_PROJECT_PARTS);
 
             List<BuildModule> modules = new ArrayList<>();
@@ -127,23 +130,22 @@ public final class BuildProjects {
                     if (kind == null) {
                         continue;
                     }
-                    String moduleName = node.property(INAMED_NAME).orElse(node.id());
-                    ModelNode pathNode = node.child(BUILD_MPS_ABSTRACT_MODULE_PATH)
-                            .orElseThrow(() -> new MpsFileFormatException(modelFileName + ": module " + moduleName
-                                    + " of build project " + name + " has no path"));
+                    String moduleName = Objects.requireNonNullElse(node.property(INAMED_NAME), node.id());
+                    ModelNode pathNode = node.child(BUILD_MPS_ABSTRACT_MODULE_PATH);
+                    if (pathNode == null) {
+                        throw new MpsFileFormatException(modelFileName + ": module " + moduleName
+                                + " of build project " + name + " has no path");
+                    }
                     modules.add(new BuildModule(moduleName, kind, pathOf(pathNode, "module " + moduleName)));
                 }
             }
 
-            Optional<BuildGeneratorOptions> generatorOptions = parts.stream()
-                    .filter(part -> part.concept().equals(BUILD_MPS_GENERATOR_OPTIONS))
-                    .findFirst()
-                    .map(ProjectReader::generatorOptions);
+            ModelNode generatorOptionsNode = firstPart(parts, BUILD_MPS_GENERATOR_OPTIONS);
+            BuildGeneratorOptions generatorOptions =
+                    generatorOptionsNode == null ? null : generatorOptions(generatorOptionsNode);
 
-            Optional<String> javaLevel = parts.stream()
-                    .filter(part -> part.concept().equals(BUILD_SOURCE_JAVA_OPTIONS))
-                    .findFirst()
-                    .flatMap(options -> options.property(BUILD_SOURCE_JAVA_OPTIONS_JAVA_LEVEL));
+            ModelNode javaOptions = firstPart(parts, BUILD_SOURCE_JAVA_OPTIONS);
+            String javaLevel = javaOptions == null ? null : javaOptions.property(BUILD_SOURCE_JAVA_OPTIONS_JAVA_LEVEL);
 
             boolean appliesModuleTestsPlugin = project.children(BUILD_PROJECT_PLUGINS).stream()
                     .anyMatch(plugin -> plugin.concept().equals(BUILD_MODULE_TESTS_PLUGIN));
@@ -158,6 +160,15 @@ public final class BuildProjects {
                     macros);
         }
 
+        private static @Nullable ModelNode firstPart(List<ModelNode> parts, MetaId concept) {
+            for (ModelNode part : parts) {
+                if (part.concept().equals(concept)) {
+                    return part;
+                }
+            }
+            return null;
+        }
+
         private static @Nullable BuildModuleKind moduleKind(MetaId concept) {
             if (concept.equals(BUILD_MPS_LANGUAGE)) {
                 return BuildModuleKind.LANGUAGE;
@@ -170,9 +181,10 @@ public final class BuildProjects {
         }
 
         private static BuildGeneratorOptions generatorOptions(ModelNode options) {
+            String threadsValue = options.property(GENERATOR_OPTIONS_PARALLEL_THREADS);
             int threads;
             try {
-                threads = options.property(GENERATOR_OPTIONS_PARALLEL_THREADS).map(Integer::parseInt).orElse(0);
+                threads = threadsValue == null ? 0 : Integer.parseInt(threadsValue);
             } catch (NumberFormatException e) {
                 threads = 0;
             }
@@ -185,7 +197,7 @@ public final class BuildProjects {
         }
 
         private static boolean flag(ModelNode node, long propertyId) {
-            return node.property(propertyId).map(Boolean::parseBoolean).orElse(false);
+            return Boolean.parseBoolean(node.property(propertyId));
         }
 
         private Path pathOf(ModelNode pathNode, String context) {
@@ -193,10 +205,12 @@ public final class BuildProjects {
             if (pathNode.concept().equals(BUILD_SOURCE_PROJECT_RELATIVE_PATH)) {
                 path = baseDirectory.resolve(compositePath(pathNode));
             } else if (pathNode.concept().equals(BUILD_SOURCE_MACRO_RELATIVE_PATH)) {
-                ModelNode macroNode = pathNode.localReference(BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO)
-                        .map(macroNodesById::get)
-                        .orElseThrow(() -> new MpsFileFormatException(modelFileName + ": " + context
-                                + " refers to a macro that is not a folder macro of build project " + name));
+                String macroId = pathNode.localReference(BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO);
+                ModelNode macroNode = macroId == null ? null : macroNodesById.get(macroId);
+                if (macroNode == null) {
+                    throw new MpsFileFormatException(modelFileName + ": " + context
+                            + " refers to a macro that is not a folder macro of build project " + name);
+                }
                 path = resolveMacro(macroNode).resolve(compositePath(pathNode));
             } else {
                 throw new MpsFileFormatException(modelFileName + ": " + context + " has an unsupported path (concept "
@@ -206,7 +220,7 @@ public final class BuildProjects {
         }
 
         private Path resolveMacro(ModelNode macroNode) {
-            String macroName = macroNode.property(INAMED_NAME).orElse(macroNode.id());
+            String macroName = Objects.requireNonNullElse(macroNode.property(INAMED_NAME), macroNode.id());
             Path resolved = macros.get(macroName);
             if (resolved != null) {
                 return resolved;
@@ -220,9 +234,11 @@ public final class BuildProjects {
                 throw new MpsFileFormatException(modelFileName + ": folder macro " + macroName + " of build project "
                         + name + " refers to itself");
             }
-            ModelNode defaultPath = macroNode.child(BUILD_FOLDER_MACRO_DEFAULT_PATH)
-                    .orElseThrow(() -> new MpsFileFormatException(modelFileName + ": folder macro " + macroName
-                            + " of build project " + name + " has no default path and no value was given for it"));
+            ModelNode defaultPath = macroNode.child(BUILD_FOLDER_MACRO_DEFAULT_PATH);
+            if (defaultPath == null) {
+                throw new MpsFileFormatException(modelFileName + ": folder macro " + macroName + " of build project "
+                        + name + " has no default path and no value was given for it");
+            }
             Path value = pathOf(defaultPath, "folder macro " + macroName);
             resolving.remove(macroName);
             macros.put(macroName, value);
@@ -231,10 +247,13 @@ public final class BuildProjects {
 
         private static String compositePath(ModelNode pathNode) {
             List<String> segments = new ArrayList<>();
-            Optional<ModelNode> part = pathNode.child(BUILD_RELATIVE_PATH_COMPOSITE_PART);
-            while (part.isPresent()) {
-                part.get().property(BUILD_COMPOSITE_PATH_HEAD).ifPresent(segments::add);
-                part = part.get().child(BUILD_COMPOSITE_PATH_TAIL);
+            for (ModelNode part = pathNode.child(BUILD_RELATIVE_PATH_COMPOSITE_PART);
+                    part != null;
+                    part = part.child(BUILD_COMPOSITE_PATH_TAIL)) {
+                String head = part.property(BUILD_COMPOSITE_PATH_HEAD);
+                if (head != null) {
+                    segments.add(head);
+                }
             }
             return String.join("/", segments);
         }

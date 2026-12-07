@@ -16,7 +16,7 @@ same model.
 ```java
 ParsedModel model = ModelXmlParser.parse(modelFile);
 for (ModelNode root : model.roots()) {
-    Optional<String> name = root.property(1169194664001L); // INamedConcept.name
+    String name = root.property(1169194664001L); // INamedConcept.name, null if not set
 }
 ```
 
