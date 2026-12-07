@@ -15,9 +15,8 @@ import org.jspecify.annotations.Nullable;
  * @param usedLanguages IDs of the languages from {@code languageVersions}
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
- * @param classesDirectory the path of the first {@code classes} entry of the Java facet marked {@code generated="true"},
- *     with {@code ${module}} expanded, or {@code ${module}/classes_gen} for a Java facet without attributes and children,
- *     as MPS does; null if there is neither
+ * @param javaFacet the Java facet, or null if the module has none
+ * @param testsFacet the tests facet, or null if the module has none
  * @param modelRootDirectories directories that the model roots of the module point to
  * @param outputRoot the directory that MPS generates sources into ({@code generatorOutputPath}), with
  *     {@code ${module}} expanded; by default {@code ${module}/generator/source_gen} for a generator and
@@ -35,9 +34,8 @@ public record ModuleDescriptor(
         List<String> runtimes,
         List<ModuleDescriptor> generators,
         List<String> externalTemplateGenerators,
-        JavaCompile javaCompile,
-        @Nullable Path classesDirectory,
-        boolean hasTestsFacet,
+        @Nullable JavaFacet javaFacet,
+        @Nullable TestsFacet testsFacet,
         List<Path> modelRootDirectories,
         List<String> exportedLanguages,
         List<String> exportedSolutions,
@@ -49,7 +47,6 @@ public record ModuleDescriptor(
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(file, "file");
-        Objects.requireNonNull(javaCompile, "javaCompile");
         dependencies = List.copyOf(dependencies);
         usedLanguages = List.copyOf(usedLanguages);
         extendedLanguages = List.copyOf(extendedLanguages);

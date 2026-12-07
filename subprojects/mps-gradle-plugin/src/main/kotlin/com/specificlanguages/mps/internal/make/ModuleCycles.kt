@@ -148,7 +148,8 @@ internal fun planModuleCycles(
  * Whether a make generates and compiles the module. Devkits and modules whose classes come from elsewhere (`ext`) are
  * only loaded.
  */
-internal fun ModuleDescriptor.isMade() = kind() != ModuleKind.DEVKIT && javaCompile() != JavaCompile.EXT
+internal fun ModuleDescriptor.isMade() =
+    kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT
 
 /** Tarjan's algorithm; components come out in reverse topological order (dependencies first). */
 private fun stronglyConnectedComponents(nodes: List<String>, edges: Map<String, Set<String>>): List<List<String>> {

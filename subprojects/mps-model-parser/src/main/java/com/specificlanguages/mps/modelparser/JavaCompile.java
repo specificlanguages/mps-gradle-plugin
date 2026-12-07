@@ -10,7 +10,4 @@ public enum JavaCompile {
 
     /** The module is generated but not compiled. */
     OFF,
-
-    /** The module has no Java facet. */
-    NONE,
 }
