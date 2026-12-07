@@ -37,6 +37,8 @@ class ModuleCyclesTest {
         /* externalTemplateGenerators = */ emptyList(),
         /* javaFacet = */ javaCompile?.let { JavaFacet(it, null, emptyList()) },
         /* testsFacet = */ null,
+        /* plainTextFacet = */ null,
+        /* documentationFacet = */ null,
         /* modelRootDirectories = */ emptyList(),
         /* exportedLanguages = */ exportedLanguages.map { "id-$it" },
         /* exportedSolutions = */ exportedSolutions.map { "id-$it" },
@@ -83,6 +85,23 @@ class ModuleCyclesTest {
         assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
         assertEquals(setOf("lib", "lang", "kit"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
         assertEquals(listOf("make_lang"), cycles.cycle("make_user").cyclesBefore.taskNames())
+    }
+
+    @Test
+    fun `modules without a facet that MPS generates into get no make unless one of their generators has one`() {
+        val generator = module("lang.generator", kind = ModuleKind.GENERATOR)
+        val cycles = planModuleCycles(
+            mapOf(
+                "main" to listOf(
+                    module("plain", javaCompile = null),
+                    module("lang", kind = ModuleKind.LANGUAGE, javaCompile = null, generators = listOf(generator)),
+                    module("user", dependencies = listOf("plain"), usedLanguages = listOf("lang")),
+                )
+            )
+        )
+
+        assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
+        assertEquals(setOf("plain", "lang"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
     }
 
     @Test

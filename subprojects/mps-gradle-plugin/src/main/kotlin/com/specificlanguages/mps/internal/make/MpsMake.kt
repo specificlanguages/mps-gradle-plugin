@@ -203,16 +203,23 @@ internal abstract class MpsModuleMake : MpsMake() {
 }
 
 /**
- * The directories a make of [module] writes, where MPS puts them: the output root (`source_gen` by default) and its
- * `.caches` sibling; the classes directory if MPS compiles the module; and the tests output directory of the tests
- * facet and its `.caches` sibling.
+ * The directories a make of [module] writes, where MPS puts them, each with a `.caches` sibling unless noted:
+ * - the output root (`source_gen` by default) if the module has a Java facet;
+ * - the classes directory, without a sibling, if MPS compiles the module;
+ * - the output directory of the plain text facet;
+ * - the output directory of the documentation facet, which holds its own caches;
+ * - the output directory of the tests facet.
  */
 internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
-    fun withCaches(directory: Path) = listOf(directory, directory.resolveSibling("${directory.fileName}.caches"))
-    val sources = module.outputRoot()?.let(::withCaches).orEmpty()
-    val classes = listOfNotNull(module.javaFacet()?.takeIf { it.compile() == JavaCompile.MPS }?.classesDirectory())
-    val tests = module.testsFacet()?.let { withCaches(it.outputDirectory()) }.orEmpty()
-    return (sources + classes + tests).distinct()
+    fun withCaches(directory: Path?) =
+        listOfNotNull(directory, directory?.resolveSibling("${directory.fileName}.caches"))
+    val javaFacet = module.javaFacet()
+    val sources = withCaches(module.outputRoot()?.takeIf { javaFacet != null })
+    val classes = listOfNotNull(javaFacet?.takeIf { it.compile() == JavaCompile.MPS }?.classesDirectory())
+    val plainText = withCaches(module.plainTextFacet()?.outputDirectory())
+    val documentation = listOfNotNull(module.documentationFacet()?.outputDirectory())
+    val tests = withCaches(module.testsFacet()?.outputDirectory())
+    return (sources + classes + plainText + documentation + tests).distinct()
 }
 
 /** [outputDirectoriesOf] [module] by name: the module name and the path relative to the module directory. */
