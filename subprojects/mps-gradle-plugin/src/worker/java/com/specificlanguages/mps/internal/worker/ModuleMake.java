@@ -5,6 +5,7 @@ import com.specificlanguages.mps.internal.worker.protocol.MakeRequest;
 import com.specificlanguages.mps.internal.worker.protocol.MakeResult;
 import jetbrains.mps.compiler.JavaCompilerOptions;
 import jetbrains.mps.compiler.JavaCompilerOptionsComponent;
+import jetbrains.mps.components.CoreComponent;
 import jetbrains.mps.generator.GenerationSettingsProvider;
 import jetbrains.mps.generator.IModifiableGenerationSettings;
 import jetbrains.mps.internal.make.cfg.JavaCompileFacetInitializer;
@@ -35,6 +36,8 @@ import jetbrains.mps.vfs.VFSManager;
 import org.jetbrains.mps.openapi.language.SLanguage;
 import org.jetbrains.mps.openapi.model.SModel;
 import org.jetbrains.mps.openapi.module.SModule;
+import org.jetbrains.mps.openapi.module.SRepository;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -124,7 +127,8 @@ final class ModuleMake {
             SModule owner = module;
             if (module instanceof Generator generator) {
                 var language = generator.sourceLanguage().getSourceModuleReference();
-                owner = language == null ? null : language.resolve(module.getRepository());
+                SRepository repository = module.getRepository();
+                owner = language == null || repository == null ? null : language.resolve(repository);
             }
             if (owner instanceof AbstractModule abstractModule && abstractModule.getDescriptorFile() != null
                     && modulesToMake.contains(canonicalFile(abstractModule.getDescriptorFile().getPath()))) {
@@ -138,17 +142,19 @@ final class ModuleMake {
      * Finds a module to load whose ID is already registered, from an IDEA plugin of MPS or of an artifact root. MPS
      * would keep the registered module and ignore the one to load.
      */
-    private String findAlreadyLoadedModule() {
-        IFileSystem fs = env.getPlatform().findComponent(VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
+    private @Nullable String findAlreadyLoadedModule() {
+        IFileSystem fs = component(env, VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
         ModulesMiner miner = new ModulesMiner(env.getPlatform());
         for (String file : descriptorFiles) miner.collectModules(fs.getFile(file));
-        MPSModuleRepository repository = env.getPlatform().findComponent(MPSModuleRepository.class);
+        MPSModuleRepository repository = component(env, MPSModuleRepository.class);
         return new ModelAccessHelper(repository.getModelAccess()).runReadAction(() -> {
             for (ModulesMiner.ModuleHandle handle : miner.getCollectedModules()) {
-                SModule existing = repository.getModule(handle.getDescriptor().getId());
+                var descriptor = handle.getDescriptor();
+                if (descriptor == null) continue;
+                SModule existing = repository.getModule(descriptor.getId());
                 if (existing == null) continue;
                 IFile existingFile = existing instanceof AbstractModule module ? module.getDescriptorFile() : null;
-                return "Module " + handle.getDescriptor().getNamespace() + " from " + handle.getFile().getPath()
+                return "Module " + descriptor.getNamespace() + " from " + handle.getFile().getPath()
                         + " is also loaded from "
                         + (existingFile != null ? existingFile.getPath() : "a packaged library or plugin") + ".";
             }
@@ -160,12 +166,12 @@ final class ModuleMake {
      * Finds a language that a module to make uses but that has no runtime because it isn't compiled. MPS would only
      * report that there are no facets to make. Must run in a read action.
      */
-    private String findLanguageWithoutRuntime(List<SModule> modules) {
+    private @Nullable String findLanguageWithoutRuntime(List<SModule> modules) {
         Set<String> languagesToMake = new HashSet<>();
         for (SModule module : modules) {
             if (module instanceof Language) languagesToMake.add(module.getModuleName());
         }
-        LanguageRegistry registry = LanguageRegistry.getInstance(env.getPlatform().findComponent(MPSModuleRepository.class));
+        LanguageRegistry registry = LanguageRegistry.getInstance(component(env, MPSModuleRepository.class));
         for (SModule module : modules) {
             for (SLanguage language : module.getUsedLanguages()) {
                 if (languagesToMake.contains(language.getQualifiedName()) || registry.getLanguage(language) != null) {
@@ -185,7 +191,7 @@ final class ModuleMake {
     private void applyGeneratorOptions() {
         GeneratorOptions options = request.generatorOptions();
         IModifiableGenerationSettings settings =
-                env.getPlatform().findComponent(GenerationSettingsProvider.class).getGenerationSettings();
+                component(env, GenerationSettingsProvider.class).getGenerationSettings();
         boolean parallel = options.strict() && options.parallelThreads() > 1;
         settings.setStrictMode(options.strict());
         settings.setParallelGenerator(parallel);
@@ -197,8 +203,9 @@ final class ModuleMake {
     }
 
     private JavaCompilerOptions javaCompilerOptions() {
-        JavaCompilerOptionsComponent.JavaVersion version = request.javaLevel() == null
-                ? null : JavaCompilerOptionsComponent.JavaVersion.parse(request.javaLevel());
+        String javaLevel = request.javaLevel();
+        JavaCompilerOptionsComponent.JavaVersion version =
+                javaLevel == null ? null : JavaCompilerOptionsComponent.JavaVersion.parse(javaLevel);
         return version == null
                 ? JavaCompilerOptionsComponent.DEFAULT_JAVA_COMPILER_OPTIONS : new JavaCompilerOptions(version);
     }
@@ -225,11 +232,17 @@ final class ModuleMake {
         }
     }
 
+    private static <T extends CoreComponent> T component(Environment env, Class<T> type) {
+        T component = env.getPlatform().findComponent(type);
+        if (component == null) throw new IllegalStateException("MPS has no " + type.getName() + " component");
+        return component;
+    }
+
     /** A project made of the modules with the given descriptor files. */
     private record ModuleFilesStrategy(List<String> descriptorFiles) implements ProjectStrategy {
         @Override
         public Project create(Environment env) {
-            IFileSystem fs = env.getPlatform().findComponent(VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
+            IFileSystem fs = component(env, VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
             ModulesMiner miner = new ModulesMiner(env.getPlatform());
             for (String file : descriptorFiles) miner.collectModules(fs.getFile(file));
             return new ProjectModulesFiller(env.createEmptyProject(), miner.getCollectedModules()).load();

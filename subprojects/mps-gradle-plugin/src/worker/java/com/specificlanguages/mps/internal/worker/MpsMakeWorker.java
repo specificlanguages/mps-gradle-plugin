@@ -10,6 +10,7 @@ import de.itemis.mps.gradle.project.loader.Macro;
 import de.itemis.mps.gradle.project.loader.ProjectLoader;
 import jetbrains.mps.tool.environment.Environment;
 import kotlin.Unit;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.concurrent.BlockingQueue;
@@ -29,13 +30,13 @@ import java.util.concurrent.LinkedBlockingQueue;
  */
 public final class MpsMakeWorker implements MakeWorker {
     private final BlockingQueue<FutureTask<MakeResult>> queue = new LinkedBlockingQueue<>();
-    private WorkerIdentity identity;
-    private volatile Environment environment;
-    private volatile Throwable startFailure;
+    private @Nullable WorkerIdentity identity;
+    private volatile @Nullable Environment environment;
+    private volatile @Nullable Throwable startFailure;
 
     @Override
     public MakeResult make(WorkerIdentity identity, MakeRequest request) throws Exception {
-        start(identity);
+        Environment environment = start(identity);
         FutureTask<MakeResult> task = new FutureTask<>(() -> new ModuleMake(environment, request).run());
         queue.put(task);
         try {
@@ -51,7 +52,7 @@ public final class MpsMakeWorker implements MakeWorker {
         return IdeaLogKt.ideaLogFile().getPath();
     }
 
-    private synchronized void start(WorkerIdentity identity) throws InterruptedException {
+    private synchronized Environment start(WorkerIdentity identity) throws InterruptedException {
         if (this.identity == null) {
             this.identity = identity;
             CountDownLatch ready = new CountDownLatch(1);
@@ -64,7 +65,9 @@ public final class MpsMakeWorker implements MakeWorker {
             throw new IllegalStateException(
                     "MPS in this worker was started with " + this.identity + " and cannot make modules for " + identity);
         }
+        Environment environment = this.environment;
         if (environment == null) throw new IllegalStateException("MPS failed to start", startFailure);
+        return environment;
     }
 
     private void runMps(WorkerIdentity identity, CountDownLatch ready) {

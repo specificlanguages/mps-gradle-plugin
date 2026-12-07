@@ -59,7 +59,16 @@ public record ModuleDescriptor(
 
     /** The directory that {@code ${module}} expands to. */
     public Path moduleDirectory() {
-        return file.getParent();
+        return directoryOf(file);
+    }
+
+    /** The directory that contains {@code file}. */
+    static Path directoryOf(Path file) {
+        Path directory = file.getParent();
+        if (directory == null) {
+            throw new IllegalArgumentException(file + " has no parent directory");
+        }
+        return directory;
     }
 
     /** All modules defined by this descriptor: the module itself and its generators. */

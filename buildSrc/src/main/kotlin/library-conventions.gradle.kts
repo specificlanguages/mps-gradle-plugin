@@ -4,4 +4,5 @@
 plugins {
     id("module-conventions")
     `java-library`
+    id("null-checking-conventions")
 }

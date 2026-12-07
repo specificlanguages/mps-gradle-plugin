@@ -54,6 +54,20 @@ metadata.
 A library has no version, changelog or API dump of its own. `checkReleaseVersions` treats changes to its sources as
 changes to every plugin that bundles it, and the plugin's runtime lock already contains the library's dependencies.
 
+## Null checking
+
+Java code is checked for null safety at compile time by [NullAway](https://github.com/uber/NullAway), which runs as an
+[Error Prone](https://errorprone.info/) plugin. The `null-checking-conventions` convention sets it up;
+`library-conventions` applies it, and so does `mps-gradle-plugin` for its `worker` and `protocol` source sets. NullAway
+is the only Error Prone check that runs, and a violation fails the compilation. Test sources are not checked. NullAway
+needs a newer Java compiler than the Java 17 toolchain, so Java sources are compiled by a Java 25 compiler for Java 17.
+
+NullAway checks only code in packages annotated with [JSpecify](https://jspecify.dev/)'s `@NullMarked`. Give every new
+package a `package-info.java` with `@NullMarked`. In such a package, types are non-null unless annotated `@Nullable`:
+annotate fields, parameters and return values that can hold `null`. Values from libraries without nullness annotations
+are taken as non-null. The JSpecify annotations are a compile-only dependency, so they are not packaged into the plugin
+jar or added to the published POM. Kotlin reads them too: a `@Nullable` Java type is a nullable type in Kotlin.
+
 ## Dependency locking
 
 Each module has a `gradle.lockfile` recording resolved dependencies for all configurations. After changing dependencies,

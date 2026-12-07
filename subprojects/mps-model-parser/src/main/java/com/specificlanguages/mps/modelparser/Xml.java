@@ -12,6 +12,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
+import org.jspecify.annotations.Nullable;
 
 final class Xml {
     private Xml() {
@@ -44,7 +45,7 @@ final class Xml {
     }
 
     /** The child elements of {@code element} with the given tag name, or all of them if {@code tagName} is null. */
-    static List<Element> childElements(Element element, String tagName) {
+    static List<Element> childElements(Element element, @Nullable String tagName) {
         List<Element> result = new ArrayList<>();
         for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element childElement
