@@ -57,6 +57,8 @@ public final class ModuleDescriptors {
                     List.of(),
                     null,
                     null,
+                    null,
+                    null,
                     List.of(),
                     Xml.childElements(root, "exported-language").stream()
                             .map(element -> moduleId(element.getAttribute("name")))
@@ -115,21 +117,39 @@ public final class ModuleDescriptors {
     private static ModuleDescriptor readModule(Element element, Path file, ModuleKind kind, String name) {
         Path moduleDirectory = Objects.requireNonNull(file.getParent(), "parent of file");
 
-        List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
-        JavaFacet javaFacet = null;
-        TestsFacet testsFacet = null;
-        for (Element facet : facets) {
-            String type = facet.getAttribute("type");
-            if (type.equals("java") && javaFacet == null) {
-                javaFacet = readJavaFacet(facet, moduleDirectory);
-            } else if (type.equals("tests") && testsFacet == null) {
-                testsFacet = new TestsFacet(moduleDirectory.resolve("test_gen"));
-            }
-        }
         String outputPath = element.hasAttribute("generatorOutputPath")
                 ? element.getAttribute("generatorOutputPath")
                 : kind == ModuleKind.GENERATOR ? MODULE_MACRO + "/generator/source_gen" : MODULE_MACRO + "/source_gen";
         Path outputRoot = outputPath.isBlank() ? null : expand(outputPath, moduleDirectory);
+
+        List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
+        JavaFacet javaFacet = null;
+        TestsFacet testsFacet = null;
+        PlainTextFacet plainTextFacet = null;
+        DocumentationFacet documentationFacet = null;
+        for (Element facet : facets) {
+            switch (facet.getAttribute("type")) {
+                case "java" -> {
+                    if (javaFacet == null) javaFacet = readJavaFacet(facet, moduleDirectory);
+                }
+                case "tests" -> {
+                    if (testsFacet == null) testsFacet = new TestsFacet(moduleDirectory.resolve("test_gen"));
+                }
+                case "plaintext" -> {
+                    if (plainTextFacet == null) {
+                        plainTextFacet = new PlainTextFacet(facet.hasAttribute("root")
+                                ? expandInModule(facet.getAttribute("root"), moduleDirectory)
+                                : outputRoot);
+                    }
+                }
+                case "documentation" -> {
+                    if (documentationFacet == null) {
+                        documentationFacet = new DocumentationFacet(readDocumentationDirectory(facet, moduleDirectory));
+                    }
+                }
+                default -> {}
+            }
+        }
 
         List<Path> modelRootDirectories = new ArrayList<>();
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
@@ -184,6 +204,8 @@ public final class ModuleDescriptors {
                         .collect(Collectors.toList()),
                 javaFacet,
                 testsFacet,
+                plainTextFacet,
+                documentationFacet,
                 modelRootDirectories,
                 List.of(),
                 List.of(),
@@ -211,6 +233,13 @@ public final class ModuleDescriptors {
     }
 
     /** Whether {@code facet} has no attributes other than {@code type} and no child elements. */
+    private static @Nullable Path readDocumentationDirectory(Element facet, Path moduleDirectory) {
+        if (facet.hasAttribute("doc_src")) {
+            return expandInModule(facet.getAttribute("doc_src"), moduleDirectory);
+        }
+        return hasNoSettings(facet) ? moduleDirectory.resolve("doc_gen") : null;
+    }
+
     private static boolean hasNoSettings(Element facet) {
         return facet.getAttributes().getLength() == (facet.hasAttribute("type") ? 1 : 0)
                 && Xml.childElements(facet).isEmpty();
