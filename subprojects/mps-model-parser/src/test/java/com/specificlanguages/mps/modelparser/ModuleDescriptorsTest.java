@@ -107,6 +107,60 @@ class ModuleDescriptorsTest {
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
         assertEquals(List.of("33333333-3333-3333-3333-333333333333"), generator.externalTemplateGenerators());
         assertEquals(List.of("44444444-4444-4444-4444-444444444444"), generator.dependencies());
+        assertEquals(file.getParent().resolve("source_gen"), language.outputRoot());
+        assertEquals(file.getParent().resolve("generator/source_gen"), generator.outputRoot());
+    }
+
+    @Test
+    void readsTheOutputDirectoriesOfAGeneratorOutsideTheGeneratorDirectory() {
+        Path file = PROJECT.resolve("languages/l/l.mpl");
+        String content = """
+                <language namespace="l" uuid="11111111-1111-1111-1111-111111111111">
+                  <generators>
+                    <generator namespace="l#g2" uuid="22222222-2222-2222-2222-222222222222"
+                               generatorOutputPath="${module}/gen2/source_gen">
+                      <facets>
+                        <facet type="java">
+                          <classes generated="true" path="${module}/gen2/classes_gen" />
+                        </facet>
+                      </facets>
+                    </generator>
+                    <generator namespace="l#g3" uuid="33333333-3333-3333-3333-333333333333" generatorOutputPath="">
+                      <facets>
+                        <facet type="java" />
+                      </facets>
+                    </generator>
+                  </generators>
+                </language>
+                """;
+
+        ModuleDescriptor language = parse(file, content);
+
+        Path directory = file.getParent();
+        ModuleDescriptor g2 = language.generators().get(0);
+        assertEquals(directory.resolve("gen2/source_gen"), g2.outputRoot());
+        assertEquals(directory.resolve("gen2/classes_gen"), g2.classesDirectory());
+        ModuleDescriptor g3 = language.generators().get(1);
+        assertNull(g3.outputRoot());
+        // A Java facet without attributes and children gets the default classes directory of MPS.
+        assertEquals(directory.resolve("classes_gen"), g3.classesDirectory());
+    }
+
+    @Test
+    void takesTheClassesDirectoryFromTheGeneratedClassesEntry() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        ModuleDescriptor solution = parse(file, """
+                <solution name="s" uuid="u">
+                  <facets>
+                    <facet type="java" compile="mps">
+                      <classes path="${module}/other" />
+                      <classes generated="true" path="${module}/classes_gen" />
+                    </facet>
+                  </facets>
+                </solution>
+                """);
+
+        assertEquals(file.getParent().resolve("classes_gen"), solution.classesDirectory());
     }
 
     @Test

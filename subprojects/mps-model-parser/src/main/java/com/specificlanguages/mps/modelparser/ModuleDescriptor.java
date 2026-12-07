@@ -15,9 +15,14 @@ import org.jspecify.annotations.Nullable;
  * @param usedLanguages IDs of the languages from {@code languageVersions}
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
- * @param classesDirectory the {@code classes} path of the Java facet with {@code ${module}} expanded, or null if the
- *     facet sets none
+ * @param classesDirectory the path of the first {@code classes} entry of the Java facet marked {@code generated="true"},
+ *     with {@code ${module}} expanded, or {@code ${module}/classes_gen} for a Java facet without attributes and children,
+ *     as MPS does; null if there is neither
  * @param modelRootDirectories directories that the model roots of the module point to
+ * @param outputRoot the directory that MPS generates sources into ({@code generatorOutputPath}), with
+ *     {@code ${module}} expanded; by default {@code ${module}/generator/source_gen} for a generator and
+ *     {@code ${module}/source_gen} for a language or solution. Null for a devkit and if the attribute is blank. MPS
+ *     keeps generation caches in a sibling directory with the suffix {@code .caches}.
  */
 public record ModuleDescriptor(
         ModuleKind kind,
@@ -36,7 +41,8 @@ public record ModuleDescriptor(
         List<Path> modelRootDirectories,
         List<String> exportedLanguages,
         List<String> exportedSolutions,
-        List<String> extendedDevKits) {
+        List<String> extendedDevKits,
+        @Nullable Path outputRoot) {
 
     public ModuleDescriptor {
         Objects.requireNonNull(kind, "kind");

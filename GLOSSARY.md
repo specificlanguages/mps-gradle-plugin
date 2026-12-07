@@ -121,6 +121,11 @@ cycle**, as a separate step. _Avoid_: module generation, generate task (MPS make
 **Module cycle**: A set of modules that depend on each other cyclically and therefore go through one **module make**
 together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generation batch, not a cycle)
 
+**Output root**: The directory into which MPS generates the sources of a module, set by `generatorOutputPath` in its
+module descriptor: by default `source_gen` in the module directory, or `generator/source_gen` for a generator. MPS keeps
+generation caches next to it, in a directory with the suffix `.caches`. _Avoid_: source_gen (when the descriptor may set
+another directory), generator output path (the attribute, not the directory)
+
 **Build solution make**: A **module make** of **build solutions**, whose output is the **Ant build scripts** themselves.
 _Avoid_: build script generation
 

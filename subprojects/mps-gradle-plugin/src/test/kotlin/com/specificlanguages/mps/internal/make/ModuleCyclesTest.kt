@@ -41,6 +41,7 @@ class ModuleCyclesTest {
         /* exportedLanguages = */ exportedLanguages.map { "id-$it" },
         /* exportedSolutions = */ exportedSolutions.map { "id-$it" },
         /* extendedDevKits = */ emptyList(),
+        /* outputRoot = */ null,
     )
 
     private fun List<ModuleCycle>.cycle(taskName: String) = single { moduleMakeTaskName(it) == taskName }
