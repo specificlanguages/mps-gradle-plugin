@@ -90,7 +90,7 @@ internal abstract class MakeTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val mpsDistribution: ConfigurableFileCollection
 
-    /** The artifact roots: the extracted external libraries, from which the make worker loads their modules. */
+    /** The artifact roots, which the make worker searches recursively for the packaged modules to load. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val artifactRoots: ConfigurableFileCollection

@@ -116,6 +116,9 @@ open class MpsPlugin @Inject constructor(
                 from(externalLibraries.map { files -> files.map(project::zipTree) })
 
                 into(mpsDefaults.mpsLibrariesDirectory)
+                // Without external libraries, the library directory is still created, empty: make tasks pass it to
+                // the make worker as an artifact root, and MPS fails to start if an artifact root does not exist.
+                skipWhenSourceIsEmpty = false
                 group = "build setup"
                 description = "Downloads and extracts all external MPS libraries."
             }
@@ -160,7 +163,8 @@ open class MpsPlugin @Inject constructor(
                 mustRunAfter(BasePlugin.CLEAN_TASK_NAME, CLEAN_MPS_GENERATED_TASK_NAME)
                 usesService(makeWorkerSlot)
                 mpsHome.set(mpsDefaults.mpsHome)
-                artifactRoots.from(extractedMpsLibraries(resolveMpsLibraries))
+                // The library directory is one artifact root, which the make worker searches recursively for modules.
+                artifactRoots.from(resolveMpsLibraries.flatMap { it.destinationDirectory })
                 pathVariables.set(mpsDefaults.pathVariables)
                 workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
                 javaLauncher.set(mpsDefaults.javaLauncher)
@@ -461,10 +465,6 @@ open class MpsPlugin @Inject constructor(
         }
     }
 }
-
-/** The external libraries that [resolveMpsLibraries] extracts. */
-private fun extractedMpsLibraries(resolveMpsLibraries: TaskProvider<Sync>): Provider<List<File>> =
-    resolveMpsLibraries.map { task -> task.destinationDir.listFiles()?.filter { it.isDirectory }.orEmpty() }
 
 
 /**

@@ -124,6 +124,19 @@ class ProjectDependenciesTest {
     }
 
     @Test
+    fun `setup leaves an empty library directory once the last external library is removed`() {
+        runner(":a:setup").build()
+        val b = projectDir.resolve("b/build.gradle.kts")
+        b.writeText(b.readText().replace("api(\"com.example:ext:1.0@zip\")", ""))
+
+        runner(":a:setup").build()
+
+        val libraryDirectory = projectDir.resolve("a/build/dependencies")
+        assertTrue(libraryDirectory.isDirectory, "the library directory should exist")
+        assertThat(libraryDirectory.list()!!.toList(), empty())
+    }
+
+    @Test
     fun `artifacts directories are not published`() {
         projectDir.resolve("b/build.gradle.kts").appendText(
             """
@@ -242,6 +255,37 @@ class ProjectDependenciesTest {
             "[echo] artifacts.other=${'$'}{artifacts.other}",
             "[echo] artifacts.main=${'$'}{artifacts.main}",
         ))
+    }
+
+    @Test
+    fun `make tasks load the external libraries extracted in a run with the configuration cache`() {
+        projectDir.resolve("a/build.gradle.kts").appendText(
+            """
+
+            apply(plugin = "java-base")
+
+            mpsDefaults.javaLauncher = the<JavaToolchainService>().launcherFor { }
+
+            // Replaces the default project-loader, which the test repository does not have.
+            dependencies { "mpsMakeWorker"(files()) }
+
+            // Prints the artifact roots instead of making the build solutions.
+            tasks.named("generateBuildScripts") {
+                doFirst {
+                    val artifactRoots = javaClass.getMethod("getArtifactRoots").invoke(this) as FileCollection
+                    println("artifact roots: " + artifactRoots.files.joinToString())
+                    println("artifact root contents: " + artifactRoots.asFileTree.files.joinToString())
+                    throw StopExecutionException()
+                }
+            }
+            """.trimIndent()
+        )
+
+        val lines = runner(":a:generateBuildScripts", "--configuration-cache").build().output.lines()
+
+        val libraryDirectory = projectDir.canonicalFile.resolve("a/build/dependencies")
+        assertThat(lines, hasItem("artifact roots: ${libraryDirectory.path}"))
+        assertThat(lines, hasItem("artifact root contents: ${libraryDirectory.resolve("ext/marker.txt").path}"))
     }
 
     @Test
