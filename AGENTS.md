@@ -3,6 +3,8 @@
 Before changing code, read [CONTRIBUTING.md](CONTRIBUTING.md): it defines the checks, commit message rules, version
 bumps, bundled libraries, null checking and lockfiles that every change has to satisfy.
 
+When naming things in code, comments and documentation, use the terms of [GLOSSARY.md](GLOSSARY.md).
+
 ## Definition of done
 
 A change is done when all of these hold:
