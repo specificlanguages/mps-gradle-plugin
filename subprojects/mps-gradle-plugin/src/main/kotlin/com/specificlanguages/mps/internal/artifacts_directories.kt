@@ -6,16 +6,12 @@ import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.PublishArtifact
-import org.gradle.api.artifacts.ResolvableConfiguration
-import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.attributes.AttributeDisambiguationRule
 import org.gradle.api.attributes.AttributesSchema
 import org.gradle.api.attributes.MultipleCandidatesDetails
 import org.gradle.api.provider.ProviderFactory
-import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskDependency
-import org.gradle.api.tasks.TaskProvider
 import java.io.File
 import java.util.Date
 
@@ -64,30 +60,21 @@ internal abstract class PreferZipArtifactType : AttributeDisambiguationRule<Stri
 
 /**
  * Passes the artifacts directories that the Ant scripts of each build may depend on to its Ant tasks:
- * - the published main builds of other projects in [mpsLibraries]. The Ant tasks also depend on assembling these
- *   builds.
- * - the builds of this project that the build depends on, directly or indirectly.
- * - the top-level directories of the libraries extracted by [resolveMpsLibraries]. Zips produced by this plugin contain
- *   the artifacts directory of each published main build as a top-level directory. The directories are listed when the
- *   Ant tasks run, after [resolveMpsLibraries] has extracted the libraries.
+ * - the published main builds of the Gradle project dependencies among [libraries]. The Ant tasks also depend on
+ *   assembling these builds.
+ * - the builds of this Gradle project that the build depends on, directly or indirectly.
+ * - the top-level directories of the extracted external [libraries]. Zips produced by this plugin contain the artifacts
+ *   directory of each published main build as a top-level directory. The directories are listed when the Ant tasks run,
+ *   after the libraries have been extracted.
  */
 internal fun configureArtifactsDirectories(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
-    mpsLibraries: NamedDomainObjectProvider<ResolvableConfiguration>,
-    resolveMpsLibraries: TaskProvider<Sync>,
+    libraries: MpsLibraries,
     providers: ProviderFactory
 ) {
-    val otherProjectsArtifacts = mpsLibraries.map { cfg ->
-        cfg.incoming.artifactView {
-            componentFilter { it is ProjectComponentIdentifier }
-            attributes.attribute(
-                ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
-                ArtifactTypeDefinition.DIRECTORY_TYPE
-            )
-        }.files
-    }
+    val otherProjectsArtifacts = libraries.gradleProjectDependencyArtifactsDirectories
 
-    val librariesArtifacts = resolveMpsLibraries.flatMap { it.destinationDirectory }.map { directory ->
+    val librariesArtifacts = libraries.libraryDirectory.map { directory ->
         directory.asFile.listFiles()?.filter { it.isDirectory }.orEmpty()
     }
 

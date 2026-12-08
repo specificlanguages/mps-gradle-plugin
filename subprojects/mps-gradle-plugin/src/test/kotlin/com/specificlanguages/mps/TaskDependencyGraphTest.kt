@@ -46,6 +46,7 @@ class TaskDependencyGraphTest {
         assertTaskDependsOn("generateMain", "antGenerateMain")
         assertTaskDependsOn("antGenerateMain", "generateBuildScripts")
         assertTaskDependsOn("assembleMain", "generateMain")
+        assertTaskDependsOn("assembleMain", "generateBuildScripts")
         assertTaskDependsOn("zip", "assembleMain")
         assertTaskDependsOn("assemble", "zip")
     }
@@ -61,6 +62,7 @@ class TaskDependencyGraphTest {
         assertTaskDependsOn("generateMyTest", "antGenerateMyTest")
         assertTaskDependsOn("antGenerateMyTest", "generateBuildScripts")
         assertTaskDependsOn("checkMyTest", "generateMyTest")
+        assertTaskDependsOn("checkMyTest", "generateBuildScripts")
         assertTaskDependsOn("test", "checkMyTest")
         assertTaskDependsOn("check", "test")
     }
@@ -162,6 +164,30 @@ class TaskDependencyGraphTest {
         // The zip task should still exist but not depend on assembleInternal
         val zipDeps = taskDependencyNames("zip")
         assertThat(zipDeps, not(hasItem("assembleInternal")))
+    }
+
+    @Test
+    fun `Ant tasks and make tasks run after the clean tasks`() {
+        mpsBuilds.create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(project.file("foo.msd"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        mpsBuilds.create("myTest", TestBuild::class.java) {
+            buildSolutionDescriptor.set(project.file("bar.msd"))
+        }
+
+        project.evaluate()
+
+        val taskNames =
+            listOf("antGenerateMain", "assembleMain", "antGenerateMyTest", "checkMyTest", "generateBuildScripts")
+        for (taskName in taskNames) {
+            val task = project.tasks.getByName(taskName)
+            assertThat(
+                "Task ':$taskName' should run after the clean tasks",
+                task.mustRunAfter.getDependencies(task).map(Task::getName),
+                hasItems("clean", "cleanMpsGenerated"),
+            )
+        }
     }
 
     private fun taskDependencyNames(taskName: String): Set<String> {

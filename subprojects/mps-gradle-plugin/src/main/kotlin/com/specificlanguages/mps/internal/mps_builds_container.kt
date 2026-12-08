@@ -8,16 +8,16 @@ import org.gradle.api.NamedDomainObjectFactory
 import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.tasks.TaskContainer
+import java.io.File
 
 internal fun createMpsBuildsContainer(
     objects: ObjectFactory,
     tasks: TaskContainer,
-    generateBuildScriptsTask: Any,
 ): PolymorphicDomainObjectContainer<MpsBuild> {
     val mpsBuilds = objects.polymorphicDomainObjectContainer(MpsBuild::class.java)
 
-    mpsBuilds.registerFactory(MainBuild::class.java, MainBuildFactory(objects, tasks, generateBuildScriptsTask))
-    mpsBuilds.registerFactory(TestBuild::class.java, TestBuildFactory(objects, tasks, generateBuildScriptsTask))
+    mpsBuilds.registerFactory(MainBuild::class.java, MainBuildFactory(objects, tasks))
+    mpsBuilds.registerFactory(TestBuild::class.java, TestBuildFactory(objects, tasks))
 
     return mpsBuilds
 }
@@ -25,7 +25,6 @@ internal fun createMpsBuildsContainer(
 private class MainBuildFactory(
     val objects: ObjectFactory,
     val tasks: TaskContainer,
-    val generateBuildScriptsTask: Any,
 ) : NamedDomainObjectFactory<MainBuild> {
     override fun create(name: String): MainBuild {
         val generateTask = tasks.register("generate${capitalize(name)}")
@@ -34,8 +33,8 @@ private class MainBuildFactory(
         val antGenerateTask = tasks.register("antGenerate${capitalize(name)}", RunAnt::class.java)
         val build = objects.newInstance(MainBuild::class.java, name, generateTask, antGenerateTask, assembleTask)
 
-        configureGenerateTasks(build, generateBuildScriptsTask)
-        configureAssembleTask(build, generateBuildScriptsTask)
+        configureGenerateTasks(build)
+        configureAssembleTask(build)
 
         return build
     }
@@ -45,7 +44,6 @@ private class MainBuildFactory(
 private class TestBuildFactory(
     val objects: ObjectFactory,
     val tasks: TaskContainer,
-    val generateBuildScriptsTask: Any,
 ) : NamedDomainObjectFactory<TestBuild> {
     override fun create(name: String): TestBuild {
         val generateTask = tasks.register("generate${capitalize(name)}")
@@ -54,14 +52,14 @@ private class TestBuildFactory(
         val antGenerateTask = tasks.register("antGenerate${capitalize(name)}", RunAnt::class.java)
         val build = objects.newInstance(TestBuild::class.java, name, generateTask, antGenerateTask, assembleAndCheckTask)
 
-        configureGenerateTasks(build, generateBuildScriptsTask)
-        configureAssembleAndCheckTask(build, generateBuildScriptsTask)
+        configureGenerateTasks(build)
+        configureAssembleAndCheckTask(build)
 
         return build
     }
 }
 
-private fun configureGenerateTasks(build: MpsBuild, generateBuildScriptsTask: Any) {
+private fun configureGenerateTasks(build: MpsBuild) {
     build.generateTask.configure {
         group = "build"
         description = "Generates and compiles the modules of the '${build.name}' build."
@@ -69,7 +67,6 @@ private fun configureGenerateTasks(build: MpsBuild, generateBuildScriptsTask: An
 
     build.antGenerateTask.configure {
         description = "Runs 'generate' target of the '${build.name}' build."
-        dependsOn(generateBuildScriptsTask)
 
         buildFile.set(build.buildFile)
         targets.set(listOf("generate"))
@@ -78,12 +75,11 @@ private fun configureGenerateTasks(build: MpsBuild, generateBuildScriptsTask: An
     }
 }
 
-private fun configureAssembleTask(build: MainBuild, generateBuildScriptsTask: Any) {
+private fun configureAssembleTask(build: MainBuild) {
     build.assembleTask.configure {
         group = "build"
         description = "Runs 'clean' and 'assemble' targets of the '${build.name}' build."
         dependsOn(build.generateTask)
-        dependsOn(generateBuildScriptsTask)
         dependsOn(build.dependencies.map { it.map(MainBuild::assembleTask) })
 
         buildFile.set(build.buildFile)
@@ -93,12 +89,11 @@ private fun configureAssembleTask(build: MainBuild, generateBuildScriptsTask: An
     }
 }
 
-private fun configureAssembleAndCheckTask(build: TestBuild, generateBuildScriptsTask: Any) {
+private fun configureAssembleAndCheckTask(build: TestBuild) {
     build.assembleAndCheckTask.configure {
         group = "build"
         description = "Runs 'clean' and 'check' targets of the '${build.name}' build."
         dependsOn(build.generateTask)
-        dependsOn(generateBuildScriptsTask)
         dependsOn(build.dependencies.map { it.map(MainBuild::assembleTask) })
 
         buildFile.set(build.buildFile)
@@ -107,3 +102,7 @@ private fun configureAssembleAndCheckTask(build: TestBuild, generateBuildScripts
         pathProperties.put("build.layout", build.buildArtifactsDirectory.asFile)
     }
 }
+
+/** The descriptors of the build solutions of [mpsBuilds]. */
+internal fun buildSolutionDescriptors(mpsBuilds: Collection<MpsBuild>): List<File> =
+    mpsBuilds.map { it.buildSolutionDescriptor.get().asFile }

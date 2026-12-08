@@ -1,22 +1,176 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
+import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MakeTask
+import com.specificlanguages.mps.MpsBuild
+import com.specificlanguages.mps.MpsDefaultsExtension
+import com.specificlanguages.mps.internal.ConfigurationNames
+import com.specificlanguages.mps.internal.MpsLibraries
+import com.specificlanguages.mps.internal.buildSolutionDescriptors
+import com.specificlanguages.mps.internal.isModuleDescriptor
+import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
+import org.gradle.api.DomainObjectCollection
+import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.file.FileCollection
 import org.gradle.api.model.ObjectFactory
-import org.gradle.api.Task
+import org.gradle.api.provider.Provider
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
-import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 import java.io.File
 import java.util.concurrent.Callable
 
 internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
+
+/**
+ * Registers the make tasks of the Gradle project: `generateBuildScripts`, which makes the build solutions of
+ * [mpsBuilds] and so generates the Ant build scripts that their Ant tasks run, and, once the Gradle project opts in
+ * with [MpsDefaultsExtension.makeModulesSeparately], the module cycle make tasks of the main builds, which
+ * `generate<Name>` then depends on instead of `antGenerate<Name>`. Every make task loads the external [libraries] and
+ * uses the MPS of [mpsDefaults], which [mpsDistribution] identifies.
+ */
+internal fun Project.configureMakeTasks(
+    mpsBuilds: DomainObjectCollection<MpsBuild>,
+    moduleGraph: Provider<ModuleGraph>,
+    mpsDefaults: MpsDefaultsExtension,
+    optIn: MakeModulesSeparatelyOptIn,
+    libraries: MpsLibraries,
+    bundledDependencies: Collection<BundledDependency>,
+    mpsDistribution: FileCollection,
+) {
+    configureMakeTaskDefaults(mpsDefaults, libraries)
+    val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mpsBuilds, optIn, libraries, moduleGraph)
+    configureModuleCycleMakeTasks(
+        mpsBuilds, optIn, moduleGraph, generateBuildScriptsTask, bundledDependencies, mpsDefaults,
+    )
+    optIn.whenRequested {
+        generateBuildScriptsTask.configure {
+            // Loaded as source modules, so their models are inputs too.
+            dependencySources.from(libraries.gradleProjectDependencyBuildSolutions)
+        }
+        tasks.withType(MakeTask::class.java).configureEach {
+            dependsOn(libraries.resolveTask)
+            this.mpsDistribution.from(mpsDistribution)
+        }
+    }
+}
+
+private fun Project.configureMakeTaskDefaults(mpsDefaults: MpsDefaultsExtension, libraries: MpsLibraries) {
+    val mpsMakeWorkerConfiguration = configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
+        isCanBeConsumed = false
+        isTransitive = false
+
+        defaultDependencies {
+            add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY))
+        }
+    }
+
+    val makeWorkerSlot = registerMakeWorkerSlot(project)
+    tasks.withType(MakeTask::class.java).configureEach {
+        mustRunAfterCleanTasks()
+        usesService(makeWorkerSlot)
+        mpsHome.set(mpsDefaults.mpsHome)
+        // The library directory is one artifact root, which the make worker searches recursively for modules.
+        artifactRoots.from(libraries.libraryDirectory)
+        pathVariables.set(mpsDefaults.pathVariables)
+        workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
+        javaLauncher.convention(mpsDefaults.javaLauncher)
+        maxHeapSize.convention("2g")
+        workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
+    }
+}
+
+private fun Project.registerGenerateBuildScriptsTask(
+    mpsBuilds: DomainObjectCollection<MpsBuild>,
+    optIn: MakeModulesSeparatelyOptIn,
+    libraries: MpsLibraries,
+    moduleGraph: Provider<ModuleGraph>,
+): TaskProvider<MakeBuildSolutions> {
+    val generateBuildScriptsTask = tasks.register("generateBuildScripts", MakeBuildSolutions::class.java) {
+        group = LifecycleBasePlugin.BUILD_GROUP
+        description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
+
+        val otherProjects = libraries.gradleProjectDependencyBuildSolutions
+        dependsOn(libraries.setupTask, otherProjects)
+        if (!optIn.requested) {
+            doNotTrackState("The Ant build scripts are declared only after mpsDefaults.makeModulesSeparately()")
+        }
+
+        val buildSolutions = provider { buildSolutionDescriptors(mpsBuilds) }
+        buildSolutionDescriptors.from(buildSolutions)
+        modulesToLoad.from(
+            moduleGraph.zip(buildSolutions, ModuleGraph::dependencies),
+            otherProjects.map { it.filter(::isModuleDescriptor) },
+        )
+        outputDirectories.from(moduleGraph.zip(buildSolutions) { graph, files ->
+            outputDirectoriesOf(graph.modulesOf(files))
+        })
+    }
+
+    mpsBuilds.configureEach {
+        antTasks().forEach { it.configure { dependsOn(generateBuildScriptsTask) } }
+    }
+
+    return generateBuildScriptsTask
+}
+
+/**
+ * Registers the module cycle make tasks of the main builds once the Gradle project opts in with
+ * [MpsDefaultsExtension.makeModulesSeparately], declares the Ant build scripts and source inputs of
+ * `generateBuildScripts` that come from the modules of the Gradle project, and makes `generate<Name>` depend on the
+ * make tasks instead of on `antGenerate<Name>`.
+ */
+private fun Project.configureModuleCycleMakeTasks(
+    mpsBuilds: DomainObjectCollection<MpsBuild>,
+    optIn: MakeModulesSeparatelyOptIn,
+    moduleGraph: Provider<ModuleGraph>,
+    generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+    bundledDependencies: Collection<BundledDependency>,
+    mpsDefaults: MpsDefaultsExtension,
+) {
+    var makeTasksByBuild = emptyMap<String, List<TaskProvider<MakeModuleCycle>>>()
+    optIn.whenRequested {
+        mpsBuilds.whenObjectAdded {
+            throw GradleException(
+                "MPS build $name cannot be created after mpsDefaults.makeModulesSeparately() was called."
+            )
+        }
+        val builds = mpsBuilds.withType(MainBuild::class.java).map { build ->
+            PlannedBuild(build.name, build.buildSolutionDescriptor.get().asFile, build.buildFile.get().asFile)
+        }
+        val buildSolutions = buildSolutionDescriptors(mpsBuilds)
+        val graph = moduleGraph.get()
+        val pathVariables = mpsDefaults.pathVariables.get()
+        val read = gradleFileReader(providers, objects)
+        val makeTasks = planModuleCycleMakeTasks(builds, buildSolutions, graph, pathVariables, read)
+        val buildSolutionMakeTask = planBuildSolutionMakeTask(buildSolutions, graph, pathVariables, read)
+        makeTasksByBuild = registerMakeTasks(
+            tasks, objects, makeTasks, buildSolutionMakeTask, generateBuildScriptsTask, bundledDependencies,
+        )
+    }
+
+    mpsBuilds.configureEach {
+        val build = this
+        generateTask.configure {
+            dependsOn(Callable {
+                if (optIn.requested && build is MainBuild) {
+                    // The build solutions are made by generateBuildScripts.
+                    makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask
+                } else {
+                    listOf(build.antGenerateTask)
+                }
+            })
+        }
+    }
+}
 
 /** The name of the task that makes [cycle]: `make_<module>`, or `make_<first module>_cycle` for several modules. */
 internal fun makeTaskName(cycle: ModuleCycle): String =

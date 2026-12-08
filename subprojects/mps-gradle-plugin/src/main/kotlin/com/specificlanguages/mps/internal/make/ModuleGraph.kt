@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MpsBuild
+import com.specificlanguages.mps.internal.buildSolutionDescriptors
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import org.gradle.api.DomainObjectCollection
@@ -87,7 +88,7 @@ internal fun projectModuleGraph(
     val graph by lazy {
         ModuleGraph.read(
             moduleLists = mpsBuilds.map { moduleList(it.mpsProjectDirectory.get().asFile) },
-            descriptors = mpsBuilds.map { it.buildSolutionDescriptor.get().asFile },
+            descriptors = buildSolutionDescriptors(mpsBuilds),
             read = gradleFileReader(providers, objects),
         )
     }

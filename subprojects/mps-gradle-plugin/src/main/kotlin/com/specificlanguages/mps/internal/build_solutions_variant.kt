@@ -48,9 +48,8 @@ internal fun registerBuildSolutionsVariant(
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
             attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, BUILD_SOLUTION_ARTIFACT_TYPE)
             artifacts.addAllLater(moduleGraph.map { graph ->
-                val buildSolutions = mpsBuilds.withType(MainBuild::class.java)
-                    .filter { it.published.get() }
-                    .map { it.buildSolutionDescriptor.get().asFile }
+                val buildSolutions =
+                    buildSolutionDescriptors(mpsBuilds.withType(MainBuild::class.java).filter { it.published.get() })
                 // A missing build solution is published too, and fails the make task that loads it.
                 val descriptors = buildSolutions + graph.dependencies(buildSolutions)
                 val sources = descriptors.mapNotNull(graph::module).flatMap { it.allModules() }

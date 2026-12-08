@@ -63,6 +63,23 @@ class MakeTaskTest {
     }
 
     @Test
+    fun `make tasks run after the clean tasks`(@TempDir workDir: File) {
+        val project = mpsJsonProject(workDir)
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val makeTasks = project.tasks.withType(MakeTask::class.java).toList()
+        assertThat(makeTasks.map { it.name }, hasItems("generateBuildScripts", "make_com.specificlanguages.json"))
+        for (task in makeTasks) {
+            assertThat(
+                task.name,
+                task.mustRunAfter.getDependencies(task).map { it.name },
+                hasItems("clean", "cleanMpsGenerated"),
+            )
+        }
+    }
+
+    @Test
     fun `registers no make tasks of modules if the project doesn't opt in`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
