@@ -57,16 +57,13 @@ private class VersionStrippingTransformer(val artifacts: Provider<ArtifactCollec
     override fun transform(filename: String): String? {
         val ra = artifacts.get().artifacts.find { ra -> ra.file.name == filename }!!
         val id = ra.id
-        if (id is DefaultModuleComponentArtifactIdentifier && id.name.classifier != null) {
-            // Artifact has a classifier, need to include it in the name
-            return "${id.name.name}-${id.name.classifier}.${id.name.extension}"
-        }
-
         val componentIdentifier = id.componentIdentifier
-        if (componentIdentifier is ModuleComponentIdentifier) {
-            return "${componentIdentifier.module}.${ra.file.extension}"
+        return when {
+            // Artifact has a classifier, need to include it in the name
+            id is DefaultModuleComponentArtifactIdentifier && id.name.classifier != null ->
+                "${id.name.name}-${id.name.classifier}.${id.name.extension}"
+            componentIdentifier is ModuleComponentIdentifier -> "${componentIdentifier.module}.${ra.file.extension}"
+            else -> filename
         }
-
-        return filename
     }
 }

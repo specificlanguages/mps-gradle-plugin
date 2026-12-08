@@ -75,6 +75,24 @@ internal class ModuleDependencyGraph(modules: Collection<ModuleDescriptor>) {
 }
 
 /**
+ * Fails if a module that a build lists ([buildOf] maps its ID to the build) refers to a module that no build lists.
+ */
+private fun checkDependenciesListedByBuilds(
+    graph: ModuleDependencyGraph,
+    modules: Map<String, ModuleDescriptor>,
+    buildOf: Map<String, String>,
+) {
+    val missing = buildOf.keys.flatMap { id -> graph.declaredEdges(id).filter { it !in buildOf }.map { id to it } }
+    if (missing.isNotEmpty()) {
+        throw GradleException(missing.joinToString("\n") { (id, needed) ->
+            "Module ${modules.getValue(id).name()} of build ${buildOf[id]} needs ${modules.getValue(needed).name()} " +
+                    "(${modules.getValue(needed).file()}), which is a module of the MPS project but not part of any " +
+                    "build. Add it to the build."
+        })
+    }
+}
+
+/**
  * The module cycles of the modules that the builds list ([modulesByBuild]), dependencies first.
  *
  * [projectModules] are the other modules of the MPS project. The descriptor of a module that a build lists must not
@@ -106,14 +124,7 @@ internal fun planModuleCycles(
 
     val graph = ModuleDependencyGraph(modules.values)
 
-    val missing = buildOf.keys.flatMap { id -> graph.declaredEdges(id).filter { it !in buildOf }.map { id to it } }
-    if (missing.isNotEmpty()) {
-        throw GradleException(missing.joinToString("\n") { (id, needed) ->
-            "Module ${modules.getValue(id).name()} of build ${buildOf[id]} needs ${modules.getValue(needed).name()} " +
-                    "(${modules.getValue(needed).file()}), which is a module of the MPS project but not part of any " +
-                    "build. Add it to the build."
-        })
-    }
+    checkDependenciesListedByBuilds(graph, modules, buildOf)
 
     val cycleByModule = mutableMapOf<String, ModuleCycle>()
     val cycles = mutableListOf<ModuleCycle>()

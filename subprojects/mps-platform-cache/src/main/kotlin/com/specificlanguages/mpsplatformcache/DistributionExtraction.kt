@@ -16,10 +16,13 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
+private const val DEFAULT_LOCK_TIMEOUT_MINUTES = 10L
+private const val LOCK_RETRY_INTERVAL_MILLIS = 100L
+
 internal class ExtractionLockTimeoutException(override val message: String) : IOException(message)
 
 internal class DistributionExtraction(
-    private val lockTimeout: Duration = Duration.ofMinutes(10),
+    private val lockTimeout: Duration = Duration.ofMinutes(DEFAULT_LOCK_TIMEOUT_MINUTES),
 ) {
     /**
      * Reuses a completed distribution or replaces incomplete output while holding its sibling file lock.
@@ -69,7 +72,7 @@ internal class DistributionExtraction(
                         "${TimeUnit.NANOSECONDS.toSeconds(elapsedNanos)}s (lock acquisition timeout: $lockTimeout)"
                 )
             }
-            TimeUnit.MILLISECONDS.sleep(100)
+            TimeUnit.MILLISECONDS.sleep(LOCK_RETRY_INTERVAL_MILLIS)
         }
     }
 }

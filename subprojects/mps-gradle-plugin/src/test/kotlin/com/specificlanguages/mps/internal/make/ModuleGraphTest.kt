@@ -150,7 +150,7 @@ class ModuleGraphTest {
 
     private fun write(file: File, content: String): File {
         file.parentFile.mkdirs()
-        file.writeText("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + content.trimIndent())
+        file.writeText("""<?xml version="1.0" encoding="UTF-8"?>""" + "\n" + content.trimIndent())
         return file
     }
 }

@@ -31,8 +31,9 @@ private const val WORKER_CLASS_NAME = "com.specificlanguages.mps.internal.worker
 internal val DEFAULT_PROJECT_LOADER_DEPENDENCY: String by lazy {
     val properties = Properties()
     val resource = "/com/specificlanguages/mps/worker.properties"
-    checkNotNull(MakeAction::class.java.getResourceAsStream(resource)) { "$resource is missing from the plugin classpath." }
-        .use { properties.load(it) }
+    checkNotNull(MakeAction::class.java.getResourceAsStream(resource)) {
+        "$resource is missing from the plugin classpath."
+    }.use { properties.load(it) }
     properties.getProperty("projectLoader")
 }
 
@@ -82,8 +83,14 @@ internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: 
 
 /** Fork options without a working directory, which workers don't support. */
 private class IgnoringWorkingDirectory(private val delegate: JavaForkOptions) : JavaForkOptions by delegate {
-    override fun setWorkingDir(dir: File) {}
-    override fun setWorkingDir(dir: Any) {}
+    override fun setWorkingDir(dir: File) {
+        // Ignored.
+    }
+
+    override fun setWorkingDir(dir: Any) {
+        // Ignored.
+    }
+
     override fun workingDir(dir: Any): ProcessForkOptions = this
 }
 
@@ -101,6 +108,8 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
         val worker = WorkerClassLoaders.worker(parameters.mpsClassPath.get(), parameters.workerClasspath.files.toList())
         fun logHint() = "MPS's other messages are in ${worker.logFile()}."
 
+        // MakeWorker.make declares `throws Exception`.
+        @Suppress("TooGenericExceptionCaught")
         val result = try {
             worker.make(parameters.identity.get(), parameters.request.get())
         } catch (e: Exception) {

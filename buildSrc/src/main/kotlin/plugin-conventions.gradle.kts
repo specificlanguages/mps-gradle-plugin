@@ -33,8 +33,6 @@ kotlin {
 detekt {
     config.setFrom(rootProject.layout.projectDirectory.file("config/detekt/detekt.yml"))
     buildUponDefaultConfig = true
-    // Kept outside the module directory, where every file counts as a change to the module for checkReleaseVersions.
-    baseline = rootProject.layout.projectDirectory.file("config/detekt/${project.name}-baseline.xml")
 }
 
 tasks.validatePlugins {

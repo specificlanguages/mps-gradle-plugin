@@ -67,14 +67,15 @@ private fun allGeneratedDirs(roots: Set<File>, excludedDirs: Set<File>): Set<Fil
         val top = stack.removeAt(stack.size - 1)
         val files = top.listFiles() ?: continue
 
-        for (file in files) {
-            if (file.name.startsWith(".") || file in excludedDirs) { continue }
-            if (Files.isSymbolicLink(file.toPath()) || !file.isDirectory) { continue }
-
-            if (file.name in dirsToFind) {
-                result.add(file)
+        val dirs = files.filter { file ->
+            !file.name.startsWith(".") && file !in excludedDirs &&
+                    !Files.isSymbolicLink(file.toPath()) && file.isDirectory
+        }
+        for (dir in dirs) {
+            if (dir.name in dirsToFind) {
+                result.add(dir)
             } else {
-                stack.add(file)
+                stack.add(dir)
             }
         }
     }

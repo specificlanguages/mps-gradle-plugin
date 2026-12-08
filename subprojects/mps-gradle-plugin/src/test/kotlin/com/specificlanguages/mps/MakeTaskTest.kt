@@ -34,9 +34,12 @@ class MakeTaskTest {
         project.plugins.apply("com.specificlanguages.mps")
         project.extensions.getByType(MpsDefaultsExtension::class.java).mpsHome.set(workDir.resolve("fake-mps"))
         @Suppress("UNCHECKED_CAST")
-        val mpsBuilds = project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
+        val mpsBuilds =
+            project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
         mpsBuilds.create("main", MainBuild::class.java) {
-            buildSolutionDescriptor.set(workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd"))
+            buildSolutionDescriptor.set(
+                workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
+            )
             buildFile.set(workDir.resolve("build.xml"))
             buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/com.specificlanguages.json"))
         }
@@ -100,12 +103,15 @@ class MakeTaskTest {
         assertThrows<GradleException> { mpsDefaults.makeModulesSeparately() }
 
         @Suppress("UNCHECKED_CAST")
-        val mpsBuilds = project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
+        val mpsBuilds =
+            project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
         assertThrows<GradleException> { mpsBuilds.create("other", MainBuild::class.java) }
     }
 
     @Test
-    fun `opted-in build makes modules instead of running Ant generate and packages the same jars`(@TempDir workDir: File) {
+    fun `opted-in build makes modules instead of running Ant generate and packages the same jars`(
+        @TempDir workDir: File
+    ) {
         MpsJsonFixture.writeTo(workDir)
 
         val result = GradleRunner.create()
@@ -159,7 +165,9 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `declares the build scripts and the build solution models as outputs and inputs of generateBuildScripts`(@TempDir tempDir: File) {
+    fun `declares the build scripts and the build solution models as outputs and inputs of generateBuildScripts`(
+        @TempDir tempDir: File
+    ) {
         val workDir = tempDir.canonicalFile
         val project = mpsJsonProject(workDir)
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()

@@ -34,8 +34,9 @@ described under [Versioning](#versioning), and these static checks, which run as
 - NullAway checks the null safety of Java code, as [Null checking](#null-checking) describes.
 - [detekt](https://detekt.dev/) analyses the Kotlin sources of the plugins with its default rules, adjusted in
   [`config/detekt/detekt.yml`](config/detekt/detekt.yml). It runs without type resolution, so the rules that need it are
-  skipped; the type-resolving `detektMain` and `detektTest` tasks do not work with `kotlin-dsl` sources. The
-  `config/detekt/<module>-baseline.xml` files list findings that predate detekt; new code fixes its findings instead.
+  skipped; the type-resolving `detektMain` and `detektTest` tasks do not work with `kotlin-dsl` sources. Only the
+  deprecated artifact-transforms, which gets no more changes, has a baseline,
+  `config/detekt/artifact-transforms-baseline.xml`; the other modules have none and fix their findings.
 
 Commit your change and run `git fetch --tags` before `verify`: the version policy sees only committed files, and without
 the tags it passes without checking anything.

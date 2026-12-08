@@ -5,7 +5,11 @@ import org.gradle.api.GradleException
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ResolvedArtifact
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
-import org.gradle.api.file.*
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.Directory
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.ProjectLayout
 import org.gradle.api.invocation.Gradle
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
@@ -77,7 +81,8 @@ abstract class MpsPlatformCache @Inject constructor(
         val subPath = getJbrFolderPath(getModuleComponentId(artifact, configuration), artifact.classifier)
         val fullPath = cacheRoot.get().asFile.resolve(subPath)
 
-        val extractionType = if (Os.isFamily(Os.FAMILY_UNIX)) NativeJbrExtraction::class.java else WindowsJbrExtraction::class.java
+        val extractionType =
+            if (Os.isFamily(Os.FAMILY_UNIX)) NativeJbrExtraction::class.java else WindowsJbrExtraction::class.java
         return providers.of(extractionType) {
             parameters.archive.set(artifact.file)
             parameters.directory.set(fullPath)
@@ -118,12 +123,15 @@ abstract class MpsPlatformCache @Inject constructor(
         /**
          * Resolve [configuration] to its single artifact, failing with a helpful message otherwise.
          */
+        @Suppress("TooGenericExceptionCaught")
         private fun getSingleArtifact(configuration: Configuration): ResolvedArtifact {
             val resolvedConfiguration = configuration.resolvedConfiguration
             if (resolvedConfiguration.hasError()) {
                 try {
                     resolvedConfiguration.rethrowFailure()
                 } catch (e: Exception) {
+                    // Catches every failure that rethrowFailure throws, not only ResolveException, to name the
+                    // configuration.
                     throw IllegalStateException("Could not resolve configuration '${configuration.name}'", e)
                 }
             }
@@ -131,17 +139,24 @@ abstract class MpsPlatformCache @Inject constructor(
             val artifacts = resolvedConfiguration.resolvedArtifacts
             return artifacts.singleOrNull()
                 ?: throw IllegalStateException(
-                    "Expected configuration '${configuration.name}' to resolve to a single artifact, but it resolved to ${artifacts.size} artifacts")
+                    "Expected configuration '${configuration.name}' to resolve to a single artifact, but it resolved " +
+                        "to ${artifacts.size} artifacts"
+                )
         }
 
         /**
          * Return the [ModuleComponentIdentifier] of the module that produced [artifact].
          */
-        private fun getModuleComponentId(artifact: ResolvedArtifact, configuration: Configuration): ModuleComponentIdentifier {
+        private fun getModuleComponentId(
+            artifact: ResolvedArtifact,
+            configuration: Configuration,
+        ): ModuleComponentIdentifier {
             val id = artifact.id.componentIdentifier
             if (id !is ModuleComponentIdentifier) {
                 throw IllegalStateException(
-                    "Configuration '${configuration.name}' must resolve to a module artifact. It was resolved to $id instead.")
+                    "Configuration '${configuration.name}' must resolve to a module artifact. It was resolved to " +
+                        "$id instead."
+                )
             }
             return id
         }

@@ -31,7 +31,8 @@ internal fun planModuleCycleMakeTasks(
     pathVariables: Map<String, File>,
     read: FileReader,
 ): List<PlannedModuleCycleMakeTask> {
-    val buildProjects = builds.sortedBy { it.name }.associate { it.name to buildProject(it, graph, pathVariables, read) }
+    val buildProjects = builds.sortedBy { it.name }
+        .associate { it.name to buildProject(it, graph, pathVariables, read) }
     val modulesByBuild = buildProjects.mapValues { (buildName, buildProject) ->
         buildProject.modules().map { module ->
             graph.module(module.descriptor().toFile()) ?: throw GradleException(

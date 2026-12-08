@@ -241,7 +241,7 @@ class ProjectDependenciesTest {
     }
 
     @Test
-    fun `Ant tasks receive artifacts properties for project dependencies, external libraries and builds they depend on`() {
+    fun `Ant tasks get artifacts properties for project dependencies, external libraries and builds depended on`() {
         val lines = runEchoingGenerateMain(listOf(
             "artifacts.bLibs", "artifacts.ext", "artifacts.lib", "artifacts.base", "artifacts.other", "artifacts.main"
         ))
@@ -348,8 +348,10 @@ class ProjectDependenciesTest {
             """.trimIndent() + "\n" + extraConfiguration.trimIndent()
         )
 
-        return runner(":a:antGenerateMain", "-x", ":a:generateBuildScripts", "-x", ":b:assembleBLibs", "-x", ":a:assembleLib",
-            "-x", ":a:assembleBase")
+        return runner(
+            ":a:antGenerateMain", "-x", ":a:generateBuildScripts", "-x", ":b:assembleBLibs", "-x", ":a:assembleLib",
+            "-x", ":a:assembleBase"
+        )
             .build().output.lines().map { it.trim() }
     }
 

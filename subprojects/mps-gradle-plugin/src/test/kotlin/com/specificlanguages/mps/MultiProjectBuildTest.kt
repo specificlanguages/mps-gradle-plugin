@@ -55,8 +55,11 @@ class MultiProjectBuildTest {
 
         assertEquals(TaskOutcome.SUCCESS, generateResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
         val dependencyTasks = generateResult.tasks.map { it.path }.filter { it.startsWith(":mps-json:") }
-        assertEquals(emptyList<String>(), dependencyTasks.filterNot { it == ":mps-json:setup" || it.startsWith(":mps-json:resolve") },
-            "generating build scripts should not build the project dependency")
+        assertEquals(
+            emptyList<String>(),
+            dependencyTasks.filterNot { it == ":mps-json:setup" || it.startsWith(":mps-json:resolve") },
+            "generating build scripts should not build the project dependency"
+        )
 
         val ownGenerateResult = runner(rootDir, ":mps-json:generateBuildScripts").build()
 
