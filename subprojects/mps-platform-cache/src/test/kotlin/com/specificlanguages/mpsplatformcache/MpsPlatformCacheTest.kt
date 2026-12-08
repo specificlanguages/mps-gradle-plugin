@@ -72,7 +72,11 @@ class MpsPlatformCacheTest {
         assertTrue(mpsRootMatch != null, "output should contain 'MPS root:' but was: ${result.output}")
 
         val mpsRoot = mpsRootMatch!!.groupValues[1].trim()
-        assertThat("MPS root should be in mps-platform-cache/mps folder", mpsRoot, containsString("mps-platform-cache${File.separator}mps${File.separator}$MPS_VERSION"))
+        assertThat(
+            "MPS root should be in mps-platform-cache/mps folder",
+            mpsRoot,
+            containsString("mps-platform-cache${File.separator}mps${File.separator}$MPS_VERSION")
+        )
         assertTrue(File(mpsRoot).isDirectory, "MPS root should be a directory: $mpsRoot")
         assertTrue(File(mpsRoot, "lib/mps-core.jar").isFile, "MPS archive content should be extracted")
         assertTrue(File(mpsRoot, ".complete").isFile, "Extraction should be complete")
@@ -122,7 +126,11 @@ class MpsPlatformCacheTest {
         assertTrue(mpsRootMatch != null, "output should contain 'MPS root:' but was: ${result.output}")
 
         val mpsRoot = mpsRootMatch!!.groupValues[1].trim()
-        assertThat("MPS root should be in mps-platform-cache/mps-prerelease folder", mpsRoot, containsString("mps-platform-cache${File.separator}mps-prerelease${File.separator}$mpsVersion"))
+        assertThat(
+            "MPS root should be in mps-platform-cache/mps-prerelease folder",
+            mpsRoot,
+            containsString("mps-platform-cache${File.separator}mps-prerelease${File.separator}$mpsVersion")
+        )
     }
 
     @Test
@@ -230,7 +238,9 @@ class MpsPlatformCacheTest {
         assertEquals(TaskOutcome.FAILED, result.task(":printMpsRoot")?.outcome)
         assertThat(
             result.output,
-            containsString("Expected configuration 'mps' to resolve to a single artifact, but it resolved to 0 artifacts")
+            containsString(
+                "Expected configuration 'mps' to resolve to a single artifact, but it resolved to 0 artifacts"
+            )
         )
     }
 
@@ -270,7 +280,9 @@ class MpsPlatformCacheTest {
         assertEquals(TaskOutcome.FAILED, result.task(":printMpsRoot")?.outcome)
         assertThat(
             result.output,
-            containsString("Expected configuration 'mps' to resolve to a single artifact, but it resolved to 2 artifacts")
+            containsString(
+                "Expected configuration 'mps' to resolve to a single artifact, but it resolved to 2 artifacts"
+            )
         )
     }
 
@@ -302,7 +314,8 @@ class MpsPlatformCacheTest {
 
         val result = GradleRunner.create()
             .withProjectDir(testProjectDir)
-            // The wrapping exception with the text we are looking for is only reported when the full stack trace is active.
+            // The wrapping exception with the text we are looking for is only reported when the full stack trace is
+            // active.
             .withArguments(":printMpsRoot", "--stacktrace")
             .withPluginClasspath()
             .buildAndFail()
@@ -315,7 +328,11 @@ class MpsPlatformCacheTest {
     }
 
     @Test
-    fun `projects share same MPS cache`(@TempDir project1Dir: File, @TempDir project2Dir: File, @TempDir sharedCacheDir: File) {
+    fun `projects share same MPS cache`(
+        @TempDir project1Dir: File,
+        @TempDir project2Dir: File,
+        @TempDir sharedCacheDir: File
+    ) {
         val projectDirs = listOf(project1Dir, project2Dir)
 
         for (dir in projectDirs) {
@@ -352,7 +369,11 @@ class MpsPlatformCacheTest {
                 .withPluginClasspath()
                 .build()
 
-            assertEquals(TaskOutcome.SUCCESS, result.task(":printMpsRoot")?.outcome, "$projectDir outcome of :printMpsRoot")
+            assertEquals(
+                TaskOutcome.SUCCESS,
+                result.task(":printMpsRoot")?.outcome,
+                "$projectDir outcome of :printMpsRoot"
+            )
 
             val mpsRootMatch = Regex("^MPS root:(.*)$", RegexOption.MULTILINE).find(result.output)
             assertTrue(mpsRootMatch != null, "$projectDir output should contain 'MPS root:' but was: ${result.output}")

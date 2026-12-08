@@ -97,6 +97,9 @@ class ConfigurationCacheTest {
         projectDir.resolve("cache").deleteRecursively()
         val afterCacheDeletion = runner.build()
         assertTrue(afterCacheDeletion.output.contains("Reusing configuration cache."), afterCacheDeletion.output)
-        assertEquals("JBR archive content", projectDir.resolve("cache/jbr-custom/com.example/jbr/1.0/content.txt").readText())
+        assertEquals(
+            "JBR archive content",
+            projectDir.resolve("cache/jbr-custom/com.example/jbr/1.0/content.txt").readText()
+        )
     }
 }

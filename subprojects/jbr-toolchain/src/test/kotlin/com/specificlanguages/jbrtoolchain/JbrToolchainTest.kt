@@ -158,7 +158,9 @@ class JbrToolchainTest {
 
         assertThat(
             exception.message,
-            containsString("Expected configuration 'jbr' to resolve to a single artifact, but it resolved to 0 artifacts")
+            containsString(
+                "Expected configuration 'jbr' to resolve to a single artifact, but it resolved to 0 artifacts"
+            )
         )
     }
 
@@ -179,7 +181,9 @@ class JbrToolchainTest {
 
         assertThat(
             exception.message,
-            containsString("Expected configuration 'jbr' to resolve to a single artifact, but it resolved to 2 artifacts")
+            containsString(
+                "Expected configuration 'jbr' to resolve to a single artifact, but it resolved to 2 artifacts"
+            )
         )
     }
 

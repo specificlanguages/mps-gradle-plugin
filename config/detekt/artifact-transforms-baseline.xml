@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MayBeConstant:ArtifactTransforms.kt:ArtifactTransforms.Companion$val UNZIP_MPS_FROM_ARTIFACT_TYPE = "zip"</ID>
+    <ID>MayBeConstant:ArtifactTransforms.kt:ArtifactTransforms.Companion$val UNZIP_MPS_TO_ARTIFACT_TYPE = "unzipped-mps-distribution"</ID>
+  </CurrentIssues>
+</SmellBaseline>

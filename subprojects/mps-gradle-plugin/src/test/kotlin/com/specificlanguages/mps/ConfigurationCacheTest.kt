@@ -14,7 +14,9 @@ import java.io.File
 class ConfigurationCacheTest {
 
     @Test
-    fun `clean deletes the generated directories and keeps the configuration cache reusable`(@TempDir projectDir: File) {
+    fun `clean deletes the generated directories and keeps the configuration cache reusable`(
+        @TempDir projectDir: File
+    ) {
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "clean-test"""")
         projectDir.resolve("build.gradle.kts").writeText(
             """

@@ -1,5 +1,6 @@
 package com.specificlanguages.mpsplatformcache
 
+import org.apache.tools.ant.taskdefs.condition.Os
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -25,7 +26,7 @@ class DistributionExtractionTest {
 
     @Test
     fun `extraction replaces read-only output without following symlinks`(@TempDir root: Path) {
-        assumeTrue(org.apache.tools.ant.taskdefs.condition.Os.isFamily(org.apache.tools.ant.taskdefs.condition.Os.FAMILY_UNIX))
+        assumeTrue(Os.isFamily(Os.FAMILY_UNIX))
         val outside = Files.createDirectory(root.resolve("outside"))
         Files.writeString(outside.resolve("keep"), "untouched")
         val directory = Files.createDirectory(root.resolve("distribution"))
@@ -196,7 +197,9 @@ class DistributionExtractionTest {
     }
 
     @Test
-    fun `terminated extractor leaves incomplete output that the next process lock holder replaces`(@TempDir root: Path) {
+    fun `terminated extractor leaves incomplete output that the next process lock holder replaces`(
+        @TempDir root: Path
+    ) {
         val directory = root.resolve("distribution")
         startExtractionProcess(root).use { child ->
             child.awaitExtraction()
