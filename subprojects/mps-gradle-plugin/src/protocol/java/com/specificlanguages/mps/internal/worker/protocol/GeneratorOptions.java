@@ -5,7 +5,7 @@ import java.io.Serializable;
 /**
  * Generator options of a build project, as the Ant {@code generate} task of MPS-generated build scripts receives them.
  *
- * @param parallelThreads parallel generation is on when above 1
+ * @param parallelThreads parallel generation is on when above 1 and {@code strict} is on
  */
 public record GeneratorOptions(boolean strict, int parallelThreads, boolean inplace, boolean hideWarnings,
                                boolean createStaticRefs) implements Serializable {

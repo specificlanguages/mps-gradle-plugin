@@ -270,11 +270,11 @@ class ProjectDependenciesTest {
             dependencies { "mpsMakeWorker"(files()) }
 
             // Prints the artifact roots instead of making the build solutions.
-            tasks.named("generateBuildScripts") {
+            tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts") {
+                val roots = artifactRoots
                 doFirst {
-                    val artifactRoots = javaClass.getMethod("getArtifactRoots").invoke(this) as FileCollection
-                    println("artifact roots: " + artifactRoots.files.joinToString())
-                    println("artifact root contents: " + artifactRoots.asFileTree.files.joinToString())
+                    println("artifact roots: " + roots.files.joinToString())
+                    println("artifact root contents: " + roots.asFileTree.files.joinToString())
                     throw StopExecutionException()
                 }
             }

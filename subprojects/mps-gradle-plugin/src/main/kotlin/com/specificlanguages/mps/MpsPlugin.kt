@@ -167,9 +167,9 @@ open class MpsPlugin @Inject constructor(
                 artifactRoots.from(resolveMpsLibraries.flatMap { it.destinationDirectory })
                 pathVariables.set(mpsDefaults.pathVariables)
                 workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
-                javaLauncher.set(mpsDefaults.javaLauncher)
-                maxHeapSize.set("2g")
-                workerDirectory.set(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
+                javaLauncher.convention(mpsDefaults.javaLauncher)
+                maxHeapSize.convention("2g")
+                workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
             }
 
             configureMakeTasks(
@@ -185,7 +185,7 @@ open class MpsPlugin @Inject constructor(
                 val otherProjects = otherProjectsBuildSolutions(mpsLibraries)
                 dependsOn(setupTask, otherProjects)
                 if (!makeModulesSeparatelyOptIn.requested) {
-                    doNotTrackState("Inputs and outputs are declared only after mpsDefaults.makeModulesSeparately()")
+                    doNotTrackState("The Ant build scripts are declared only after mpsDefaults.makeModulesSeparately()")
                 }
 
                 val buildSolutions = provider { mpsBuilds.map { it.buildSolutionDescriptor.get().asFile } }
@@ -195,7 +195,7 @@ open class MpsPlugin @Inject constructor(
                     otherProjects.map { it.filter(::isModuleDescriptor) },
                 )
                 outputDirectories.from(moduleGraph.zip(buildSolutions) { graph, files ->
-                    files.mapNotNull(graph::module).flatMap(::outputDirectoriesOf)
+                    outputDirectoriesOf(graph.modulesOf(files))
                 })
             }
 
@@ -324,8 +324,8 @@ open class MpsPlugin @Inject constructor(
 
     /**
      * Registers the make tasks of the main builds once the project opts in with
-     * [MpsDefaultsExtension.makeModulesSeparately], declares the inputs and outputs of `generateBuildScripts`, and
-     * makes `generate<Name>` depend on the make tasks instead of on `antGenerate<Name>`.
+     * [MpsDefaultsExtension.makeModulesSeparately], declares the Ant build scripts and source inputs of
+     * `generateBuildScripts`, and makes `generate<Name>` depend on the make tasks instead of on `antGenerate<Name>`.
      */
     private fun Project.configureMakeTasks(
         mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,

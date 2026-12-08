@@ -40,7 +40,7 @@ internal fun planModuleCycleMakeTasks(
             )
         }
     }
-    val buildSolutionIds = buildSolutions.mapNotNull(graph::module).map(ModuleDescriptor::id).toSet()
+    val buildSolutionIds = graph.modulesOf(buildSolutions).map(ModuleDescriptor::id).toSet()
     return planModuleCycles(modulesByBuild, graph.modules, buildSolutionIds).map { cycle ->
         val buildProject = buildProjects.getValue(cycle.buildName)
         val options = buildProject.generatorOptions()?.let {
@@ -70,14 +70,13 @@ private fun buildProject(
 }
 
 /**
- * The build solution make task to register: makes [buildSolutions], loading [dependencies], and writes [buildScripts],
- * by build solution name and build project name. [buildModuleDescriptors] are the descriptors of the modules that the
- * build projects list.
+ * The build solution make task to register: makes [buildSolutions], loading [dependencies], and writes
+ * [antBuildScripts]. [buildModuleDescriptors] are the descriptors of the modules that the build projects list.
  */
 internal class PlannedBuildSolutionMakeTask(
     val buildSolutions: List<ModuleDescriptor>,
     val dependencies: List<ModuleDescriptor>,
-    val buildScripts: Map<String, File>,
+    val antBuildScripts: List<File>,
     val buildModuleDescriptors: List<File>,
 )
 
@@ -93,16 +92,13 @@ internal fun planBuildSolutionMakeTask(
     pathVariables: Map<String, File>,
     read: FileReader,
 ): PlannedBuildSolutionMakeTask {
-    val modules = buildSolutions.mapNotNull(graph::module).distinct()
-    val buildProjects = modules.associateWith { buildProjectsOf(it, pathVariables, read) }
+    val modules = graph.modulesOf(buildSolutions)
+    val buildProjects = modules.flatMap { buildProjectsOf(it, pathVariables, read) }
     return PlannedBuildSolutionMakeTask(
         buildSolutions = modules,
-        dependencies = graph.dependencies(modules.map { it.file().toFile() }).mapNotNull(graph::module),
-        buildScripts = buildProjects.entries.flatMap { (buildSolution, projects) ->
-            projects.map { "${buildSolution.name()}/${it.name()}" to it.buildFile().toFile() }
-        }.toMap(),
-        buildModuleDescriptors = buildProjects.values.flatten().flatMap { it.modules() }
-            .map { it.descriptor().toFile() }.distinct(),
+        dependencies = graph.modulesOf(graph.dependencies(modules.map { it.file().toFile() })),
+        antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
+        buildModuleDescriptors = buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
     )
 }
 

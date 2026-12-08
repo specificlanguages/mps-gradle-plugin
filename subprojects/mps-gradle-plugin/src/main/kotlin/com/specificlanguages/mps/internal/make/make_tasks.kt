@@ -1,6 +1,8 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.MakeBuildSolutions
+import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
@@ -22,7 +24,7 @@ internal fun makeTaskName(cycle: ModuleCycle): String =
 
 /**
  * Registers one [MakeModuleCycle] for each of [makeTasks] (see [registerMakeTask]) and returns them by build name, and
- * declares the inputs and outputs of [generateBuildScriptsTask], which makes the build solutions as
+ * declares the Ant build scripts and source inputs of [generateBuildScriptsTask], which makes the build solutions as
  * [buildSolutionMakeTask] plans.
  */
 internal fun registerMakeTasks(
@@ -42,9 +44,7 @@ internal fun registerMakeTasks(
         moduleSources.from(buildSolutionMakeTask.buildSolutions.map(sources::of))
         buildModuleDescriptors.from(buildSolutionMakeTask.buildModuleDescriptors)
         dependencySources.from(buildSolutionMakeTask.dependencies.map(sources::of))
-        val outputs = buildSolutionMakeTask.buildSolutions.flatMap { it.allModules() }.map(::namedOutputDirectoriesOf)
-        namedOutputDirectories.set(outputs.fold(emptyMap()) { result, named -> result + named })
-        namedBuildScripts.set(buildSolutionMakeTask.buildScripts)
+        antBuildScripts.from(buildSolutionMakeTask.antBuildScripts)
     }
     val taskByCycle = makeTasks.associate { makeTask ->
         makeTask.cycle to registerMakeTask(tasks, makeTask, sources, generateBuildScriptsTask, bundledDependencies)
@@ -77,10 +77,8 @@ private fun registerMakeTask(
         moduleSources.from(cycle.modules.map(sources::of))
         modulesToLoad.from(dependencies.map { it.file() })
         dependencySources.from(dependencies.map(sources::of))
-        dependencyOutputs.from(dependencies.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf))
-        val outputs = cycle.modules.flatMap { it.allModules() }.map(::namedOutputDirectoriesOf)
-        namedOutputDirectories.set(outputs.fold(emptyMap()) { result, named -> result + named })
-        outputDirectories.from(outputs.flatMap { it.values })
+        dependencyOutputs.from(outputDirectoriesOf(dependencies))
+        outputDirectories.from(outputDirectoriesOf(cycle.modules))
         generatorOptions.set(makeTask.generatorOptions)
         javaLevel.set(makeTask.javaLevel)
 
@@ -100,8 +98,7 @@ private fun registerMakeTask(
  * source files of a module are its model roots and Java libraries, without the directories that MPS writes.
  */
 private class ModuleSources(private val objects: ObjectFactory, modules: List<ModuleDescriptor>) {
-    private val outputDirectories =
-        modules.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf).map { it.toFile() }.toSet()
+    private val outputDirectories = outputDirectoriesOf(modules).toSet()
     private val byModule = mutableMapOf<String, FileCollection>()
 
     /** The source files of [module] and its generators. */

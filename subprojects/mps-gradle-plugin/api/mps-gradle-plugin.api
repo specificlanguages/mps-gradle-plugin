@@ -13,6 +13,51 @@ public abstract class com/specificlanguages/mps/MainBuild : com/specificlanguage
 	public abstract fun getPublished ()Lorg/gradle/api/provider/Property;
 }
 
+public abstract class com/specificlanguages/mps/MakeBuildSolutions : com/specificlanguages/mps/MakeTask {
+	public fun <init> ()V
+	public abstract fun getAntBuildScripts ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getBuildModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getBuildSolutionDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public final fun make ()V
+}
+
+public abstract class com/specificlanguages/mps/MakeGeneratorOptions {
+	public fun <init> ()V
+	public abstract fun getCreateStaticRefs ()Lorg/gradle/api/provider/Property;
+	public abstract fun getHideWarnings ()Lorg/gradle/api/provider/Property;
+	public abstract fun getInplace ()Lorg/gradle/api/provider/Property;
+	public abstract fun getParallelThreads ()Lorg/gradle/api/provider/Property;
+	public abstract fun getStrict ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class com/specificlanguages/mps/MakeModuleCycle : com/specificlanguages/mps/MakeTask {
+	public fun <init> ()V
+	public abstract fun getGeneratorOptions ()Lcom/specificlanguages/mps/MakeGeneratorOptions;
+	public abstract fun getJavaLevel ()Lorg/gradle/api/provider/Property;
+	public abstract fun getModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public final fun make ()V
+}
+
+public abstract class com/specificlanguages/mps/MakeTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getArtifactRoots ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getDependencyOutputs ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getDependencySources ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	protected abstract fun getFileSystemOperations ()Lorg/gradle/api/file/FileSystemOperations;
+	public abstract fun getJavaLauncher ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxHeapSize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getModuleSources ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getModulesToLoad ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getMpsDistribution ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getMpsHome ()Lorg/gradle/api/file/DirectoryProperty;
+	protected abstract fun getObjects ()Lorg/gradle/api/model/ObjectFactory;
+	public abstract fun getOutputDirectories ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getPathVariables ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getWorkerClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getWorkerDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	protected abstract fun getWorkerExecutor ()Lorg/gradle/workers/WorkerExecutor;
+}
+
 public abstract class com/specificlanguages/mps/MpsBuild : org/gradle/api/Named {
 	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun dependsOn ([Lcom/specificlanguages/mps/MainBuild;)V
