@@ -1,0 +1,114 @@
+package com.specificlanguages.mps.internal
+
+import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.MpsDefaultsExtension
+import org.gradle.api.NamedDomainObjectProvider
+import org.gradle.api.Project
+import org.gradle.api.Task
+import org.gradle.api.artifacts.DependencyScopeConfiguration
+import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.artifacts.ResolvableConfiguration
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.file.Directory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.TaskProvider
+import org.gradle.kotlin.dsl.assign
+import java.util.concurrent.Callable
+
+/**
+ * The dependencies that the `api`, `testImplementation` and `embedded` dependency scopes of a Gradle project declare,
+ * resolved together through the `mpsLibraries` configuration: external libraries, which the `resolveMpsLibraries` task
+ * extracts into the library directory, and Gradle project dependencies. Also the `setup` task, which prepares them and
+ * the bundled dependencies so that the Gradle project can be opened in MPS.
+ */
+internal class MpsLibraries(
+    /** The `api` dependency scope, whose dependencies are visible to the consumers of the Gradle project. */
+    val api: NamedDomainObjectProvider<DependencyScopeConfiguration>,
+    private val mpsLibrariesConfiguration: NamedDomainObjectProvider<ResolvableConfiguration>,
+    /** The `setup` task, which sets up the Gradle project and those it depends on to be opened in MPS. */
+    val setupTask: TaskProvider<Task>,
+    /** The `resolveMpsLibraries` task, which extracts the external libraries into the library directory. */
+    val resolveTask: TaskProvider<Sync>,
+) {
+    /** The library directory, into which `resolveMpsLibraries` extracts the external libraries. */
+    val libraryDirectory: Provider<Directory>
+        get() = resolveTask.flatMap { it.destinationDirectory }
+
+    /** The artifacts directories of the published main builds of the Gradle project dependencies. */
+    val gradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
+        get() = gradleProjectDependencyArtifacts(ArtifactTypeDefinition.DIRECTORY_TYPE)
+
+    /**
+     * The sources that the Gradle project dependencies publish for the build solutions of their published main builds
+     * and the modules that they depend on: their descriptors, model roots and Java libraries.
+     */
+    val gradleProjectDependencyBuildSolutions: Provider<FileCollection>
+        get() = gradleProjectDependencyArtifacts(BUILD_SOLUTION_ARTIFACT_TYPE)
+
+    /** The artifacts of [artifactType] that the Gradle project dependencies offer through their `apiElements`. */
+    private fun gradleProjectDependencyArtifacts(artifactType: String): Provider<FileCollection> =
+        mpsLibrariesConfiguration.map { configuration ->
+            configuration.incoming.artifactView {
+                componentFilter { it is ProjectComponentIdentifier }
+                attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, artifactType)
+            }.files
+        }
+}
+
+/**
+ * Registers the dependency scopes, the `mpsLibraries` configuration and the `resolveMpsLibraries` and `setup` tasks of
+ * the Gradle project. The `setup` task also runs `setup` of the Gradle project dependencies and resolves
+ * [bundledDependencies].
+ */
+internal fun Project.registerMpsLibraries(
+    mpsDefaults: MpsDefaultsExtension,
+    bundledDependencies: Collection<BundledDependency>,
+): MpsLibraries {
+    val api = configurations.dependencyScope(ConfigurationNames.API)
+    val testImplementation = configurations.dependencyScope(ConfigurationNames.TEST_IMPLEMENTATION) {
+        extendsFrom(api.get())
+    }
+    val embedded = configurations.dependencyScope(ConfigurationNames.EMBEDDED)
+    val dependencyScopes = listOf(api, testImplementation, embedded)
+
+    val mpsLibraries = configurations.resolvable(ConfigurationNames.MPS_LIBRARIES) {
+        extendsFrom(*dependencyScopes.map { it.get() }.toTypedArray())
+    }
+
+    val resolveTask = tasks.register("resolveMpsLibraries", Sync::class.java) {
+        // Gradle project dependencies are skipped: setup expects their sources to be found through project library
+        // entries, and the Ant tasks use their artifacts directories directly (see configureArtifactsDirectories), so
+        // they don't need to be zipped and unzipped.
+        val externalLibraries = mpsLibraries.map { cfg ->
+            cfg.incoming.artifactView { componentFilter { it !is ProjectComponentIdentifier } }.files
+        }
+        dependsOn(externalLibraries)
+        from(externalLibraries.map { files -> files.map(project::zipTree) })
+
+        into(mpsDefaults.mpsLibrariesDirectory)
+        // Without external libraries, the library directory is still created, empty: make tasks pass it to the make
+        // worker as an artifact root, and MPS fails to start if an artifact root does not exist.
+        skipWhenSourceIsEmpty = false
+        group = "build setup"
+        description = "Downloads and extracts all external MPS libraries."
+    }
+
+    val setupTask = tasks.register("setup") {
+        dependsOn(resolveTask)
+        dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
+        dependsOn(Callable {
+            dependencyScopes.map { it.get() }
+                .flatMap { it.dependencies.withType(ProjectDependency::class.java) }
+                .map { dependency -> if (dependency.path == ":") ":setup" else "${dependency.path}:setup" }
+                .distinct()
+        })
+
+        group = "build setup"
+        description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
+    }
+
+    return MpsLibraries(api, mpsLibraries, setupTask, resolveTask)
+}

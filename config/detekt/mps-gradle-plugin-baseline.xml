@@ -4,7 +4,7 @@
   <CurrentIssues>
     <ID>EmptyFunctionBlock:make_worker.kt:IgnoringWorkingDirectory${}</ID>
     <ID>LongMethod:MpsPlugin.kt:MpsPlugin$override fun apply</ID>
-    <ID>LoopWithTooManyJumpStatements:MpsPlugin.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:clean.kt:for</ID>
     <ID>MaxLineLength:ModuleCyclesTest.kt:ModuleCyclesTest$module("kit", kind = ModuleKind.DEVKIT, javaCompile = JavaCompile.NONE, exportedLanguages = listOf("lang"))</ID>
     <ID>MaxLineLength:MakeTaskPlan.kt:val buildProjects = builds.sortedBy { it.name }.associate { it.name to buildProject(it, graph, pathVariables, read) }</ID>
     <ID>MaxLineLength:MakeTaskTest.kt:MakeTaskTest$buildSolutionDescriptor.set(workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd"))</ID>
