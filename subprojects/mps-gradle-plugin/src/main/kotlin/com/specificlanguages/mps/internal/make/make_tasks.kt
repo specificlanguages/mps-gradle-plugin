@@ -3,7 +3,7 @@ package com.specificlanguages.mps.internal.make
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
-import com.specificlanguages.mps.modelparser.ModuleDescriptor
+import com.specificlanguages.mps.MakeTask
 import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
 import org.gradle.api.model.ObjectFactory
@@ -35,19 +35,18 @@ internal fun registerMakeTasks(
     generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
 ): Map<String, List<TaskProvider<MakeModuleCycle>>> {
-    val sources = ModuleSources(
-        objects,
+    val context = MakeTaskContext(
         makeTasks.flatMap { it.cycle.modules + it.cycle.dependencies } +
                 buildSolutionMakeTask.buildSolutions + buildSolutionMakeTask.dependencies,
     )
+    val sources = SourceFileCollections(objects)
     generateBuildScriptsTask.configure {
-        moduleSources.from(buildSolutionMakeTask.buildSolutions.map(sources::of))
-        buildModuleDescriptors.from(buildSolutionMakeTask.buildModuleDescriptors)
-        dependencySources.from(buildSolutionMakeTask.dependencies.map(sources::of))
-        antBuildScripts.from(buildSolutionMakeTask.antBuildScripts)
+        declare(makeTaskFiles(buildSolutionMakeTask, context), sources)
     }
     val taskByCycle = makeTasks.associate { makeTask ->
-        makeTask.cycle to registerMakeTask(tasks, makeTask, sources, generateBuildScriptsTask, bundledDependencies)
+        val files = makeTaskFiles(makeTask, context)
+        makeTask.cycle to
+                registerMakeTask(tasks, makeTask, files, sources, generateBuildScriptsTask, bundledDependencies)
     }
     for ((cycle, task) in taskByCycle) {
         task.configure { dependsOn(cycle.cyclesBefore.map(taskByCycle::getValue)) }
@@ -56,14 +55,15 @@ internal fun registerMakeTasks(
 }
 
 /**
- * Registers the [MakeModuleCycle] of [makeTask], with the inputs and outputs of its module cycle. The task runs after
+ * Registers the [MakeModuleCycle] of [makeTask], which reads and writes [files]. The task runs after
  * [generateBuildScriptsTask] if the cycle loads modules that it makes, and after the tasks that resolve the
  * [bundledDependencies] whose destination is in the directory of a module that it loads or makes.
  */
 private fun registerMakeTask(
     tasks: TaskContainer,
     makeTask: PlannedModuleCycleMakeTask,
-    sources: ModuleSources,
+    files: MakeTaskFiles,
+    sources: SourceFileCollections,
     generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
 ): TaskProvider<MakeModuleCycle> {
@@ -72,13 +72,7 @@ private fun registerMakeTask(
         group = MODULE_CYCLE_MAKE_TASK_GROUP
         description = "Generates and compiles ${cycle.modules.joinToString { it.name() }}."
 
-        val dependencies = cycle.dependencies.distinct()
-        moduleDescriptors.from(cycle.modules.map { it.file() })
-        moduleSources.from(cycle.modules.map(sources::of))
-        modulesToLoad.from(dependencies.map { it.file() })
-        dependencySources.from(dependencies.map(sources::of))
-        dependencyOutputs.from(outputDirectoriesOf(dependencies))
-        outputDirectories.from(outputDirectoriesOf(cycle.modules))
+        declare(files, sources)
         generatorOptions.set(makeTask.generatorOptions)
         javaLevel.set(makeTask.javaLevel)
 
@@ -94,29 +88,41 @@ private fun registerMakeTask(
 }
 
 /**
- * A cache of the source files of [modules], so that make tasks that use the same module share its file collection. The
- * source files of a module are its model roots and Java libraries, without the directories that MPS writes.
+ * Declares [files] as the inputs and outputs of the make task. Of the build solution make task, it declares neither
+ * [MakeTaskFiles.moduleDescriptors] nor [MakeTaskFiles.modulesToLoad] nor [MakeTaskFiles.outputDirectories]: the plugin
+ * declares those from the builds in every project, also in those that don't make modules separately.
  */
-private class ModuleSources(private val objects: ObjectFactory, modules: List<ModuleDescriptor>) {
-    private val outputDirectories = outputDirectoriesOf(modules).toSet()
+private fun MakeTask.declare(files: MakeTaskFiles, sources: SourceFileCollections) {
+    when (this) {
+        is MakeModuleCycle -> {
+            moduleDescriptors.from(files.moduleDescriptors)
+            modulesToLoad.from(files.modulesToLoad)
+            outputDirectories.from(files.outputDirectories)
+        }
+        is MakeBuildSolutions -> {
+            buildModuleDescriptors.from(files.buildModuleDescriptors)
+            antBuildScripts.from(files.antBuildScripts)
+        }
+    }
+    moduleSources.from(files.moduleSources.map(sources::of))
+    dependencySources.from(files.dependencySources.map(sources::of))
+    dependencyOutputs.from(files.dependencyOutputs)
+}
+
+/** File collections of [ModuleSourceFiles], one per module, so that make tasks that use the same module share it. */
+private class SourceFileCollections(private val objects: ObjectFactory) {
     private val byModule = mutableMapOf<String, FileCollection>()
 
-    /** The source files of [module] and its generators. */
-    fun of(module: ModuleDescriptor): FileCollection = byModule.getOrPut(module.id()) {
-        val locations = module.allModules().flatMap { it.modelRootsAndLibraries() }.map { location ->
-            if (location.fileName.toString().endsWith(".jar")) location.toFile() else tree(location.toFile())
-        }
-        objects.fileCollection().from(locations)
-    }
-
-    private fun tree(directory: File) =
-        objects.fileTree().from(directory).apply {
-            for (output in outputDirectories) {
-                if (output != directory && output.startsWith(directory)) {
-                    exclude(output.relativeTo(directory).invariantSeparatorsPath + "/**")
+    fun of(sources: ModuleSourceFiles): FileCollection = byModule.getOrPut(sources.moduleId) {
+        objects.fileCollection().from(sources.locations.map { location ->
+            when (location) {
+                is SourceJar -> location.file
+                is SourceDirectory -> objects.fileTree().from(location.file).apply {
+                    location.excludes.forEach { exclude(it) }
                 }
             }
-        }
+        })
+    }
 }
 
 /** Lets one make task at a time run across the build. */
