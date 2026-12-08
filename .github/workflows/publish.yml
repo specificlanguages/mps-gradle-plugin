@@ -42,6 +42,20 @@ jobs:
         with:
           distribution: jetbrains
           java-version: 17
+      # The tests run nested TestKit builds in their own Gradle User Home, at TESTKIT_DIR. This restores the
+      # dependencies they download, which the Build workflow saves on the default branch. Keep the key in step with
+      # build.yml.
+      - name: Set TestKit directory
+        run: echo "TESTKIT_DIR=$RUNNER_TEMP/testkit" >> "$GITHUB_ENV"
+      - name: Restore TestKit dependencies
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ${{ env.TESTKIT_DIR }}/caches/modules-2
+            !${{ env.TESTKIT_DIR }}/caches/modules-2/modules-2.lock
+            !${{ env.TESTKIT_DIR }}/caches/modules-2/gc.properties
+          key: testkit-modules-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/gradle.lockfile', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'subprojects/*/src/test/**/*.kt') }}
+          restore-keys: testkit-modules-${{ runner.os }}-
       - name: Build and check
         run: ./gradlew :${{ steps.tag.outputs.module }}:build checkReleaseVersions
       - name: Publish
