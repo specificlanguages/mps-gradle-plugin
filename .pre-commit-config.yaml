@@ -20,6 +20,19 @@ repos:
         types:
           - markdown
 
+      # The maximum line width comes from max_line_length in .editorconfig.
+      - id: ktfmt
+        name: Format Kotlin with ktfmt
+        entry: python config/ktfmt/ktfmt.py --kotlinlang-style --enable-editorconfig --quiet
+        language: python
+        types:
+          - kotlin
+        # artifact-transforms is deprecated and gets no more changes.
+        exclude: ((^|/)etc/test-projects/|^subprojects/artifact-transforms/)
+        # Batches of files run one after another, so parallel runs neither start several JVMs at once nor download
+        # the jar twice.
+        require_serial: true
+
   - repo: https://github.com/jorisroovers/gitlint
     rev: v0.19.1
     hooks:

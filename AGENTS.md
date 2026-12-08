@@ -19,7 +19,7 @@ A change is done when all of these hold:
 
 1. Tests cover the new or changed behaviour, and each new test went red before the change and green after it.
 2. The change is committed, and `./gradlew verify` passes on the commit after `git fetch --tags`. `prek run --all-files`
-   passes too when Markdown changed.
+   passes too when Markdown or Kotlin changed.
 3. Versions and changelogs are updated as [Versioning](CONTRIBUTING.md#versioning) describes.
 4. A fresh subagent has reviewed the change, and every finding is fixed or answered (see below).
 

@@ -18,3 +18,9 @@ style:
   StringShouldBeRawString:
     # Line breaks are clearer as escapes than as blank lines in a raw string.
     ignoredCharacters: ['\n']
+  # ktfmt formats the Kotlin sources, so detekt leaves their layout to it. ktfmt does not split string literals or
+  # // comments, so these may still go past the line width.
+  MaxLineLength:
+    active: false
+  NewLineAtEndOfFile:
+    active: false

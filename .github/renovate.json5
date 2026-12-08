@@ -22,6 +22,17 @@
     enabled: true,
   },
 
+  // The ktfmt version that the ktfmt pre-commit hook downloads.
+  customManagers: [
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^config/ktfmt/ktfmt\\.py$/'],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+ = "(?<currentValue>[^"]+)"',
+      ],
+    },
+  ],
+
   packageRules: [
     // One PR for every Gradle-ecosystem update (build/plugin dependencies, the wrapper, and the
     // itemis MPS dependencies below), regardless of whether it's a major, minor, or patch bump.
@@ -38,7 +49,8 @@
     // version over commit ranges in CI); grouping pip_requirements here keeps the two pins from
     // drifting apart between merges.
     {
-      matchManagers: ['github-actions', 'pre-commit', 'pip_requirements'],
+      // custom.regex updates ktfmt, which the ktfmt pre-commit hook runs.
+      matchManagers: ['github-actions', 'pre-commit', 'pip_requirements', 'custom.regex'],
       groupName: 'GitHub Actions and pre-commit hooks',
       separateMajorMinor: false,
     },

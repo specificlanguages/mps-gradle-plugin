@@ -47,7 +47,8 @@ Plugin tests run nested Gradle builds through TestKit, and some of them download
 full suite is slow. While working on a change, run the affected test class with
 `./gradlew :<module>:test --tests '<TestClass>'`, and run `verify` before pushing.
 
-The prek hooks also format and lint Markdown; `prek run --all-files` runs those checks on demand.
+The prek hooks also format Kotlin with [ktfmt](https://facebook.github.io/ktfmt/) (which needs Java 17 or newer) and
+format and lint Markdown; `prek run --all-files` runs those checks on demand.
 
 ## Versioning
 

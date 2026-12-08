@@ -37,7 +37,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # The ktfmt jar that the ktfmt hook downloads from Maven Central.
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ktfmt
+          key: ktfmt-${{ hashFiles('config/ktfmt/ktfmt.py') }}
       - uses: j178/prek-action@v3.1.2
+        env:
+          KTFMT_CACHE_DIR: ${{ runner.temp }}/ktfmt
 
   # Fails if a public API change is not matched by a version bump, or if a changed module or its dependents
   # are not bumped. Needs full history and release tags.
