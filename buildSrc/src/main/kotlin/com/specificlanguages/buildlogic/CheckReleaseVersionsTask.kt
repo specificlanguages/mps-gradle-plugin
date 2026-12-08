@@ -1,5 +1,6 @@
 package com.specificlanguages.buildlogic
 
+import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -8,7 +9,6 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
-import javax.inject.Inject
 
 /**
  * A module and the internal modules it depends on, captured at configuration time. [bundledPaths] are the directories
@@ -19,23 +19,20 @@ data class ModuleInfo(
     val version: String,
     val path: String,
     val dependencies: Set<String>,
-    val bundledPaths: List<String> = emptyList()
+    val bundledPaths: List<String> = emptyList(),
 ) : java.io.Serializable
 
 /**
- * Requires at least a patch bump for a changed module and all its transitive dependents.
- * Tests, Markdown documentation, and build scripts are excluded; dependencies are compared through runtime locks.
- * The runtime lock of a module includes the dependencies of its bundled libraries, so their lockfiles are not compared.
+ * Requires at least a patch bump for a changed module and all its transitive dependents. Tests, Markdown documentation,
+ * and build scripts are excluded; dependencies are compared through runtime locks. The runtime lock of a module
+ * includes the dependencies of its bundled libraries, so their lockfiles are not compared.
  */
-abstract class CheckReleaseVersionsTask @Inject constructor(
-    private val execOperations: ExecOperations
-) : DefaultTask() {
+abstract class CheckReleaseVersionsTask @Inject constructor(private val execOperations: ExecOperations) :
+    DefaultTask() {
 
-    @get:Input
-    abstract val modules: ListProperty<ModuleInfo>
+    @get:Input abstract val modules: ListProperty<ModuleInfo>
 
-    @get:Internal
-    abstract val repositoryRoot: DirectoryProperty
+    @get:Internal abstract val repositoryRoot: DirectoryProperty
 
     @TaskAction
     fun check() {
@@ -56,14 +53,16 @@ abstract class CheckReleaseVersionsTask @Inject constructor(
                     val role = if (dependent == changedModule) "module" else "dependent"
                     violations.add(
                         "'$changedModule' changed since its release; $role '$dependent' must be bumped at " +
-                            "least a patch over $baseline (currently $target).")
+                            "least a patch over $baseline (currently $target)."
+                    )
                 }
             }
         }
 
         if (violations.isNotEmpty()) {
             throw GradleException(
-                "Release version check failed:\n" + violations.distinct().joinToString("\n") { "  - $it" })
+                "Release version check failed:\n" + violations.distinct().joinToString("\n") { "  - $it" }
+            )
         }
     }
 
@@ -71,22 +70,26 @@ abstract class CheckReleaseVersionsTask @Inject constructor(
         // A module that has never been released is treated as changed: it must be released to carry any fix.
         if (lastReleased == null) return true
         val baseline = "${module.name}-$lastReleased"
-        if (module.bundledPaths.any { path ->
+        if (
+            module.bundledPaths.any { path ->
                 git.changedPaths(baseline, "HEAD", path).any { !isExcludedPath(it.removePrefix("$path/")) }
             }
         ) {
             return true
         }
-        val changedPaths = git.changedPaths(baseline, "HEAD", module.path)
-            .map { it.removePrefix("${module.path}/") }
+        val changedPaths = git.changedPaths(baseline, "HEAD", module.path).map { it.removePrefix("${module.path}/") }
         if (changedPaths.any { !isExcludedPath(it) }) return true
         return "gradle.lockfile" in changedPaths &&
             runtimeDependencies(git, baseline, module) != runtimeDependencies(git, "HEAD", module)
     }
 
     private fun isExcludedPath(path: String): Boolean =
-        path == "gradle.lockfile" || path == "build.gradle.kts" || path == "build.gradle" || path.endsWith(".md") ||
-            path.startsWith("src/test/") || path.startsWith("etc/test-projects/")
+        path == "gradle.lockfile" ||
+            path == "build.gradle.kts" ||
+            path == "build.gradle" ||
+            path.endsWith(".md") ||
+            path.startsWith("src/test/") ||
+            path.startsWith("etc/test-projects/")
 
     private fun runtimeDependencies(git: Git, revision: String, module: ModuleInfo): Set<String> {
         val path = "${module.path}/gradle.lockfile"

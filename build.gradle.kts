@@ -10,18 +10,20 @@ evaluationDependsOnChildren()
 val pluginProjects = subprojects.filter { it.plugins.hasPlugin(PluginConventionsPlugin::class) }
 
 val moduleInfos = pluginProjects.map { subproject ->
-    val dependencies = listOf("api", "implementation", "runtimeOnly")
-        .mapNotNull { subproject.configurations.findByName(it) }
-        .flatMap { it.dependencies.withType<ProjectDependency>().map(ProjectDependency::getName) }
-        .toSet()
+    val dependencies =
+        listOf("api", "implementation", "runtimeOnly")
+            .mapNotNull { subproject.configurations.findByName(it) }
+            .flatMap { it.dependencies.withType<ProjectDependency>().map(ProjectDependency::getName) }
+            .toSet()
     ModuleInfo(
         name = subproject.name,
         version = subproject.version.toString(),
         path = rootDir.toPath().relativize(subproject.projectDir.toPath()).toString().replace('\\', '/'),
         dependencies = dependencies,
-        bundledPaths = subproject.bundledLibraries.map {
-            rootDir.toPath().relativize(it.projectDir.toPath()).toString().replace('\\', '/')
-        }
+        bundledPaths =
+            subproject.bundledLibraries.map {
+                rootDir.toPath().relativize(it.projectDir.toPath()).toString().replace('\\', '/')
+            },
     )
 }
 

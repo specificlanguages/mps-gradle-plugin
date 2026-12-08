@@ -64,20 +64,22 @@ val projectDependencyCoordinates = provider {
         .map { "${it.group}:${it.name}:${it.version}" }
 }
 
-val checkSnapshotDependencies = tasks.register<CheckSnapshotDependenciesTask>("checkSnapshotDependencies") {
-    group = "verification"
-    description = "Checks that project dependencies have no snapshot versions."
-    dependencyCoordinates = projectDependencyCoordinates
-}
+val checkSnapshotDependencies =
+    tasks.register<CheckSnapshotDependenciesTask>("checkSnapshotDependencies") {
+        group = "verification"
+        description = "Checks that project dependencies have no snapshot versions."
+        dependencyCoordinates = projectDependencyCoordinates
+    }
 
-val checkPublishedDependencies = tasks.register<CheckPublishedDependenciesTask>("checkPublishedDependencies") {
-    group = "verification"
-    description = "Checks that the published POM will not reference snapshot or unpublished dependencies."
-    moduleVersion = moduleVersionProvider
-    dependencyCoordinates = projectDependencyCoordinates
-    repositoryUrl = "https://plugins.gradle.org/m2"
-    dependsOn(checkSnapshotDependencies)
-}
+val checkPublishedDependencies =
+    tasks.register<CheckPublishedDependenciesTask>("checkPublishedDependencies") {
+        group = "verification"
+        description = "Checks that the published POM will not reference snapshot or unpublished dependencies."
+        moduleVersion = moduleVersionProvider
+        dependencyCoordinates = projectDependencyCoordinates
+        repositoryUrl = "https://plugins.gradle.org/m2"
+        dependsOn(checkSnapshotDependencies)
+    }
 
 tasks.named("publishPlugins") {
     dependsOn(checkPublishedDependencies)
@@ -110,8 +112,7 @@ tasks.register<PrepareReleaseTask>("prepareRelease") {
 fun declaredDependencyConfigurations() =
     listOf("api", "implementation", "runtimeOnly").mapNotNull { configurations.findByName(it) }
 
-fun relativeToRoot(dir: File) =
-    rootDir.toPath().relativize(dir.toPath()).toString().replace('\\', '/')
+fun relativeToRoot(dir: File) = rootDir.toPath().relativize(dir.toPath()).toString().replace('\\', '/')
 
 tasks.register<TagReleaseTask>("tagRelease") {
     group = "publishing"

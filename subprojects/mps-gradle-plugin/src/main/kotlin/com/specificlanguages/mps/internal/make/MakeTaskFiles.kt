@@ -5,11 +5,11 @@ import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import java.io.File
 
 /**
- * The files that a make task reads and writes, as far as they follow from the module descriptors: the part of its
- * cache key that comes from the modules, and the outputs it caches. [makeTaskFiles] decides them; the make task
- * declares each property as the [MakeTask] property of the same name, whose annotation sets its path sensitivity. The
- * build solution make task is the exception: the plugin declares its descriptors, modules to load and output
- * directories from the builds, in every project, so that it gets them also without `makeModulesSeparately()`.
+ * The files that a make task reads and writes, as far as they follow from the module descriptors: the part of its cache
+ * key that comes from the modules, and the outputs it caches. [makeTaskFiles] decides them; the make task declares each
+ * property as the [MakeTask] property of the same name, whose annotation sets its path sensitivity. The build solution
+ * make task is the exception: the plugin declares its descriptors, modules to load and output directories from the
+ * builds, in every project, so that it gets them also without `makeModulesSeparately()`.
  */
 internal data class MakeTaskFiles(
     /** Descriptors of the modules to make. */
@@ -31,8 +31,8 @@ internal data class MakeTaskFiles(
 )
 
 /**
- * The source files of a module and its generators: the model roots and the Java libraries, without the directories
- * that MPS writes. Other files in the module directory, such as icons, are not part of them.
+ * The source files of a module and its generators: the model roots and the Java libraries, without the directories that
+ * MPS writes. Other files in the module directory, such as icons, are not part of them.
  */
 internal data class ModuleSourceFiles(
     /** The ID of the module, which identifies its source files among those of other make tasks. */
@@ -60,11 +60,12 @@ internal fun makeTaskFiles(makeTask: PlannedModuleCycleMakeTask, context: MakeTa
  * doesn't read the outputs of the modules that it loads, and it writes the Ant build scripts besides directories.
  */
 internal fun makeTaskFiles(makeTask: PlannedBuildSolutionMakeTask, context: MakeTaskContext): MakeTaskFiles =
-    makeTaskFiles(makeTask.buildSolutions, makeTask.dependencies, context).copy(
-        dependencyOutputs = emptyList(),
-        buildModuleDescriptors = makeTask.buildModuleDescriptors,
-        antBuildScripts = makeTask.antBuildScripts,
-    )
+    makeTaskFiles(makeTask.buildSolutions, makeTask.dependencies, context)
+        .copy(
+            dependencyOutputs = emptyList(),
+            buildModuleDescriptors = makeTask.buildModuleDescriptors,
+            antBuildScripts = makeTask.antBuildScripts,
+        )
 
 /** Decides the files of the make task that makes [modules] and loads [modulesToLoad]. */
 internal fun makeTaskFiles(
@@ -94,21 +95,26 @@ internal class MakeTaskContext(modules: Collection<ModuleDescriptor>) {
     private val sources = mutableMapOf<String, ModuleSourceFiles>()
 
     /** The source files of [module] and its generators. */
-    fun sourcesOf(module: ModuleDescriptor): ModuleSourceFiles = sources.getOrPut(module.id()) {
-        ModuleSourceFiles(
-            module.id(),
-            module.allModules().flatMap { it.modelRootsAndLibraries() }.map { location ->
-                if (location.fileName.toString().endsWith(".jar")) {
-                    SourceJar(location.toFile())
-                } else {
-                    val directory = location.toFile()
-                    SourceDirectory(
-                        directory,
-                        generatedDirectories.filter { it != directory && it.startsWith(directory) }
-                            .map { it.relativeTo(directory).invariantSeparatorsPath + "/**" },
-                    )
-                }
-            },
-        )
-    }
+    fun sourcesOf(module: ModuleDescriptor): ModuleSourceFiles =
+        sources.getOrPut(module.id()) {
+            ModuleSourceFiles(
+                module.id(),
+                module
+                    .allModules()
+                    .flatMap { it.modelRootsAndLibraries() }
+                    .map { location ->
+                        if (location.fileName.toString().endsWith(".jar")) {
+                            SourceJar(location.toFile())
+                        } else {
+                            val directory = location.toFile()
+                            SourceDirectory(
+                                directory,
+                                generatedDirectories
+                                    .filter { it != directory && it.startsWith(directory) }
+                                    .map { it.relativeTo(directory).invariantSeparatorsPath + "/**" },
+                            )
+                        }
+                    },
+            )
+        }
 }

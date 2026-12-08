@@ -1,5 +1,8 @@
 package com.specificlanguages.mps
 
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
@@ -9,9 +12,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /**
  * Project `:a` depends on project `:b`, which depends on an external library `com.example:ext`. Project `:b` has one
@@ -20,21 +20,24 @@ import java.util.zip.ZipOutputStream
  */
 class ProjectDependenciesTest {
 
-    @TempDir
-    lateinit var projectDir: File
+    @TempDir lateinit var projectDir: File
 
     @BeforeEach
     fun setUp() {
         val repoDir = projectDir.resolve("repo")
         writeZip(repoDir.resolve("com/example/ext/1.0/ext-1.0.zip"), "ext/marker.txt")
 
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
                 include("a", "b")
-            """.trimIndent()
-        )
+                """
+                    .trimIndent()
+            )
 
-        val common = """
+        val common =
+            """
             repositories {
                 maven {
                     url = uri("${repoDir.toURI()}")
@@ -44,11 +47,14 @@ class ProjectDependenciesTest {
 
             // Avoids resolving MPS to compute the dependencies of RunAnt tasks.
             mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
-        """.trimIndent()
+        """
+                .trimIndent()
 
         projectDir.resolve("b").mkdirs()
-        projectDir.resolve("b/build.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .writeText(
+                """
                 import com.specificlanguages.mps.MainBuild
 
                 plugins {
@@ -67,12 +73,15 @@ class ProjectDependenciesTest {
                         buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
                     }
                 }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
         projectDir.resolve("a").mkdirs()
-        projectDir.resolve("a/build.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .writeText(
+                """
                 import com.specificlanguages.mps.MainBuild
                 import com.specificlanguages.mps.RunAnt
 
@@ -106,8 +115,9 @@ class ProjectDependenciesTest {
                         buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/other")
                     }
                 }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
     }
 
     @Test
@@ -118,8 +128,10 @@ class ProjectDependenciesTest {
         assertNull(result.task(":b:assembleBLibs"), ":b:assembleBLibs should not run")
         assertNull(result.task(":b:zip"), ":b:zip should not run")
 
-        assertTrue(projectDir.resolve("a/build/dependencies/ext/marker.txt").isFile,
-            "external library of :b should be extracted into :a")
+        assertTrue(
+            projectDir.resolve("a/build/dependencies/ext/marker.txt").isFile,
+            "external library of :b should be extracted into :a",
+        )
         assertThat(projectDir.resolve("a/build/dependencies").list()!!.toList(), contains("ext"))
     }
 
@@ -138,22 +150,25 @@ class ProjectDependenciesTest {
 
     @Test
     fun `artifacts directories are not published`() {
-        projectDir.resolve("b/build.gradle.kts").appendText(
-            """
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .appendText(
+                """
 
-            apply(plugin = "maven-publish")
+                apply(plugin = "maven-publish")
 
-            version = "1.0"
+                version = "1.0"
 
-            configure<PublishingExtension> {
-                publications {
-                    create<MavenPublication>("mps") {
-                        from(components["mps"])
+                configure<PublishingExtension> {
+                    publications {
+                        create<MavenPublication>("mps") {
+                            from(components["mps"])
+                        }
                     }
                 }
-            }
-            """.trimIndent()
-        )
+                """
+                    .trimIndent()
+            )
         // Building the published zip needs MPS. The metadata task reads the zip, so a stand-in is written instead.
         writeZip(projectDir.resolve("b/build/distributions/b-1.0.zip"), "bLibs/marker.txt")
 
@@ -168,8 +183,10 @@ class ProjectDependenciesTest {
     @Test
     fun `consumers that do not ask for an artifact type get the zip of a project dependency`() {
         projectDir.resolve("b/build.gradle.kts").appendText("\nversion = \"1.0\"\n")
-        projectDir.resolve("build.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             repositories {
                 maven {
                     url = uri("${projectDir.resolve("repo").toURI()}")
@@ -191,8 +208,9 @@ class ProjectDependenciesTest {
                     println("apiElements=" + apiElementsFiles.files.map { it.name })
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
         // Building the zip needs MPS. Only the resolved file names are of interest.
         val lines = runner("printFiles", "-x", ":b:zip").build().output.lines()
@@ -202,30 +220,36 @@ class ProjectDependenciesTest {
 
     @Test
     fun `project dependencies expose the descriptors and models of their build solutions`() {
-        projectDir.resolve("b/b.msd").writeText(
-            """
-            <solution name="b" uuid="b0000000-0000-0000-0000-000000000000">
-              <models>
-                <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
-              </models>
-            </solution>
-            """.trimIndent()
-        )
-        projectDir.resolve("a/build.gradle.kts").appendText(
-            """
+        projectDir
+            .resolve("b/b.msd")
+            .writeText(
+                """
+                <solution name="b" uuid="b0000000-0000-0000-0000-000000000000">
+                  <models>
+                    <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
+                  </models>
+                </solution>
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .appendText(
+                """
 
-            tasks.register("printFiles") {
-                val files = configurations["mpsLibraries"].incoming.artifactView {
-                    componentFilter { it is ProjectComponentIdentifier }
-                    attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "mps-build-solution")
-                }.files
-                val root = rootDir
-                doLast {
-                    println("files=" + files.files.map { it.relativeTo(root).invariantSeparatorsPath })
+                tasks.register("printFiles") {
+                    val files = configurations["mpsLibraries"].incoming.artifactView {
+                        componentFilter { it is ProjectComponentIdentifier }
+                        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "mps-build-solution")
+                    }.files
+                    val root = rootDir
+                    doLast {
+                        println("files=" + files.files.map { it.relativeTo(root).invariantSeparatorsPath })
+                    }
                 }
-            }
-            """.trimIndent()
-        )
+                """
+                    .trimIndent()
+            )
 
         val lines = runner(":a:printFiles", "-x", ":b:setup").build().output.lines()
 
@@ -242,44 +266,58 @@ class ProjectDependenciesTest {
 
     @Test
     fun `Ant tasks get artifacts properties for project dependencies, external libraries and builds depended on`() {
-        val lines = runEchoingGenerateMain(listOf(
-            "artifacts.bLibs", "artifacts.ext", "artifacts.lib", "artifacts.base", "artifacts.other", "artifacts.main"
-        ))
+        val lines =
+            runEchoingGenerateMain(
+                listOf(
+                    "artifacts.bLibs",
+                    "artifacts.ext",
+                    "artifacts.lib",
+                    "artifacts.base",
+                    "artifacts.other",
+                    "artifacts.main",
+                )
+            )
 
         val root = projectDir.canonicalFile
-        assertThat(lines, hasItems(
-            "[echo] artifacts.bLibs=${root.resolve("b/build/artifacts/bLibs").path}",
-            "[echo] artifacts.ext=${root.resolve("a/build/dependencies/ext").path}",
-            "[echo] artifacts.lib=${root.resolve("a/build/artifacts/lib").path}",
-            "[echo] artifacts.base=${root.resolve("a/build/artifacts/base").path}",
-            "[echo] artifacts.other=${'$'}{artifacts.other}",
-            "[echo] artifacts.main=${'$'}{artifacts.main}",
-        ))
+        assertThat(
+            lines,
+            hasItems(
+                "[echo] artifacts.bLibs=${root.resolve("b/build/artifacts/bLibs").path}",
+                "[echo] artifacts.ext=${root.resolve("a/build/dependencies/ext").path}",
+                "[echo] artifacts.lib=${root.resolve("a/build/artifacts/lib").path}",
+                "[echo] artifacts.base=${root.resolve("a/build/artifacts/base").path}",
+                "[echo] artifacts.other=${'$'}{artifacts.other}",
+                "[echo] artifacts.main=${'$'}{artifacts.main}",
+            ),
+        )
     }
 
     @Test
     fun `make tasks load the external libraries extracted in a run with the configuration cache`() {
-        projectDir.resolve("a/build.gradle.kts").appendText(
-            """
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .appendText(
+                """
 
-            apply(plugin = "java-base")
+                apply(plugin = "java-base")
 
-            mpsDefaults.javaLauncher = the<JavaToolchainService>().launcherFor { }
+                mpsDefaults.javaLauncher = the<JavaToolchainService>().launcherFor { }
 
-            // Replaces the default project-loader, which the test repository does not have.
-            dependencies { "mpsMakeWorker"(files()) }
+                // Replaces the default project-loader, which the test repository does not have.
+                dependencies { "mpsMakeWorker"(files()) }
 
-            // Prints the artifact roots instead of making the build solutions.
-            tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts") {
-                val roots = artifactRoots
-                doFirst {
-                    println("artifact roots: " + roots.files.joinToString())
-                    println("artifact root contents: " + roots.asFileTree.files.joinToString())
-                    throw StopExecutionException()
+                // Prints the artifact roots instead of making the build solutions.
+                tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts") {
+                    val roots = artifactRoots
+                    doFirst {
+                        println("artifact roots: " + roots.files.joinToString())
+                        println("artifact root contents: " + roots.asFileTree.files.joinToString())
+                        throw StopExecutionException()
+                    }
                 }
-            }
-            """.trimIndent()
-        )
+                """
+                    .trimIndent()
+            )
 
         val lines = runner(":a:generateBuildScripts", "--configuration-cache").build().output.lines()
 
@@ -290,19 +328,23 @@ class ProjectDependenciesTest {
 
     @Test
     fun `path variables take precedence over artifacts properties`() {
-        val lines = runEchoingGenerateMain(
-            listOf("artifacts.bLibs", "artifacts.ext"),
-            """
+        val lines =
+            runEchoingGenerateMain(
+                listOf("artifacts.bLibs", "artifacts.ext"),
+                """
                 mpsDefaults.pathVariables.put("artifacts.bLibs", file("bLibsOverride"))
                 mpsDefaults.pathVariables.put("artifacts.ext", file("extOverride"))
-            """
-        )
+            """,
+            )
 
         val root = projectDir.canonicalFile
-        assertThat(lines, hasItems(
-            "[echo] artifacts.bLibs=${root.resolve("a/bLibsOverride").path}",
-            "[echo] artifacts.ext=${root.resolve("a/extOverride").path}",
-        ))
+        assertThat(
+            lines,
+            hasItems(
+                "[echo] artifacts.bLibs=${root.resolve("a/bLibsOverride").path}",
+                "[echo] artifacts.ext=${root.resolve("a/extOverride").path}",
+            ),
+        )
     }
 
     /**
@@ -311,54 +353,68 @@ class ProjectDependenciesTest {
      */
     private fun runEchoingGenerateMain(properties: List<String>, extraConfiguration: String = ""): List<String> {
         val echoes = properties.joinToString("\n") { """        <echo message="$it=${'$'}{$it}"/>""" }
-        projectDir.resolve("a/echo.xml").writeText(
-            """
+        projectDir
+            .resolve("a/echo.xml")
+            .writeText(
+                """
             |<project name="echo">
             |    <target name="echo">
             |$echoes
             |    </target>
             |</project>
-            """.trimMargin()
-        )
-        projectDir.resolve("a/build.gradle.kts").appendText(
             """
+                    .trimMargin()
+            )
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .appendText(
+                """
 
-            apply(plugin = "java-base")
+                apply(plugin = "java-base")
 
-            repositories {
-                mavenCentral()
-            }
+                repositories {
+                    mavenCentral()
+                }
 
-            val antLibraries = configurations.create("antLibraries")
+                val antLibraries = configurations.create("antLibraries")
 
-            dependencies {
-                antLibraries("org.apache.ant:ant-launcher:1.10.15")
-                antLibraries("org.apache.ant:ant:1.10.15")
-            }
+                dependencies {
+                    antLibraries("org.apache.ant:ant-launcher:1.10.15")
+                    antLibraries("org.apache.ant:ant:1.10.15")
+                }
 
-            mpsDefaults {
-                javaLauncher = the<JavaToolchainService>().launcherFor { }
-                antClasspath.from(antLibraries)
-            }
+                mpsDefaults {
+                    javaLauncher = the<JavaToolchainService>().launcherFor { }
+                    antClasspath.from(antLibraries)
+                }
 
-            tasks.named<RunAnt>("antGenerateMain") {
-                buildFile = file("echo.xml")
-                targets = listOf("echo")
-            }
-            """.trimIndent() + "\n" + extraConfiguration.trimIndent()
-        )
+                tasks.named<RunAnt>("antGenerateMain") {
+                    buildFile = file("echo.xml")
+                    targets = listOf("echo")
+                }
+                """
+                    .trimIndent() + "\n" + extraConfiguration.trimIndent()
+            )
 
         return runner(
-            ":a:antGenerateMain", "-x", ":a:generateBuildScripts", "-x", ":b:assembleBLibs", "-x", ":a:assembleLib",
-            "-x", ":a:assembleBase"
-        )
-            .build().output.lines().map { it.trim() }
+                ":a:antGenerateMain",
+                "-x",
+                ":a:generateBuildScripts",
+                "-x",
+                ":b:assembleBLibs",
+                "-x",
+                ":a:assembleLib",
+                "-x",
+                ":a:assembleBase",
+            )
+            .build()
+            .output
+            .lines()
+            .map { it.trim() }
     }
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir)
-        .withPluginClasspath()
-        .withArguments(*arguments)
+    private fun runner(vararg arguments: String): GradleRunner =
+        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 
     private fun writeZip(file: File, entryName: String) {
         file.parentFile.mkdirs()

@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import javax.inject.Inject
 import org.gradle.api.Named
 import org.gradle.api.Task
 import org.gradle.api.file.DirectoryProperty
@@ -8,7 +9,6 @@ import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.TaskProvider
-import javax.inject.Inject
 
 abstract class MpsBuild(
     /**
@@ -17,32 +17,23 @@ abstract class MpsBuild(
      * [MpsDefaultsExtension.makeModulesSeparately], on the make tasks of the build.
      */
     val generateTask: TaskProvider<Task>,
-    /**
-     * The task that forks Ant to run the `generate` target of [buildFile].
-     */
+    /** The task that forks Ant to run the `generate` target of [buildFile]. */
     internal val antGenerateTask: TaskProvider<RunAnt>,
 ) : Named {
 
-    @get:Inject
-    protected abstract val layout: ProjectLayout
+    @get:Inject protected abstract val layout: ProjectLayout
 
-    /**
-     * The MPS project that contains the build solution
-     */
+    /** The MPS project that contains the build solution */
     abstract val mpsProjectDirectory: DirectoryProperty
 
     init {
         mpsProjectDirectory.convention(layout.projectDirectory)
     }
 
-    /**
-     * The .msd file of the build solution.
-     */
+    /** The .msd file of the build solution. */
     abstract val buildSolutionDescriptor: RegularFileProperty
 
-    /**
-     * The generated Ant script.
-     */
+    /** The generated Ant script. */
     abstract val buildFile: RegularFileProperty
 
     /**
@@ -52,8 +43,8 @@ abstract class MpsBuild(
     abstract val buildArtifactsDirectory: DirectoryProperty
 
     /**
-     * Other builds that this build depends on. This translates to the dependency on
-     * the [assemble task][MainBuild.assembleTask] of the corresponding build.
+     * Other builds that this build depends on. This translates to the dependency on the
+     * [assemble task][MainBuild.assembleTask] of the corresponding build.
      */
     abstract val dependencies: SetProperty<MainBuild>
 
@@ -64,19 +55,19 @@ abstract class MpsBuild(
     internal abstract fun antTasks(): List<TaskProvider<out RunAnt>>
 }
 
-abstract class MainBuild @Inject constructor(
+abstract class MainBuild
+@Inject
+constructor(
     generateTask: TaskProvider<Task>,
     antGenerateTask: TaskProvider<RunAnt>,
-    /**
-     * The task that forks Ant to run the `clean` and `assemble` targets of [buildFile], in that order.
-     */
-    val assembleTask: TaskProvider<out RunAnt>
+    /** The task that forks Ant to run the `clean` and `assemble` targets of [buildFile], in that order. */
+    val assembleTask: TaskProvider<out RunAnt>,
 ) : MpsBuild(generateTask, antGenerateTask) {
 
     /**
      * Indicates whether the build is internal or published (packaged). Published builds have their artifacts included
-     * in the zip produced by the `zip` task and published by `components["mps"]`. By default, all main builds
-     * are published.
+     * in the zip produced by the `zip` task and published by `components["mps"]`. By default, all main builds are
+     * published.
      */
     abstract val published: Property<Boolean>
 
@@ -87,14 +78,16 @@ abstract class MainBuild @Inject constructor(
     override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(antGenerateTask, assembleTask)
 }
 
-abstract class TestBuild @Inject constructor(
+abstract class TestBuild
+@Inject
+constructor(
     generateTask: TaskProvider<Task>,
     antGenerateTask: TaskProvider<RunAnt>,
     /**
-     * The task that forks Ant to run the `clean` and `check` targets of [buildFile], in that order.
-     * In MPS-generated Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
+     * The task that forks Ant to run the `clean` and `check` targets of [buildFile], in that order. In MPS-generated
+     * Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
      */
-    val assembleAndCheckTask: TaskProvider<out RunAnt>
+    val assembleAndCheckTask: TaskProvider<out RunAnt>,
 ) : MpsBuild(generateTask, antGenerateTask) {
     override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(antGenerateTask, assembleAndCheckTask)
 }

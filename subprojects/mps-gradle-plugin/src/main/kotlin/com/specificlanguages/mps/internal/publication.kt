@@ -4,6 +4,7 @@ import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.ModuleGraph
+import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
@@ -19,7 +20,6 @@ import org.gradle.api.tasks.bundling.Zip
 import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.named
 import org.gradle.language.base.plugins.LifecycleBasePlugin
-import java.io.File
 
 /**
  * Packages the published main builds of [mpsBuilds] into the `zip` task, which `assemble` runs, and publishes the zip
@@ -39,11 +39,12 @@ internal fun Project.configurePublication(
         dependsOn(zipTask)
     }
 
-    val apiElements = configurations.consumable(ConfigurationNames.API_ELEMENTS) {
-        extendsFrom(api.get())
-        outgoing.artifact(zipTask)
-        attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, Usage.JAVA_API))
-    }
+    val apiElements =
+        configurations.consumable(ConfigurationNames.API_ELEMENTS) {
+            extendsFrom(api.get())
+            outgoing.artifact(zipTask)
+            attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, Usage.JAVA_API))
+        }
     registerArtifactDirectoriesVariant(apiElements, mpsBuilds, providers, dependencies.attributesSchema)
     registerBuildSolutionsVariant(apiElements, mpsBuilds, moduleGraph, bundledDependencies)
 
@@ -67,10 +68,11 @@ private fun Project.registerZipTask(mpsBuilds: DomainObjectCollection<MpsBuild>)
             task.dependsOn(build.published.map { if (it) build.assembleTask else emptyList<Task>() })
 
             task.into(build.published.map { if (it) build.buildArtifactsDirectory.asFile.map(File::getName) else "" }) {
-                from(build.published.map {
-                    if (it) build.buildArtifactsDirectory
-                    else project.layout.buildDirectory.dir("nonexistent")
-                })
+                from(
+                    build.published.map {
+                        if (it) build.buildArtifactsDirectory else project.layout.buildDirectory.dir("nonexistent")
+                    }
+                )
                 exclude { !published.getOrElse(false) }
             }
         }

@@ -1,8 +1,8 @@
 package com.specificlanguages.buildlogic
 
 /**
- * A dependency whose version changed since the last release, listed in the changelog as `- <name> <version>`,
- * followed by [note] when the line is newly added.
+ * A dependency whose version changed since the last release, listed in the changelog as `- <name> <version>`, followed
+ * by [note] when the line is newly added.
  */
 data class DependencyUpdate(val name: String, val version: String, val note: String? = null) {
     fun toBullet(): String = "- $name $version" + (note?.let { ". $it" } ?: "")
@@ -10,7 +10,8 @@ data class DependencyUpdate(val name: String, val version: String, val note: Str
 
 /** The `group:name:version` coordinates of a lockfile's `runtimeClasspath` entries. */
 internal fun runtimeLockEntries(lockfile: String): Set<String> =
-    lockfile.lineSequence()
+    lockfile
+        .lineSequence()
         .filter { !it.startsWith("#") && '=' in it }
         .filter { "runtimeClasspath" in it.substringAfter('=').split(',') }
         .map { it.substringBefore('=') }
@@ -30,15 +31,17 @@ internal fun propertiesVersion(properties: String): String? =
 /** The Gradle version of a `gradle-wrapper.properties` file's distribution URL, or `null` if it has none. */
 internal fun wrapperGradleVersion(properties: String): String? =
     Regex("""^distributionUrl=.*/gradle-(.+)-(?:bin|all)\.zip\s*$""", RegexOption.MULTILINE)
-        .find(properties)?.groupValues?.get(1)
+        .find(properties)
+        ?.groupValues
+        ?.get(1)
 
 internal val UNRELEASED_HEADING = Regex("""^## Unreleased[ \t]*$""", RegexOption.MULTILINE)
 private val DEPENDENCY_UPDATES_HEADING = Regex("""^### Dependency updates[ \t]*$""")
 
 /**
- * Records [updates] in the `### Dependency updates` subsection of the changelog's `Unreleased` section, creating
- * the section and the subsection when missing. A bullet already naming a dependency gets the new version and keeps
- * the rest of its text; other updates are appended as new bullets.
+ * Records [updates] in the `### Dependency updates` subsection of the changelog's `Unreleased` section, creating the
+ * section and the subsection when missing. A bullet already naming a dependency gets the new version and keeps the rest
+ * of its text; other updates are appended as new bullets.
  */
 internal fun addDependencyUpdates(changelog: String, updates: List<DependencyUpdate>): String {
     if (updates.isEmpty()) return changelog

@@ -1,15 +1,14 @@
 package com.specificlanguages.jbrtoolchain
 
+import java.io.File
 import org.gradle.testfixtures.ProjectBuilder
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 class JbrToolchainTest {
     companion object {
@@ -19,8 +18,10 @@ class JbrToolchainTest {
 
     @Test
     fun `java launcher stores and reuses configuration cache`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.jbr-toolchain")
             }
@@ -38,14 +39,16 @@ class JbrToolchainTest {
                 jvmArgs("-version")
                 mainClass = "dummy"
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
         val task = ":javaVersion"
-        val runner = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(task, "--configuration-cache", "--configuration-cache-problems=fail")
-            .withPluginClasspath()
+        val runner =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(task, "--configuration-cache", "--configuration-cache-problems=fail")
+                .withPluginClasspath()
 
         val result = runner.build()
 
@@ -64,7 +67,7 @@ class JbrToolchainTest {
     @Test
     fun `selectPlatform resolves JBR for given platforms directly and through a marker`(
         @TempDir testProjectDir: File,
-        @TempDir repoDir: File
+        @TempDir repoDir: File,
     ) {
         val jbrVersion = "1.0-test"
         val markerVersion = "1.0-test"
@@ -75,11 +78,15 @@ class JbrToolchainTest {
             jbrDir.resolve("jbr_jcef-$jbrVersion-$classifier.tgz").writeText(classifier)
         }
 
-        repoDir.resolve("com/jetbrains/mps/mps-jbr/$markerVersion").apply { mkdirs() }
+        repoDir
+            .resolve("com/jetbrains/mps/mps-jbr/$markerVersion")
+            .apply { mkdirs() }
             .resolve("mps-jbr-$markerVersion.pom")
             .writeText(
                 pom(
-                    "com.jetbrains.mps", "mps-jbr", markerVersion,
+                    "com.jetbrains.mps",
+                    "mps-jbr",
+                    markerVersion,
                     """
                     <dependencies>
                       <dependency>
@@ -88,12 +95,14 @@ class JbrToolchainTest {
                         <version>$jbrVersion</version>
                       </dependency>
                     </dependencies>
-                    """
+                    """,
                 )
             )
 
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             import com.specificlanguages.jbrtoolchain.JbrPlatform
 
             plugins {
@@ -132,14 +141,16 @@ class JbrToolchainTest {
                     }
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printFiles")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printFiles")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printFiles")?.outcome)
         assertThat(result.output, containsString("jbrWin: [jbr_jcef-$jbrVersion-windows-x64.tgz]"))
@@ -160,7 +171,7 @@ class JbrToolchainTest {
             exception.message,
             containsString(
                 "Expected configuration 'jbr' to resolve to a single artifact, but it resolved to 0 artifacts"
-            )
+            ),
         )
     }
 
@@ -183,7 +194,7 @@ class JbrToolchainTest {
             exception.message,
             containsString(
                 "Expected configuration 'jbr' to resolve to a single artifact, but it resolved to 2 artifacts"
-            )
+            ),
         )
     }
 
@@ -198,5 +209,6 @@ class JbrToolchainTest {
           <packaging>pom</packaging>
           $body
         </project>
-        """.trimIndent()
+        """
+            .trimIndent()
 }

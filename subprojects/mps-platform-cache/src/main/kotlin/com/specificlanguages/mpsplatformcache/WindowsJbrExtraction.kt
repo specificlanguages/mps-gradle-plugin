@@ -1,9 +1,9 @@
 package com.specificlanguages.mpsplatformcache
 
+import java.nio.file.Path
 import org.apache.tools.ant.Project
 import org.apache.tools.ant.taskdefs.Untar
 import org.apache.tools.ant.util.FileNameMapper
-import java.nio.file.Path
 
 internal abstract class WindowsJbrExtraction : JbrExtraction() {
     override fun extractArchive(archive: Path, destination: Path) {
@@ -13,12 +13,16 @@ internal abstract class WindowsJbrExtraction : JbrExtraction() {
             setSrc(archive.toFile())
             setDest(destination.toFile())
             setCompression(Untar.UntarCompressionMethod().apply { value = "gzip" })
-            add(object : FileNameMapper {
-                override fun setFrom(from: String?) = Unit
-                override fun setTo(to: String?) = Unit
-                override fun mapFileName(sourceFileName: String): Array<String> =
-                    arrayOf(sourceFileName.substringAfter('/', ""))
-            })
+            add(
+                object : FileNameMapper {
+                    override fun setFrom(from: String?) = Unit
+
+                    override fun setTo(to: String?) = Unit
+
+                    override fun mapFileName(sourceFileName: String): Array<String> =
+                        arrayOf(sourceFileName.substringAfter('/', ""))
+                }
+            )
             execute()
         }
     }

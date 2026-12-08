@@ -4,7 +4,9 @@ plugins {
 
 rootProject.name = "mps-gradle-plugin"
 
-file("subprojects").listFiles { it.isDirectory && it.resolve("build.gradle.kts").isFile }?.forEach {
-    include(":${it.name}")
-    project(":${it.name}").projectDir = it
-}
+file("subprojects")
+    .listFiles { it.isDirectory && it.resolve("build.gradle.kts").isFile }
+    ?.forEach {
+        include(":${it.name}")
+        project(":${it.name}").projectDir = it
+    }

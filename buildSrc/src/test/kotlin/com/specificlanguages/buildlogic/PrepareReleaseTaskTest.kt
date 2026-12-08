@@ -1,15 +1,14 @@
 package com.specificlanguages.buildlogic
 
+import java.io.File
+import java.nio.file.Files
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.nio.file.Files
 
 class PrepareReleaseTaskTest {
-    @TempDir
-    lateinit var temporaryFolder: File
+    @TempDir lateinit var temporaryFolder: File
 
     private fun git(vararg args: String): String {
         val process = ProcessBuilder("git", *args).directory(temporaryFolder).redirectErrorStream(true).start()
@@ -49,7 +48,8 @@ class PrepareReleaseTaskTest {
         write("subprojects/app/gradle.properties", "version=1.0.0\n")
         write(
             "subprojects/app/gradle.lockfile",
-            "ext:direct:1.0=runtimeClasspath\next:transitive:1.0=runtimeClasspath\next:test:1.0=testRuntimeClasspath\n")
+            "ext:direct:1.0=runtimeClasspath\next:transitive:1.0=runtimeClasspath\next:test:1.0=testRuntimeClasspath\n",
+        )
         write("subprojects/app/CHANGELOG.md", "$changelogHeader## 1.0.0\n\n- Initial.\n")
         commit()
         git("tag", "app-1.0.0")
@@ -58,16 +58,20 @@ class PrepareReleaseTaskTest {
     private fun prepareRelease(version: String) {
         val projectDir = Files.createTempDirectory(temporaryFolder.toPath(), "project").toFile()
         val project = ProjectBuilder.builder().withProjectDir(projectDir).build()
-        project.tasks.register("prepareRelease", PrepareReleaseTask::class.java).get().apply {
-            moduleName.set("app")
-            currentVersion.set(version)
-            changelogFile.set(temporaryFolder.resolve("subprojects/app/CHANGELOG.md"))
-            propertiesFile.set(temporaryFolder.resolve("subprojects/app/gradle.properties"))
-            repositoryRoot.set(temporaryFolder)
-            modulePath.set("subprojects/app")
-            directDependencies.set(setOf("ext:direct", "ext:test"))
-            projectDependencyPaths.set(mapOf("lib" to "subprojects/lib"))
-        }.prepare()
+        project.tasks
+            .register("prepareRelease", PrepareReleaseTask::class.java)
+            .get()
+            .apply {
+                moduleName.set("app")
+                currentVersion.set(version)
+                changelogFile.set(temporaryFolder.resolve("subprojects/app/CHANGELOG.md"))
+                propertiesFile.set(temporaryFolder.resolve("subprojects/app/gradle.properties"))
+                repositoryRoot.set(temporaryFolder)
+                modulePath.set("subprojects/app")
+                directDependencies.set(setOf("ext:direct", "ext:test"))
+                projectDependencyPaths.set(mapOf("lib" to "subprojects/lib"))
+            }
+            .prepare()
     }
 
     @Test
@@ -77,10 +81,14 @@ class PrepareReleaseTaskTest {
         write("subprojects/lib/gradle.properties", "version=1.1.0\n")
         write(
             "subprojects/app/gradle.lockfile",
-            "ext:direct:2.0=runtimeClasspath\next:transitive:2.0=runtimeClasspath\next:test:2.0=testRuntimeClasspath\n")
+            "ext:direct:2.0=runtimeClasspath\next:transitive:2.0=runtimeClasspath\next:test:2.0=testRuntimeClasspath\n",
+        )
         write("subprojects/app/gradle.properties", "version=1.0.1-SNAPSHOT\n")
-        write("subprojects/app/CHANGELOG.md", "$changelogHeader## Unreleased\n\n### Dependency updates\n\n" +
-            "- lib 1.1.0-SNAPSHOT, with a fix.\n\n## 1.0.0\n\n- Initial.\n")
+        write(
+            "subprojects/app/CHANGELOG.md",
+            "$changelogHeader## Unreleased\n\n### Dependency updates\n\n" +
+                "- lib 1.1.0-SNAPSHOT, with a fix.\n\n## 1.0.0\n\n- Initial.\n",
+        )
         commit()
 
         prepareRelease("1.0.1-SNAPSHOT")
@@ -90,7 +98,8 @@ class PrepareReleaseTaskTest {
                 "- lib 1.1.0, with a fix.\n" +
                 "- Gradle 9.8.2. The plugin is built with this Gradle version and may not work with older ones.\n" +
                 "- ext:direct 2.0\n\n## 1.0.0\n\n- Initial.\n",
-            read("subprojects/app/CHANGELOG.md"))
+            read("subprojects/app/CHANGELOG.md"),
+        )
         assertEquals("version=1.0.1\n", read("subprojects/app/gradle.properties"))
         assertEquals("", git("status", "--porcelain", "--", "subprojects"))
     }
@@ -107,6 +116,7 @@ class PrepareReleaseTaskTest {
 
         assertEquals(
             "$changelogHeader## 1.0.1\n\n### Dependency updates\n\n- ext:direct 1.1\n\n## 1.0.0\n\n- Initial.\n",
-            read("subprojects/app/CHANGELOG.md"))
+            read("subprojects/app/CHANGELOG.md"),
+        )
     }
 }

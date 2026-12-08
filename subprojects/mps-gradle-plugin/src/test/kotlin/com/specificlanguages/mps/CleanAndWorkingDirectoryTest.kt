@@ -1,5 +1,7 @@
 package com.specificlanguages.mps
 
+import java.io.File
+import java.nio.file.Files
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -7,25 +9,27 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.nio.file.Files
 
 class CleanAndWorkingDirectoryTest {
 
     @Test
     fun `cleanMpsGenerated searches only the MPS project directories`(
         @TempDir projectDir: File,
-        @TempDir outsideDir: File
+        @TempDir outsideDir: File,
     ) {
-        projectDir.resolve("settings.gradle.kts").writeText(
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
+                rootProject.name = "clean-test"
+                include("sub", "plain")
+                project(":sub").projectDir = file("code/sub")
+                project(":plain").projectDir = file("code/plain")
+                """
+                    .trimIndent()
+            )
+        fun mpsProject(mpsProjectDirectory: String) =
             """
-            rootProject.name = "clean-test"
-            include("sub", "plain")
-            project(":sub").projectDir = file("code/sub")
-            project(":plain").projectDir = file("code/plain")
-            """.trimIndent()
-        )
-        fun mpsProject(mpsProjectDirectory: String) = """
             import com.specificlanguages.mps.MainBuild
 
             plugins {
@@ -37,10 +41,11 @@ class CleanAndWorkingDirectoryTest {
                     mpsProjectDirectory = layout.projectDirectory.dir("$mpsProjectDirectory")
                 }
             }
-        """.trimIndent()
-        projectDir.resolve("build.gradle.kts").writeText(
-            mpsProject("code") + "\n\nlayout.buildDirectory = layout.projectDirectory.dir(\"code/build\")\n"
-        )
+        """
+                .trimIndent()
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(mpsProject("code") + "\n\nlayout.buildDirectory = layout.projectDirectory.dir(\"code/build\")\n")
         projectDir.resolve("code/sub").mkdirs()
         projectDir.resolve("code/sub/build.gradle.kts").writeText(mpsProject("."))
         projectDir.resolve("code/plain").mkdirs()
@@ -73,66 +78,79 @@ class CleanAndWorkingDirectoryTest {
 
     @Test
     fun `RunAnt deletes only its default working directory`(@TempDir projectDir: File) {
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
-            rootProject.name = "run-ant-test"
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
+                rootProject.name = "run-ant-test"
 
-            dependencyResolutionManagement {
-                repositories {
-                    mavenCentral()
+                dependencyResolutionManagement {
+                    repositories {
+                        mavenCentral()
+                    }
                 }
-            }
-            """.trimIndent()
-        )
-        projectDir.resolve("build.gradle.kts").writeText(
-            """
-            import com.specificlanguages.mps.RunAnt
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.RunAnt
 
-            plugins {
-                `java-base`
-                id("com.specificlanguages.mps")
-            }
+                plugins {
+                    `java-base`
+                    id("com.specificlanguages.mps")
+                }
 
-            val antLibraries = configurations.create("antLibraries")
+                val antLibraries = configurations.create("antLibraries")
 
-            dependencies {
-                antLibraries("org.apache.ant:ant-launcher:1.10.15")
-                antLibraries("org.apache.ant:ant:1.10.15")
-            }
+                dependencies {
+                    antLibraries("org.apache.ant:ant-launcher:1.10.15")
+                    antLibraries("org.apache.ant:ant:1.10.15")
+                }
 
-            mpsDefaults {
-                mpsHome = layout.projectDirectory.dir("fake-mps")
-                javaLauncher = javaToolchains.launcherFor { }
-                antClasspath.from(antLibraries)
-            }
+                mpsDefaults {
+                    mpsHome = layout.projectDirectory.dir("fake-mps")
+                    javaLauncher = javaToolchains.launcherFor { }
+                    antClasspath.from(antLibraries)
+                }
 
-            tasks.register<RunAnt>("defaultWorkingDirectory") {
-                buildFile = layout.projectDirectory.file("build.xml")
-                targets = listOf("hello")
-            }
+                tasks.register<RunAnt>("defaultWorkingDirectory") {
+                    buildFile = layout.projectDirectory.file("build.xml")
+                    targets = listOf("hello")
+                }
 
-            tasks.register<RunAnt>("buildWorkingDirectory") {
-                buildFile = layout.projectDirectory.file("build.xml")
-                targets = listOf("hello")
-                workingDirectory = layout.buildDirectory
-            }
-            """.trimIndent()
-        )
-        projectDir.resolve("build.xml").writeText(
-            """
-            <project name="hello">
-                <target name="hello">
-                    <echo message="Hello from Ant"/>
-                </target>
-            </project>
-            """.trimIndent()
-        )
+                tasks.register<RunAnt>("buildWorkingDirectory") {
+                    buildFile = layout.projectDirectory.file("build.xml")
+                    targets = listOf("hello")
+                    workingDirectory = layout.buildDirectory
+                }
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.xml")
+            .writeText(
+                """
+                <project name="hello">
+                    <target name="hello">
+                        <echo message="Hello from Ant"/>
+                    </target>
+                </project>
+                """
+                    .trimIndent()
+            )
 
         runner(projectDir, "defaultWorkingDirectory").build()
 
         val temporaryDir = projectDir.resolve("build/tmp/defaultWorkingDirectory")
         val workFile = temporaryDir.resolve("work/previous-run.txt").also { it.writeText("") }
-        val systemFile = temporaryDir.resolve("system/cache.txt").also { it.parentFile.mkdirs(); it.writeText("") }
+        val systemFile =
+            temporaryDir.resolve("system/cache.txt").also {
+                it.parentFile.mkdirs()
+                it.writeText("")
+            }
         val buildFile = projectDir.resolve("build/keep.txt").also { it.writeText("") }
 
         runner(projectDir, "defaultWorkingDirectory", "buildWorkingDirectory").build()
@@ -142,8 +160,9 @@ class CleanAndWorkingDirectoryTest {
         assertTrue(buildFile.exists(), "$buildFile should be kept because a custom working directory is preserved")
     }
 
-    private fun runner(projectDir: File, vararg tasks: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir)
-        .withPluginClasspath()
-        .withArguments(*tasks, "--configuration-cache")
+    private fun runner(projectDir: File, vararg tasks: String): GradleRunner =
+        GradleRunner.create()
+            .withProjectDir(projectDir)
+            .withPluginClasspath()
+            .withArguments(*tasks, "--configuration-cache")
 }

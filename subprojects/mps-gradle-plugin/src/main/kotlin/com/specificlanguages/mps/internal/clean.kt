@@ -1,14 +1,14 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.MpsBuild
+import java.io.File
+import java.nio.file.Files
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.plugins.BasePlugin
 import org.gradle.language.base.plugins.LifecycleBasePlugin
-import java.io.File
-import java.nio.file.Files
 
 private const val CLEAN_MPS_GENERATED_TASK_NAME = "cleanMpsGenerated"
 
@@ -32,22 +32,25 @@ internal fun Project.registerCleanMpsGeneratedTask(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     fileSystemOperations: FileSystemOperations,
 ) {
-    val cleanMpsGeneratedTask = tasks.register(CLEAN_MPS_GENERATED_TASK_NAME) {
-        group = LifecycleBasePlugin.BUILD_GROUP
-        description = "Deletes directories with MPS-generated files (source_gen, source_gen.caches, " +
-                "classes_gen, test_gen, test_gen.caches) in the MPS projects of all MPS builds."
+    val cleanMpsGeneratedTask =
+        tasks.register(CLEAN_MPS_GENERATED_TASK_NAME) {
+            group = LifecycleBasePlugin.BUILD_GROUP
+            description =
+                "Deletes directories with MPS-generated files (source_gen, source_gen.caches, " +
+                    "classes_gen, test_gen, test_gen.caches) in the MPS projects of all MPS builds."
 
-        val mpsProjectDirectories = provider { mpsBuilds.map { it.mpsProjectDirectory.get().asFile }.toSet() }
-        val buildDirectory = layout.buildDirectory.asFile
-        val subprojectDirectories = subprojects.map { it.projectDir }.toSet()
-        doLast {
-            val generatedDirs = allGeneratedDirs(
-                mpsProjectDirectories.get(),
-                subprojectDirectories + buildDirectory.get()
-            )
-            fileSystemOperations.delete { delete(generatedDirs) }
+            val mpsProjectDirectories = provider { mpsBuilds.map { it.mpsProjectDirectory.get().asFile }.toSet() }
+            val buildDirectory = layout.buildDirectory.asFile
+            val subprojectDirectories = subprojects.map { it.projectDir }.toSet()
+            doLast {
+                val generatedDirs =
+                    allGeneratedDirs(
+                        mpsProjectDirectories.get(),
+                        subprojectDirectories + buildDirectory.get(),
+                    )
+                fileSystemOperations.delete { delete(generatedDirs) }
+            }
         }
-    }
 
     tasks.named(BasePlugin.CLEAN_TASK_NAME) {
         dependsOn(cleanMpsGeneratedTask)
@@ -68,8 +71,10 @@ private fun allGeneratedDirs(roots: Set<File>, excludedDirs: Set<File>): Set<Fil
         val files = top.listFiles() ?: continue
 
         val dirs = files.filter { file ->
-            !file.name.startsWith(".") && file !in excludedDirs &&
-                    !Files.isSymbolicLink(file.toPath()) && file.isDirectory
+            !file.name.startsWith(".") &&
+                file !in excludedDirs &&
+                !Files.isSymbolicLink(file.toPath()) &&
+                file.isDirectory
         }
         for (dir in dirs) {
             if (dir.name in dirsToFind) {

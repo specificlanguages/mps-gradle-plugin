@@ -1,22 +1,21 @@
 package com.specificlanguages.jbrtoolchain
 
+import javax.inject.Inject
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.provider.Provider
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.jvm.toolchain.JavaToolchainSpec
-import javax.inject.Inject
 
 @Suppress("Unused", "CanBeParameter")
 abstract class JbrToolchainExtension(val spec: Provider<JavaToolchainSpec>) {
-    @get:Inject
-    abstract val javaToolchainService: JavaToolchainService
+    @get:Inject abstract val javaToolchainService: JavaToolchainService
 
     val javaLauncher = spec.flatMap(javaToolchainService::launcherFor)
 
     /**
-     * Makes [configuration] resolve JBR distributions (`com.jetbrains.jdk` modules) to the archive for [platform].
-     * This applies both to JBRs declared directly and to JBRs reached through a marker artifact such as
+     * Makes [configuration] resolve JBR distributions (`com.jetbrains.jdk` modules) to the archive for [platform]. This
+     * applies both to JBRs declared directly and to JBRs reached through a marker artifact such as
      * `com.jetbrains.mps:mps-jbr`.
      */
     fun selectPlatform(configuration: Configuration, platform: JbrPlatform) {
@@ -36,6 +35,5 @@ abstract class JbrToolchainExtension(val spec: Provider<JavaToolchainSpec>) {
         }
     }
 
-    private fun isJbrDistribution(selector: ModuleComponentSelector): Boolean =
-        selector.group == "com.jetbrains.jdk"
+    private fun isJbrDistribution(selector: ModuleComponentSelector): Boolean = selector.group == "com.jetbrains.jdk"
 }

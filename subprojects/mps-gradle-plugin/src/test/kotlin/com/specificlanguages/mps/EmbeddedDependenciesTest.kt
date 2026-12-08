@@ -1,5 +1,8 @@
 package com.specificlanguages.mps
 
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
@@ -9,9 +12,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /**
  * Project `:a` embeds project `:b` and an external library `com.example:embeddedExt`, and depends on an external
@@ -19,8 +19,7 @@ import java.util.zip.ZipOutputStream
  */
 class EmbeddedDependenciesTest {
 
-    @TempDir
-    lateinit var projectDir: File
+    @TempDir lateinit var projectDir: File
 
     @BeforeEach
     fun setUp() {
@@ -29,13 +28,17 @@ class EmbeddedDependenciesTest {
             writeZip(repoDir.resolve("com/example/$name/1.0/$name-1.0.zip"), "$name/marker.txt")
         }
 
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
                 include("a", "b")
-            """.trimIndent()
-        )
+                """
+                    .trimIndent()
+            )
 
-        val common = """
+        val common =
+            """
             repositories {
                 maven {
                     url = uri("${repoDir.toURI()}")
@@ -45,11 +48,14 @@ class EmbeddedDependenciesTest {
 
             // Avoids resolving MPS to compute the dependencies of RunAnt tasks.
             mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
-        """.trimIndent()
+        """
+                .trimIndent()
 
         projectDir.resolve("b").mkdirs()
-        projectDir.resolve("b/build.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .writeText(
+                """
                 import com.specificlanguages.mps.MainBuild
 
                 plugins {
@@ -68,12 +74,15 @@ class EmbeddedDependenciesTest {
                         buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
                     }
                 }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
         projectDir.resolve("a").mkdirs()
-        projectDir.resolve("a/build.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .writeText(
+                """
                 import com.specificlanguages.mps.MainBuild
 
                 plugins {
@@ -106,8 +115,9 @@ class EmbeddedDependenciesTest {
                         }
                     }
                 }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
     }
 
     @Test
@@ -116,8 +126,10 @@ class EmbeddedDependenciesTest {
 
         assertNotNull(result.task(":b:setup"), ":b:setup should run")
         assertNull(result.task(":b:assembleBLibs"), ":b:assembleBLibs should not run")
-        assertThat(projectDir.resolve("a/build/dependencies").list()!!.toList(),
-            containsInAnyOrder("bExt", "embeddedExt", "apiExt"))
+        assertThat(
+            projectDir.resolve("a/build/dependencies").list()!!.toList(),
+            containsInAnyOrder("bExt", "embeddedExt", "apiExt"),
+        )
     }
 
     @Test
@@ -149,10 +161,8 @@ class EmbeddedDependenciesTest {
         }
     }
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir)
-        .withPluginClasspath()
-        .withArguments(*arguments)
+    private fun runner(vararg arguments: String): GradleRunner =
+        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 
     private fun writeZip(file: File, entryName: String) {
         file.parentFile.mkdirs()

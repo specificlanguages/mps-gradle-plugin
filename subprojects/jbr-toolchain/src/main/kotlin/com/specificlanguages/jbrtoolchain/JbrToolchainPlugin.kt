@@ -15,10 +15,11 @@ abstract class JbrToolchainPlugin : Plugin<Project> {
             val jbrConfig = configurations.register("jbr")
 
             val toolchainSpecFactory = objects.newInstance(ToolchainSpecFactory::class.java)
-            val jbrSpec = MpsPlatformCachePlugin.getMpsPlatformCache(project).getJbrRoot(jbrConfig).map {
-                val javaHome = jbrPlatform.getJavaHomeFromExtractedDirectory(it)
-                toolchainSpecFactory.fromJavaHome(javaHome)
-            }
+            val jbrSpec =
+                MpsPlatformCachePlugin.getMpsPlatformCache(project).getJbrRoot(jbrConfig).map {
+                    val javaHome = jbrPlatform.getJavaHomeFromExtractedDirectory(it)
+                    toolchainSpecFactory.fromJavaHome(javaHome)
+                }
 
             val jbrToolchain = extensions.create("jbrToolchain", JbrToolchainExtension::class.java, jbrSpec)
 

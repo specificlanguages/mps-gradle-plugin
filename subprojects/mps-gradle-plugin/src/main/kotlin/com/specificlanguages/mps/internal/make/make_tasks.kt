@@ -12,6 +12,7 @@ import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.buildSolutionDescriptors
 import com.specificlanguages.mps.internal.isModuleDescriptor
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
+import java.util.concurrent.Callable
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -24,8 +25,6 @@ import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
-import java.io.File
-import java.util.concurrent.Callable
 
 internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
 
@@ -48,7 +47,12 @@ internal fun Project.configureMakeTasks(
     configureMakeTaskDefaults(mpsDefaults, libraries)
     val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mpsBuilds, optIn, libraries, moduleGraph)
     configureModuleCycleMakeTasks(
-        mpsBuilds, optIn, moduleGraph, generateBuildScriptsTask, bundledDependencies, mpsDefaults,
+        mpsBuilds,
+        optIn,
+        moduleGraph,
+        generateBuildScriptsTask,
+        bundledDependencies,
+        mpsDefaults,
     )
     optIn.whenRequested {
         generateBuildScriptsTask.configure {
@@ -63,14 +67,15 @@ internal fun Project.configureMakeTasks(
 }
 
 private fun Project.configureMakeTaskDefaults(mpsDefaults: MpsDefaultsExtension, libraries: MpsLibraries) {
-    val mpsMakeWorkerConfiguration = configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
-        isCanBeConsumed = false
-        isTransitive = false
+    val mpsMakeWorkerConfiguration =
+        configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
+            isCanBeConsumed = false
+            isTransitive = false
 
-        defaultDependencies {
-            add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY))
+            defaultDependencies {
+                add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY))
+            }
         }
-    }
 
     val makeWorkerSlot = registerMakeWorkerSlot(project)
     tasks.withType(MakeTask::class.java).configureEach {
@@ -93,26 +98,29 @@ private fun Project.registerGenerateBuildScriptsTask(
     libraries: MpsLibraries,
     moduleGraph: Provider<ModuleGraph>,
 ): TaskProvider<MakeBuildSolutions> {
-    val generateBuildScriptsTask = tasks.register("generateBuildScripts", MakeBuildSolutions::class.java) {
-        group = LifecycleBasePlugin.BUILD_GROUP
-        description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
+    val generateBuildScriptsTask =
+        tasks.register("generateBuildScripts", MakeBuildSolutions::class.java) {
+            group = LifecycleBasePlugin.BUILD_GROUP
+            description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
 
-        val otherProjects = libraries.gradleProjectDependencyBuildSolutions
-        dependsOn(libraries.setupTask, otherProjects)
-        if (!optIn.requested) {
-            doNotTrackState("The Ant build scripts are declared only after mpsDefaults.makeModulesSeparately()")
+            val otherProjects = libraries.gradleProjectDependencyBuildSolutions
+            dependsOn(libraries.setupTask, otherProjects)
+            if (!optIn.requested) {
+                doNotTrackState("The Ant build scripts are declared only after mpsDefaults.makeModulesSeparately()")
+            }
+
+            val buildSolutions = provider { buildSolutionDescriptors(mpsBuilds) }
+            buildSolutionDescriptors.from(buildSolutions)
+            modulesToLoad.from(
+                moduleGraph.zip(buildSolutions, ModuleGraph::dependencies),
+                otherProjects.map { it.filter(::isModuleDescriptor) },
+            )
+            outputDirectories.from(
+                moduleGraph.zip(buildSolutions) { graph, files ->
+                    outputDirectoriesOf(graph.modulesOf(files))
+                }
+            )
         }
-
-        val buildSolutions = provider { buildSolutionDescriptors(mpsBuilds) }
-        buildSolutionDescriptors.from(buildSolutions)
-        modulesToLoad.from(
-            moduleGraph.zip(buildSolutions, ModuleGraph::dependencies),
-            otherProjects.map { it.filter(::isModuleDescriptor) },
-        )
-        outputDirectories.from(moduleGraph.zip(buildSolutions) { graph, files ->
-            outputDirectoriesOf(graph.modulesOf(files))
-        })
-    }
 
     mpsBuilds.configureEach {
         antTasks().forEach { it.configure { dependsOn(generateBuildScriptsTask) } }
@@ -151,22 +159,30 @@ private fun Project.configureModuleCycleMakeTasks(
         val read = gradleFileReader(providers, objects)
         val makeTasks = planModuleCycleMakeTasks(builds, buildSolutions, graph, pathVariables, read)
         val buildSolutionMakeTask = planBuildSolutionMakeTask(buildSolutions, graph, pathVariables, read)
-        makeTasksByBuild = registerMakeTasks(
-            tasks, objects, makeTasks, buildSolutionMakeTask, generateBuildScriptsTask, bundledDependencies,
-        )
+        makeTasksByBuild =
+            registerMakeTasks(
+                tasks,
+                objects,
+                makeTasks,
+                buildSolutionMakeTask,
+                generateBuildScriptsTask,
+                bundledDependencies,
+            )
     }
 
     mpsBuilds.configureEach {
         val build = this
         generateTask.configure {
-            dependsOn(Callable {
-                if (optIn.requested) {
-                    // The build solutions are made by generateBuildScripts.
-                    makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask
-                } else {
-                    listOf(build.antGenerateTask)
+            dependsOn(
+                Callable {
+                    if (optIn.requested) {
+                        // The build solutions are made by generateBuildScripts.
+                        makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask
+                    } else {
+                        listOf(build.antGenerateTask)
+                    }
                 }
-            })
+            )
         }
     }
 }
@@ -188,10 +204,12 @@ internal fun registerMakeTasks(
     generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
 ): Map<String, List<TaskProvider<MakeModuleCycle>>> {
-    val context = MakeTaskContext(
-        makeTasks.flatMap { it.cycle.modules + it.cycle.dependencies } +
-                buildSolutionMakeTask.buildSolutions + buildSolutionMakeTask.dependencies,
-    )
+    val context =
+        MakeTaskContext(
+            makeTasks.flatMap { it.cycle.modules + it.cycle.dependencies } +
+                buildSolutionMakeTask.buildSolutions +
+                buildSolutionMakeTask.dependencies
+        )
     val sources = SourceFileCollections(objects)
     generateBuildScriptsTask.configure {
         declare(makeTaskFiles(buildSolutionMakeTask, context), sources)
@@ -199,7 +217,7 @@ internal fun registerMakeTasks(
     val taskByCycle = makeTasks.associate { makeTask ->
         val files = makeTaskFiles(makeTask, context)
         makeTask.cycle to
-                registerMakeTask(tasks, makeTask, files, sources, generateBuildScriptsTask, bundledDependencies)
+            registerMakeTask(tasks, makeTask, files, sources, generateBuildScriptsTask, bundledDependencies)
     }
     for ((cycle, task) in taskByCycle) {
         task.configure { dependsOn(cycle.cyclesBefore.map(taskByCycle::getValue)) }
@@ -231,12 +249,16 @@ private fun registerMakeTask(
 
         if (cycle.loadsModulesMadeElsewhere) dependsOn(generateBuildScriptsTask)
         val moduleDirectories = (cycle.modules + cycle.dependencies).map { it.moduleDirectory().toFile() }
-        dependsOn(Callable {
-            bundledDependencies.filter { dependency ->
-                val destination = dependency.destinationDir.orNull?.asFile ?: return@filter false
-                moduleDirectories.any(destination::startsWith)
-            }.map { it.resolveTask }
-        })
+        dependsOn(
+            Callable {
+                bundledDependencies
+                    .filter { dependency ->
+                        val destination = dependency.destinationDir.orNull?.asFile ?: return@filter false
+                        moduleDirectories.any(destination::startsWith)
+                    }
+                    .map { it.resolveTask }
+            }
+        )
     }
 }
 
@@ -266,16 +288,22 @@ private fun MakeTask.declare(files: MakeTaskFiles, sources: SourceFileCollection
 private class SourceFileCollections(private val objects: ObjectFactory) {
     private val byModule = mutableMapOf<String, FileCollection>()
 
-    fun of(sources: ModuleSourceFiles): FileCollection = byModule.getOrPut(sources.moduleId) {
-        objects.fileCollection().from(sources.locations.map { location ->
-            when (location) {
-                is SourceJar -> location.file
-                is SourceDirectory -> objects.fileTree().from(location.file).apply {
-                    location.excludes.forEach { exclude(it) }
-                }
-            }
-        })
-    }
+    fun of(sources: ModuleSourceFiles): FileCollection =
+        byModule.getOrPut(sources.moduleId) {
+            objects
+                .fileCollection()
+                .from(
+                    sources.locations.map { location ->
+                        when (location) {
+                            is SourceJar -> location.file
+                            is SourceDirectory ->
+                                objects.fileTree().from(location.file).apply {
+                                    location.excludes.forEach { exclude(it) }
+                                }
+                        }
+                    }
+                )
+        }
 }
 
 /** Lets one make task at a time run across the build. */

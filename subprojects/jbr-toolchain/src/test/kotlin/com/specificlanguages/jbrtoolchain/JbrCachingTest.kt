@@ -1,5 +1,7 @@
 package com.specificlanguages.jbrtoolchain
 
+import java.io.File
+import java.util.Properties
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
@@ -7,8 +9,6 @@ import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.util.Properties
 
 class JbrCachingTest {
     companion object {
@@ -17,8 +17,10 @@ class JbrCachingTest {
 
     @Test
     fun `getJbrRoot caches official JBR jbr_jcef`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.jbr-toolchain")
             }
@@ -36,14 +38,16 @@ class JbrCachingTest {
                     println("JBR root: ${'$'}{jbrRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printJbrRoot")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printJbrRoot")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printJbrRoot")?.outcome)
 
@@ -54,15 +58,17 @@ class JbrCachingTest {
         assertThat(
             "JBR root should be in mps-platform-cache/jbr_jcef folder",
             jbrRoot,
-            containsString("mps-platform-cache${File.separator}jbr_jcef${File.separator}$JBR_VERSION")
+            containsString("mps-platform-cache${File.separator}jbr_jcef${File.separator}$JBR_VERSION"),
         )
         assertTrue(File(jbrRoot).isDirectory, "JBR root should be a directory: $jbrRoot")
     }
 
     @Test
     fun `getJbrRoot caches official JBR jbr`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.jbr-toolchain")
             }
@@ -80,14 +86,16 @@ class JbrCachingTest {
                     println("JBR root: ${'$'}{jbrRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printJbrRoot")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printJbrRoot")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printJbrRoot")?.outcome)
 
@@ -98,7 +106,7 @@ class JbrCachingTest {
         assertThat(
             "JBR root should be in mps-platform-cache/jbr folder",
             jbrRoot,
-            containsString("mps-platform-cache${File.separator}jbr${File.separator}$JBR_VERSION")
+            containsString("mps-platform-cache${File.separator}jbr${File.separator}$JBR_VERSION"),
         )
     }
 
@@ -124,11 +132,14 @@ class JbrCachingTest {
                 </dependency>
               </dependencies>
             </project>
-            """.trimIndent()
+            """
+                .trimIndent()
         )
 
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.jbr-toolchain")
             }
@@ -149,14 +160,16 @@ class JbrCachingTest {
                     println("JBR root: ${'$'}{jbrRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printJbrRoot")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printJbrRoot")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printJbrRoot")?.outcome)
 
@@ -167,7 +180,7 @@ class JbrCachingTest {
         assertThat(
             "JBR reached through a marker should be cached under its own coordinates",
             jbrRoot,
-            containsString("mps-platform-cache${File.separator}jbr_jcef${File.separator}$JBR_VERSION")
+            containsString("mps-platform-cache${File.separator}jbr_jcef${File.separator}$JBR_VERSION"),
         )
         assertTrue(File(jbrRoot).isDirectory, "JBR root should be a directory: $jbrRoot")
     }
@@ -177,8 +190,9 @@ class JbrCachingTest {
         val projectDirs = listOf(project1Dir, project2Dir)
 
         for (dir in projectDirs) {
-            dir.resolve("build.gradle.kts").writeText(
-                """
+            dir.resolve("build.gradle.kts")
+                .writeText(
+                    """
                 plugins {
                     id("com.specificlanguages.jbr-toolchain")
                 }
@@ -196,8 +210,9 @@ class JbrCachingTest {
                 
                     }
                 }
-                """.trimIndent()
-            )
+                """
+                        .trimIndent()
+                )
 
             dir.resolve("gradle.properties").outputStream().use {
                 val gradleProperties = Properties()
@@ -207,22 +222,23 @@ class JbrCachingTest {
         }
 
         val javaHomes = projectDirs.map { projectDir ->
-            val result = GradleRunner.create()
-                .withProjectDir(projectDir)
-                .withArguments(":printJavaHome")
-                .withPluginClasspath()
-                .build()
+            val result =
+                GradleRunner.create()
+                    .withProjectDir(projectDir)
+                    .withArguments(":printJavaHome")
+                    .withPluginClasspath()
+                    .build()
 
             assertEquals(
                 TaskOutcome.SUCCESS,
                 result.task(":printJavaHome")?.outcome,
-                "$projectDir outcome of :printJavaHome"
+                "$projectDir outcome of :printJavaHome",
             )
 
             val javaHomeMatch = Regex("^Java home:(.*)$", RegexOption.MULTILINE).find(result.output)
             assertTrue(
                 javaHomeMatch != null,
-                "$projectDir output should contain 'Java home:' but was: ${result.output}"
+                "$projectDir output should contain 'Java home:' but was: ${result.output}",
             )
 
             javaHomeMatch!!.groupValues[1]

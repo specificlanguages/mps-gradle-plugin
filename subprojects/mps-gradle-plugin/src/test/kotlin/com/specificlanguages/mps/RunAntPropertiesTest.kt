@@ -1,41 +1,42 @@
 package com.specificlanguages.mps
 
+import java.io.File
+import java.util.Properties
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.util.Properties
 
-/**
- * Runs a real Ant through [RunAnt] with a build file that echoes the properties it sees.
- */
+/** Runs a real Ant through [RunAnt] with a build file that echoes the properties it sees. */
 class RunAntPropertiesTest {
 
-    @TempDir
-    lateinit var projectDir: File
+    @TempDir lateinit var projectDir: File
 
     @BeforeEach
     fun setUp() {
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
-            rootProject.name = "run-ant-properties-test"
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
+                rootProject.name = "run-ant-properties-test"
 
-            dependencyResolutionManagement {
-                repositories {
-                    mavenCentral()
+                dependencyResolutionManagement {
+                    repositories {
+                        mavenCentral()
+                    }
                 }
-            }
-            """.trimIndent()
-        )
+                """
+                    .trimIndent()
+            )
     }
 
     @Test
     fun `path and value properties reach Ant without being passed on the command line`() {
         writeBuild(
-            taskConfiguration = """
+            taskConfiguration =
+                """
                 pathProperties.put("my.path", layout.projectDirectory.dir("some/dir").asFile)
                 valueProperties.put("my.value", "hello")
             """,
@@ -45,10 +46,13 @@ class RunAntPropertiesTest {
         val output = runner("echoProperties", "--info").build().output
         val lines = output.lines().map { it.trim() }
 
-        assertThat(lines, hasItems(
-            "[echo] my.path=${projectDir.canonicalFile.resolve("some/dir").path}",
-            "[echo] my.value=hello",
-        ))
+        assertThat(
+            lines,
+            hasItems(
+                "[echo] my.path=${projectDir.canonicalFile.resolve("some/dir").path}",
+                "[echo] my.value=hello",
+            ),
+        )
         assertThat(output, not(containsString("-Dmy.path=")))
         assertThat(output, not(containsString("-Dmy.value=")))
         val antCommandLine = lines.single { it.contains("org.apache.tools.ant.launch.Launcher") }
@@ -59,11 +63,13 @@ class RunAntPropertiesTest {
     fun `values reach Ant verbatim, also in antcall without inherited properties`() {
         val awkwardValue = """C:\dir\sub key=value: #not a comment ${'$'}{not.expanded} Žluťoučký kůň"""
         writeBuild(
-            taskConfiguration = """
+            taskConfiguration =
+                """
                 valueProperties.put("my.value", ${kotlinString(awkwardValue)})
             """,
             echoedProperties = emptyList(),
-            extraTargets = """
+            extraTargets =
+                """
                 <target name="dump">
                     <echoproperties destfile="${'$'}{basedir}/main.properties" prefix="my."/>
                     <antcall target="dumpInAntcall" inheritall="false"/>
@@ -86,14 +92,16 @@ class RunAntPropertiesTest {
         projectDir.resolve("libs/libA/marker.txt").apply { parentFile.mkdirs() }.writeText("A")
         projectDir.resolve("libs/libB/marker.txt").apply { parentFile.mkdirs() }.writeText("B")
         writeBuild(
-            taskConfiguration = """
+            taskConfiguration =
+                """
                 artifactsDirectories.from(extractLibs.flatMap { it.destinationDirectory }.map { dir ->
                     dir.asFile.listFiles()!!.filter { it.isDirectory }
                 })
                 pathProperties.put("artifacts.libB", layout.projectDirectory.dir("override").asFile)
             """,
             echoedProperties = listOf("artifacts.libA", "artifacts.libB"),
-            extraBuildScript = """
+            extraBuildScript =
+                """
                 val extractLibs = tasks.register<Sync>("extractLibs") {
                     from("libs")
                     into(layout.buildDirectory.dir("libs"))
@@ -104,10 +112,13 @@ class RunAntPropertiesTest {
         val lines = runner("echoProperties").build().output.lines().map { it.trim() }
 
         val root = projectDir.canonicalFile
-        assertThat(lines, hasItems(
-            "[echo] artifacts.libA=${root.resolve("build/libs/libA").path}",
-            "[echo] artifacts.libB=${root.resolve("override").path}",
-        ))
+        assertThat(
+            lines,
+            hasItems(
+                "[echo] artifacts.libA=${root.resolve("build/libs/libA").path}",
+                "[echo] artifacts.libB=${root.resolve("override").path}",
+            ),
+        )
     }
 
     private fun loadProperties(name: String): Properties =
@@ -124,8 +135,10 @@ class RunAntPropertiesTest {
         targets: List<String> = listOf("echo"),
         extraBuildScript: String = "",
     ) {
-        projectDir.resolve("build.gradle.kts").writeText(
-            """
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             import com.specificlanguages.mps.RunAnt
 
             plugins {
@@ -153,24 +166,29 @@ class RunAntPropertiesTest {
                 targets = listOf(${targets.joinToString { "\"$it\"" }})
                 ${taskConfiguration.trimIndent().replaceIndent("                ").trimStart()}
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
         val echoes = echoedProperties.joinToString("\n") { """        <echo message="$it=${'$'}{$it}"/>""" }
-        projectDir.resolve("build.xml").writeText(
-            """
+        projectDir
+            .resolve("build.xml")
+            .writeText(
+                """
             |<project name="echo">
             |    <target name="echo">
             |$echoes
             |    </target>
             |$extraTargets
             |</project>
-            """.trimMargin()
-        )
+            """
+                    .trimMargin()
+            )
     }
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir)
-        .withPluginClasspath()
-        .withArguments(*arguments, "--configuration-cache")
+    private fun runner(vararg arguments: String): GradleRunner =
+        GradleRunner.create()
+            .withProjectDir(projectDir)
+            .withPluginClasspath()
+            .withArguments(*arguments, "--configuration-cache")
 }

@@ -4,8 +4,8 @@ import java.io.File
 import java.util.UUID
 
 /**
- * A small MPS project to write into a directory: solutions and languages with one model each, a build solution with
- * the MPS build projects of [MpsBuildProject], and a Gradle build that makes the modules separately with [FakeMps].
+ * A small MPS project to write into a directory: solutions and languages with one model each, a build solution with the
+ * MPS build projects of [MpsBuildProject], and a Gradle build that makes the modules separately with [FakeMps].
  * Solutions and languages belong to [MpsBuildProject.MAIN], test solutions to [MpsBuildProject.TESTS]. Test solutions
  * have the tests facet.
  *
@@ -20,12 +20,16 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
         val mpsBuildProject: MpsBuildProject = MpsBuildProject.MAIN,
     ) {
         enum class Kind(val directory: String, val extension: String) {
-            SOLUTION("solutions", "msd"), LANGUAGE("languages", "mpl")
+            SOLUTION("solutions", "msd"),
+            LANGUAGE("languages", "mpl"),
         }
 
         val uuid: UUID = UUID.nameUUIDFromBytes(name.toByteArray())
-        val directory get() = "${kind.directory}/$name"
-        val descriptor get() = "$directory/$name.${kind.extension}"
+        val directory
+            get() = "${kind.directory}/$name"
+
+        val descriptor
+            get() = "$directory/$name.${kind.extension}"
     }
 
     private val modules = mutableListOf<Module>()
@@ -66,14 +70,19 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
         projectDir.resolve(buildSolution.descriptor).write(descriptor(buildSolution))
         projectDir.resolve("${buildSolution.directory}/models/$BUILD_SOLUTION.mps").write(buildModel())
         projectDir.resolve(".mps/modules.xml").write(moduleList(modules + buildSolution))
-        projectDir.resolve("settings.gradle.kts").write(
-            """
+        projectDir
+            .resolve("settings.gradle.kts")
+            .write(
+                """
             rootProject.name = "scenario"
             buildCache { local { directory = file("${buildCache.invariantSeparatorsPath}") } }
-            """.trimIndent()
-        )
-        projectDir.resolve("build.gradle.kts").write(
             """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.gradle.kts")
+            .write(
+                """
             import com.specificlanguages.mps.MainBuild
             import com.specificlanguages.mps.TestBuild
 
@@ -106,8 +115,9 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
             }
 
             mpsDefaults { makeModulesSeparately() }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
     }
 
     private fun File.write(text: String) {
@@ -116,17 +126,18 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
     }
 
     private fun descriptor(module: Module): String {
-        val dependencies = module.dependsOn.joinToString("\n") { name ->
-            val dependency = modules.single { it.name == name }
-            """    <dependency reexport="false">${dependency.uuid}(${dependency.name})</dependency>"""
-        }
-        val header = when (module.kind) {
-            Module.Kind.SOLUTION -> """<solution name="${module.name}" uuid="${module.uuid}" moduleVersion="0">"""
-            Module.Kind.LANGUAGE ->
-                """<language namespace="${module.name}" uuid="${module.uuid}" languageVersion="0" moduleVersion="0">"""
-        }
-        val testsFacet =
-            if (module.mpsBuildProject == MpsBuildProject.TESTS) "\n    <facet type=\"tests\" />" else ""
+        val dependencies =
+            module.dependsOn.joinToString("\n") { name ->
+                val dependency = modules.single { it.name == name }
+                """    <dependency reexport="false">${dependency.uuid}(${dependency.name})</dependency>"""
+            }
+        val header =
+            when (module.kind) {
+                Module.Kind.SOLUTION -> """<solution name="${module.name}" uuid="${module.uuid}" moduleVersion="0">"""
+                Module.Kind.LANGUAGE ->
+                    """<language namespace="${module.name}" uuid="${module.uuid}" languageVersion="0" moduleVersion="0">"""
+            }
+        val testsFacet = if (module.mpsBuildProject == MpsBuildProject.TESTS) "\n    <facet type=\"tests\" />" else ""
         return """
             |<?xml version="1.0" encoding="UTF-8"?>
             |$header
@@ -144,7 +155,8 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
             |$dependencies
             |  </dependencies>
             |</${module.kind.name.lowercase()}>
-            |""".trimMargin()
+            |"""
+            .trimMargin()
     }
 
     private fun modelXml(name: String): String =
@@ -156,12 +168,14 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
           <imports />
           <registry />
         </model>
-        """.trimIndent() + "\n"
+        """
+            .trimIndent() + "\n"
 
     private fun moduleList(modules: List<Module>): String {
-        val paths = modules.joinToString("\n") {
-            """      <modulePath path="${'$'}PROJECT_DIR${'$'}/${it.descriptor}" folder="" />"""
-        }
+        val paths =
+            modules.joinToString("\n") {
+                """      <modulePath path="${'$'}PROJECT_DIR${'$'}/${it.descriptor}" folder="" />"""
+            }
         return """
             |<?xml version="1.0" encoding="UTF-8"?>
             |<project version="4">
@@ -171,12 +185,11 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
             |    </projectModules>
             |  </component>
             |</project>
-            |""".trimMargin()
+            |"""
+            .trimMargin()
     }
 
-    /**
-     * The build model with the MPS build projects of [MpsBuildProject], which list the modules that belong to them.
-     */
+    /** The build model with the MPS build projects of [MpsBuildProject], which list the modules that belong to them. */
     private fun buildModel(): String {
         lastId = 0
         return """
@@ -228,7 +241,8 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
             |  </registry>
             |${MpsBuildProject.entries.joinToString("\n") { mpsBuildProject(it) }}
             |</model>
-            |""".trimMargin()
+            |"""
+            .trimMargin()
     }
 
     /**
@@ -236,7 +250,10 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
      * the module tests plugin and has generator and Java options.
      */
     private fun mpsBuildProject(project: MpsBuildProject): String {
-        val settings = if (project != MpsBuildProject.TESTS) "" else """
+        val settings =
+            if (project != MpsBuildProject.TESTS) ""
+            else
+                """
             |
             |    <node concept="tp" id="${nextId()}" role="pl" />
             |    <node concept="go" id="${nextId()}" role="pa">
@@ -245,16 +262,21 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
             |    </node>
             |    <node concept="jo" id="${nextId()}" role="pa">
             |      <property role="jl" value="$TESTS_JAVA_LEVEL" />
-            |    </node>""".trimMargin()
-        val buildModules = modules.filter { it.mpsBuildProject == project }.joinToString("\n") { module ->
-            val concept = if (module.kind == Module.Kind.LANGUAGE) "l" else "s"
-            val path = compositePath(module.descriptor.split('/'), role = "e")
-            """
+            |    </node>"""
+                    .trimMargin()
+        val buildModules =
+            modules
+                .filter { it.mpsBuildProject == project }
+                .joinToString("\n") { module ->
+                    val concept = if (module.kind == Module.Kind.LANGUAGE) "l" else "s"
+                    val path = compositePath(module.descriptor.split('/'), role = "e")
+                    """
             |      <node concept="$concept" id="${nextId()}" role="gm">
             |        <property role="nn" value="${module.name}" />
             |        <node concept="b" id="${nextId()}" role="ap">$path</node>
-            |      </node>""".trimMargin()
-        }
+            |      </node>"""
+                        .trimMargin()
+                }
         return """
             |  <node concept="p" id="${nextId()}">
             |    <property role="nn" value="${project.buildName}" />
@@ -264,7 +286,8 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
             |      <property role="nn" value="modules" />
             |$buildModules
             |    </node>
-            |  </node>""".trimMargin()
+            |  </node>"""
+            .trimMargin()
     }
 
     /** A `BuildCompositePath` with [segments] in role [role], each further segment the tail of the one before. */

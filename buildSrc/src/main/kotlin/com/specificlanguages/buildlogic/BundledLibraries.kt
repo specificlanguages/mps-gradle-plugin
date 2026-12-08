@@ -7,10 +7,13 @@ import org.gradle.api.artifacts.ProjectDependency
 const val BUNDLED_CONFIGURATION_NAME = "bundled"
 
 /**
- * The library projects bundled into this project's jar, or none if it does not apply the bundled-libraries
- * convention.
+ * The library projects bundled into this project's jar, or none if it does not apply the bundled-libraries convention.
  */
 val Project.bundledLibraries: List<Project>
-    get() = configurations.findByName(BUNDLED_CONFIGURATION_NAME)?.dependencies.orEmpty()
-        .filterIsInstance<ProjectDependency>()
-        .map { project(it.path) }
+    get() =
+        configurations
+            .findByName(BUNDLED_CONFIGURATION_NAME)
+            ?.dependencies
+            .orEmpty()
+            .filterIsInstance<ProjectDependency>()
+            .map { project(it.path) }

@@ -1,9 +1,9 @@
 package com.specificlanguages.mpsplatformcache
 
+import java.io.File
 import org.apache.tools.ant.Project
 import org.apache.tools.ant.taskdefs.Tar
 import org.apache.tools.ant.taskdefs.Zip
-import java.io.File
 
 /**
  * Creates the directory of module [group]:[artifact]:[version] in the Maven repository at [repo], with a POM that has
@@ -12,16 +12,19 @@ import java.io.File
 internal fun createTestModule(repo: File, group: String, artifact: String, version: String): File {
     val moduleDir = repo.resolve("${group.replace('.', '/')}/$artifact/$version")
     moduleDir.mkdirs()
-    moduleDir.resolve("$artifact-$version.pom").writeText(
-        """
+    moduleDir
+        .resolve("$artifact-$version.pom")
+        .writeText(
+            """
         <project>
             <modelVersion>4.0.0</modelVersion>
             <groupId>$group</groupId>
             <artifactId>$artifact</artifactId>
             <version>$version</version>
         </project>
-        """.trimIndent()
-    )
+        """
+                .trimIndent()
+        )
     return moduleDir
 }
 

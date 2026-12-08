@@ -16,9 +16,10 @@ val worker: SourceSet = sourceSets.create("worker")
 // dependencies, compiled for both and packaged into the plugin jar.
 val protocol: SourceSet = sourceSets.create("protocol")
 
-val mpsForWorkerCompilation: Configuration = configurations.create("mpsForWorkerCompilation") {
-    isCanBeConsumed = false
-}
+val mpsForWorkerCompilation: Configuration =
+    configurations.create("mpsForWorkerCompilation") {
+        isCanBeConsumed = false
+    }
 
 // Optional dependencies are compileOnly but the tests exercise the integrations they enable.
 configurations.testImplementation.configure { extendsFrom(configurations.compileOnly.get()) }
@@ -34,9 +35,13 @@ dependencies {
     compileOnly(libs.mbeddr.plugin)
 
     mpsForWorkerCompilation(libs.mps.worker.compilation) { artifact { type = "zip" } }
-    "workerCompileOnly"(files(provider {
-        zipTree(mpsForWorkerCompilation.singleFile).matching { include("lib/*.jar") }
-    }))
+    "workerCompileOnly"(
+        files(
+            provider {
+                zipTree(mpsForWorkerCompilation.singleFile).matching { include("lib/*.jar") }
+            }
+        )
+    )
     "workerCompileOnly"(libs.mps.project.loader) { isTransitive = false }
     "workerCompileOnly"(protocol.output)
     compileOnly(protocol.output)
@@ -75,10 +80,11 @@ tasks.shadowJar {
 
 // The project-loader dependency that the `mpsMakeWorker` configuration declares by default.
 val workerPropertiesDirectory = layout.buildDirectory.dir("generated/worker-properties")
-val generateWorkerProperties by tasks.registering(WriteProperties::class) {
-    destinationFile = workerPropertiesDirectory.map { it.file("com/specificlanguages/mps/worker.properties") }
-    property("projectLoader", libs.mps.project.loader.map { "${it.module}:${it.version}" })
-}
+val generateWorkerProperties by
+    tasks.registering(WriteProperties::class) {
+        destinationFile = workerPropertiesDirectory.map { it.file("com/specificlanguages/mps/worker.properties") }
+        property("projectLoader", libs.mps.project.loader.map { "${it.module}:${it.version}" })
+    }
 
 sourceSets.main {
     resources.srcDir(generateWorkerProperties.map { workerPropertiesDirectory })
@@ -95,6 +101,6 @@ sourceSets.test {
 tasks.test {
     systemProperty(
         "test.mps-platform-cache.cacheRoot",
-        rootProject.layout.buildDirectory.dir("mps-platform-cache").get().asFile.absolutePath
+        rootProject.layout.buildDirectory.dir("mps-platform-cache").get().asFile.absolutePath,
     )
 }

@@ -12,10 +12,11 @@ plugins {
 
 val bundled = configurations.dependencyScope(BUNDLED_CONFIGURATION_NAME)
 
-val bundledClasses = configurations.resolvable("bundledClasses") {
-    extendsFrom(bundled)
-    isTransitive = false
-}
+val bundledClasses =
+    configurations.resolvable("bundledClasses") {
+        extendsFrom(bundled)
+        isTransitive = false
+    }
 
 configurations {
     compileClasspath { extendsFrom(bundled) }

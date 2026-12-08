@@ -1,10 +1,10 @@
 package com.specificlanguages.mps.internal.make
 
+import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 class ModuleGraphTest {
 
@@ -99,9 +99,10 @@ class ModuleGraphTest {
         id: String,
         dependencies: List<String> = emptyList(),
         usedLanguages: List<String> = emptyList(),
-    ): File = write(
-        projectDir.resolve("$name/$name.msd"),
-        """
+    ): File =
+        write(
+            projectDir.resolve("$name/$name.msd"),
+            """
         <solution name="$name" uuid="$id">
           ${dependencies(dependencies)}
           <languageVersions>
@@ -109,16 +110,17 @@ class ModuleGraphTest {
           </languageVersions>
         </solution>
         """,
-    )
+        )
 
     private fun language(
         projectDir: File,
         name: String,
         id: String,
         generatorDependencies: List<String> = emptyList(),
-    ): File = write(
-        projectDir.resolve("$name/$name.mpl"),
-        """
+    ): File =
+        write(
+            projectDir.resolve("$name/$name.mpl"),
+            """
         <language namespace="$name" uuid="$id">
           <generators>
             <generator namespace="$name.generator" uuid="$id-generator">
@@ -127,14 +129,15 @@ class ModuleGraphTest {
           </generators>
         </language>
         """,
-    )
+        )
 
     private fun dependencies(ids: List<String>) =
         ids.joinToString("", "<dependencies>", "</dependencies>") { "<dependency>$it($it)</dependency>" }
 
-    private fun moduleList(projectDir: File, vararg descriptors: File): File = write(
-        projectDir.resolve(".mps/modules.xml"),
-        """
+    private fun moduleList(projectDir: File, vararg descriptors: File): File =
+        write(
+            projectDir.resolve(".mps/modules.xml"),
+            """
         <project version="4">
           <component name="MPSProject">
             <projectModules>
@@ -143,7 +146,7 @@ class ModuleGraphTest {
           </component>
         </project>
         """,
-    )
+        )
 
     private fun modulePath(projectDir: File, descriptor: File) =
         """<modulePath path="${'$'}PROJECT_DIR${'$'}/${descriptor.relativeTo(projectDir).invariantSeparatorsPath}" />"""

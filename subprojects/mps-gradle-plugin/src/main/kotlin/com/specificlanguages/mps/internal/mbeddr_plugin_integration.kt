@@ -6,11 +6,11 @@ import de.itemis.mps.gradle.tasks.MpsExecute
 import de.itemis.mps.gradle.tasks.MpsGenerate
 import de.itemis.mps.gradle.tasks.MpsMigrate
 import de.itemis.mps.gradle.tasks.Remigrate
+import java.io.File
 import org.gradle.api.Project
 import org.gradle.api.file.Directory
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.provider.Provider
-import java.io.File
 
 private const val MBEDDR_PLUGIN_ID = "de.itemis.mps.gradle.common"
 
@@ -33,10 +33,13 @@ internal fun configureMbeddrIntegration(
 private fun fileToDirectory(layout: ProjectLayout, file: File) = layout.projectDirectory.dir(file.path)
 
 private fun filesToDirectories(layout: ProjectLayout, map: Map<String, File>): Map<String, Directory> =
-    map.mapValues { (_, file) -> fileToDirectory(layout, file) }
+    map.mapValues { (_, file) ->
+        fileToDirectory(layout, file)
+    }
 
-private fun filesAsDirectories(layout: ProjectLayout, mapProvider: Provider<Map<String, File>>) =
-    mapProvider.map { filesToDirectories(layout, it) }
+private fun filesAsDirectories(layout: ProjectLayout, mapProvider: Provider<Map<String, File>>) = mapProvider.map {
+    filesToDirectories(layout, it)
+}
 
 private fun applyMbeddrTaskDefaults(project: Project, mpsDefaults: MpsDefaultsExtension) {
     // JavaExec-based tasks inherit javaLauncher from JavaExec; MpsMigrate declares its own.

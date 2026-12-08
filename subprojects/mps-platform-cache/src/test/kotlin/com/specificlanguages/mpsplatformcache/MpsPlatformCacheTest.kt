@@ -1,5 +1,7 @@
 package com.specificlanguages.mpsplatformcache
 
+import java.io.File
+import java.util.Properties
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
@@ -7,14 +9,11 @@ import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.util.Properties
 
 class MpsPlatformCacheTest {
     /**
-     * Points the project at [cacheRoot]. Writes the property through [Properties] rather than as plain text: a
-     * Windows path contains backslashes, which are escape characters in a properties file and are dropped when
-     * read back.
+     * Points the project at [cacheRoot]. Writes the property through [Properties] rather than as plain text: a Windows
+     * path contains backslashes, which are escape characters in a properties file and are dropped when read back.
      */
     private fun writeCacheRootProperty(projectDir: File, cacheRoot: File) {
         projectDir.resolve("gradle.properties").outputStream().use {
@@ -36,8 +35,10 @@ class MpsPlatformCacheTest {
 
     @Test
     fun `getMpsRoot caches official JetBrains MPS`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.mps-platform-cache")
             }
@@ -57,14 +58,16 @@ class MpsPlatformCacheTest {
                     println("MPS root: ${'$'}{mpsRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printMpsRoot")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printMpsRoot")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printMpsRoot")?.outcome)
 
@@ -75,7 +78,7 @@ class MpsPlatformCacheTest {
         assertThat(
             "MPS root should be in mps-platform-cache/mps folder",
             mpsRoot,
-            containsString("mps-platform-cache${File.separator}mps${File.separator}$MPS_VERSION")
+            containsString("mps-platform-cache${File.separator}mps${File.separator}$MPS_VERSION"),
         )
         assertTrue(File(mpsRoot).isDirectory, "MPS root should be a directory: $mpsRoot")
         assertTrue(File(mpsRoot, "lib/mps-core.jar").isFile, "MPS archive content should be extracted")
@@ -84,8 +87,10 @@ class MpsPlatformCacheTest {
 
     @Test
     fun `getMpsRoot caches MPS prerelease`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.mps-platform-cache")
             }
@@ -107,14 +112,16 @@ class MpsPlatformCacheTest {
                     println("MPS root: ${'$'}{mpsRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printMpsRoot")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printMpsRoot")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printMpsRoot")?.outcome)
 
@@ -129,7 +136,7 @@ class MpsPlatformCacheTest {
         assertThat(
             "MPS root should be in mps-platform-cache/mps-prerelease folder",
             mpsRoot,
-            containsString("mps-platform-cache${File.separator}mps-prerelease${File.separator}$mpsVersion")
+            containsString("mps-platform-cache${File.separator}mps-prerelease${File.separator}$mpsVersion"),
         )
     }
 
@@ -156,11 +163,14 @@ class MpsPlatformCacheTest {
                 </dependency>
               </dependencies>
             </project>
-            """.trimIndent()
+            """
+                .trimIndent()
         )
 
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.mps-platform-cache")
             }
@@ -183,14 +193,16 @@ class MpsPlatformCacheTest {
                     println("MPS root: ${'$'}{mpsRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printMpsRoot")
-            .withPluginClasspath()
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printMpsRoot")
+                .withPluginClasspath()
+                .build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":printMpsRoot")?.outcome)
 
@@ -201,53 +213,58 @@ class MpsPlatformCacheTest {
         assertThat(
             "MPS reached transitively should be cached under its own coordinates",
             mpsRoot,
-            containsString("mps-platform-cache${File.separator}mps${File.separator}$MPS_VERSION")
+            containsString("mps-platform-cache${File.separator}mps${File.separator}$MPS_VERSION"),
         )
         assertTrue(File(mpsRoot).isDirectory, "MPS root should be a directory: $mpsRoot")
     }
 
-
     @Test
     fun `error when configuration has no dependencies`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
-            plugins {
-                id("com.specificlanguages.mps-platform-cache")
-            }
-
-            val mps by configurations.registering
-
-            repositories.maven("https://artifacts.itemis.cloud/repository/maven-mps")
-
-            val printMpsRoot by tasks.registering {
-                val mpsRoot = mpsPlatformCache.getMpsRoot(mps)
-
-                doLast {
-                    println("MPS root: ${'$'}{mpsRoot.get()}")
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                plugins {
+                    id("com.specificlanguages.mps-platform-cache")
                 }
-            }
-            """.trimIndent()
-        )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printMpsRoot")
-            .withPluginClasspath()
-            .buildAndFail()
+                val mps by configurations.registering
+
+                repositories.maven("https://artifacts.itemis.cloud/repository/maven-mps")
+
+                val printMpsRoot by tasks.registering {
+                    val mpsRoot = mpsPlatformCache.getMpsRoot(mps)
+
+                    doLast {
+                        println("MPS root: ${'$'}{mpsRoot.get()}")
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printMpsRoot")
+                .withPluginClasspath()
+                .buildAndFail()
 
         assertEquals(TaskOutcome.FAILED, result.task(":printMpsRoot")?.outcome)
         assertThat(
             result.output,
             containsString(
                 "Expected configuration 'mps' to resolve to a single artifact, but it resolved to 0 artifacts"
-            )
+            ),
         )
     }
 
     @Test
     fun `error when configuration resolves to multiple artifacts`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
             plugins {
                 id("com.specificlanguages.mps-platform-cache")
             }
@@ -268,62 +285,68 @@ class MpsPlatformCacheTest {
                     println("MPS root: ${'$'}{mpsRoot.get()}")
                 }
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            .withArguments(":printMpsRoot")
-            .withPluginClasspath()
-            .buildAndFail()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                .withArguments(":printMpsRoot")
+                .withPluginClasspath()
+                .buildAndFail()
 
         assertEquals(TaskOutcome.FAILED, result.task(":printMpsRoot")?.outcome)
         assertThat(
             result.output,
             containsString(
                 "Expected configuration 'mps' to resolve to a single artifact, but it resolved to 2 artifacts"
-            )
+            ),
         )
     }
 
     @Test
     fun `error when configuration has unresolved dependency`(@TempDir testProjectDir: File) {
-        testProjectDir.resolve("build.gradle.kts").writeText(
-            """
-            plugins {
-                id("com.specificlanguages.mps-platform-cache")
-            }
-
-            val mps by configurations.registering
-
-            dependencies {
-                mps("com.nonexistent:artifact:1.0.0")
-            }
-
-            repositories.maven("https://artifacts.itemis.cloud/repository/maven-mps")
-
-            val printMpsRoot by tasks.registering {
-                val mpsRoot = mpsPlatformCache.getMpsRoot(mps)
-
-                doLast {
-                    println("MPS root: ${'$'}{mpsRoot.get()}")
+        testProjectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                plugins {
+                    id("com.specificlanguages.mps-platform-cache")
                 }
-            }
-            """.trimIndent()
-        )
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir)
-            // The wrapping exception with the text we are looking for is only reported when the full stack trace is
-            // active.
-            .withArguments(":printMpsRoot", "--stacktrace")
-            .withPluginClasspath()
-            .buildAndFail()
+                val mps by configurations.registering
+
+                dependencies {
+                    mps("com.nonexistent:artifact:1.0.0")
+                }
+
+                repositories.maven("https://artifacts.itemis.cloud/repository/maven-mps")
+
+                val printMpsRoot by tasks.registering {
+                    val mpsRoot = mpsPlatformCache.getMpsRoot(mps)
+
+                    doLast {
+                        println("MPS root: ${'$'}{mpsRoot.get()}")
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val result =
+            GradleRunner.create()
+                .withProjectDir(testProjectDir)
+                // The wrapping exception with the text we are looking for is only reported when the full stack trace is
+                // active.
+                .withArguments(":printMpsRoot", "--stacktrace")
+                .withPluginClasspath()
+                .buildAndFail()
 
         assertEquals(TaskOutcome.FAILED, result.task(":printMpsRoot")?.outcome)
         assertThat(
             result.output,
-            containsString("Could not resolve configuration 'mps'")
+            containsString("Could not resolve configuration 'mps'"),
         )
     }
 
@@ -331,13 +354,14 @@ class MpsPlatformCacheTest {
     fun `projects share same MPS cache`(
         @TempDir project1Dir: File,
         @TempDir project2Dir: File,
-        @TempDir sharedCacheDir: File
+        @TempDir sharedCacheDir: File,
     ) {
         val projectDirs = listOf(project1Dir, project2Dir)
 
         for (dir in projectDirs) {
-            dir.resolve("build.gradle.kts").writeText(
-                """
+            dir.resolve("build.gradle.kts")
+                .writeText(
+                    """
                 plugins {
                     id("com.specificlanguages.mps-platform-cache")
                 }
@@ -357,22 +381,24 @@ class MpsPlatformCacheTest {
                         println("MPS root: ${'$'}{mpsRoot.get()}")
                     }
                 }
-                """.trimIndent()
-            )
+                """
+                        .trimIndent()
+                )
             writeCacheRootProperty(dir, sharedCacheDir)
         }
 
         val mpsRoots = projectDirs.map { projectDir ->
-            val result = GradleRunner.create()
-                .withProjectDir(projectDir)
-                .withArguments(":printMpsRoot")
-                .withPluginClasspath()
-                .build()
+            val result =
+                GradleRunner.create()
+                    .withProjectDir(projectDir)
+                    .withArguments(":printMpsRoot")
+                    .withPluginClasspath()
+                    .build()
 
             assertEquals(
                 TaskOutcome.SUCCESS,
                 result.task(":printMpsRoot")?.outcome,
-                "$projectDir outcome of :printMpsRoot"
+                "$projectDir outcome of :printMpsRoot",
             )
 
             val mpsRootMatch = Regex("^MPS root:(.*)$", RegexOption.MULTILINE).find(result.output)

@@ -5,6 +5,11 @@ import com.specificlanguages.mps.internal.worker.protocol.MakeWorker
 import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity
 import com.specificlanguages.mps.productinfo.MpsProductInfo
 import de.itemis.mps.gradle.launcher.MpsBackendLauncher
+import java.io.File
+import java.net.URI
+import java.net.URLClassLoader
+import java.util.Properties
+import java.util.ServiceLoader
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.logging.Logging
@@ -18,11 +23,6 @@ import org.gradle.process.ProcessForkOptions
 import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
 import org.gradle.workers.WorkerExecutor
-import java.io.File
-import java.net.URI
-import java.net.URLClassLoader
-import java.util.Properties
-import java.util.ServiceLoader
 
 /** The [MakeWorker] implementation in the `worker` source set. */
 private const val WORKER_CLASS_NAME = "com.specificlanguages.mps.internal.worker.MpsMakeWorker"
@@ -32,8 +32,9 @@ internal val DEFAULT_PROJECT_LOADER_DEPENDENCY: String by lazy {
     val properties = Properties()
     val resource = "/com/specificlanguages/mps/worker.properties"
     checkNotNull(MakeAction::class.java.getResourceAsStream(resource)) {
-        "$resource is missing from the plugin classpath."
-    }.use { properties.load(it) }
+            "$resource is missing from the plugin classpath."
+        }
+        .use { properties.load(it) }
     properties.getProperty("projectLoader")
 }
 
@@ -55,7 +56,8 @@ internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: 
     val queue = workerExecutor.processIsolation {
         forkOptions {
             maxHeapSize = spec.maxHeapSize
-            MpsBackendLauncher(objects).builder()
+            MpsBackendLauncher(objects)
+                .builder()
                 .withJavaLauncher(spec.javaLauncher)
                 .withMpsHome(mpsHome)
                 .withTemporaryDirectory(spec.workerDirectory)
@@ -110,11 +112,12 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
 
         // MakeWorker.make declares `throws Exception`.
         @Suppress("TooGenericExceptionCaught")
-        val result = try {
-            worker.make(parameters.identity.get(), parameters.request.get())
-        } catch (e: Exception) {
-            throw GradleException("MPS failed to make the modules: $e\n${logHint()}", e)
-        }
+        val result =
+            try {
+                worker.make(parameters.identity.get(), parameters.request.get())
+            } catch (e: Exception) {
+                throw GradleException("MPS failed to make the modules: $e\n${logHint()}", e)
+            }
         if (!result.successful()) {
             throw GradleException(
                 "MPS failed to make the modules:\n" + result.errors().joinToString("\n") + "\n" + logHint()
@@ -127,9 +130,9 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
 /**
  * Creates the worker in a worker process: MPS is loaded from its class path in the MPS home, as `product-info.json`
  * lists it, and the worker code and project-loader in a child class loader. MPS is not loaded through the Worker API
- * classpath because MPS finds its home from the location of its jars, and Gradle would serve classpath jars from
- * copies in its cache. The worker's class loader takes the protocol types from the plugin's class loader, so that the
- * plugin and the worker exchange instances of the same classes.
+ * classpath because MPS finds its home from the location of its jars, and Gradle would serve classpath jars from copies
+ * in its cache. The worker's class loader takes the protocol types from the plugin's class loader, so that the plugin
+ * and the worker exchange instances of the same classes.
  *
  * The worker is the [MakeWorker] service that the worker code and project-loader provide, or else the class
  * [WORKER_CLASS_NAME]. The worker code doesn't provide the service, so a service on the `mpsMakeWorker` configuration
@@ -170,9 +173,10 @@ private class ProtocolSharingClassLoader(private val protocolLoader: ClassLoader
  */
 internal fun workerCodeLocation(): File {
     val resource = WORKER_CLASS_NAME.replace('.', '/') + ".class"
-    val url = checkNotNull(MakeAction::class.java.classLoader.getResource(resource)) {
-        "The MPS make worker ($resource) is missing from the plugin classpath."
-    }
+    val url =
+        checkNotNull(MakeAction::class.java.classLoader.getResource(resource)) {
+            "The MPS make worker ($resource) is missing from the plugin classpath."
+        }
     return when (url.protocol) {
         "jar" -> File(URI(url.path.substringBefore("!/")))
         "file" -> File(url.toURI()).path.removeSuffix(File(resource).path).let(::File)

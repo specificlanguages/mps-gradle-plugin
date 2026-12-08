@@ -4,11 +4,11 @@ import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.buildSolutionDescriptors
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
+import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
-import java.io.File
 
 /** The `.mps/modules.xml` file of the MPS project in [mpsProjectDirectory], which lists its project modules. */
 internal fun moduleList(mpsProjectDirectory: File): File = mpsProjectDirectory.resolve(".mps/modules.xml")
@@ -22,9 +22,10 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
  * Modules and the dependencies between them. Only module dependencies count, not used languages. A language counts with
  * its generators.
  */
-internal class ModuleGraph private constructor(
+internal class ModuleGraph
+private constructor(
     /** The modules of the graph, without generators, which are part of their languages. */
-    val modules: Collection<ModuleDescriptor>,
+    val modules: Collection<ModuleDescriptor>
 ) {
     private val modulesByFile = modules.associateBy { key(it.file().toFile()) }
     private val modulesById = modules.flatMap { module -> module.allModules().map { it.id() to module } }.toMap()
@@ -77,8 +78,8 @@ internal class ModuleGraph private constructor(
 }
 
 /**
- * The modules of the MPS projects of [mpsBuilds] and their build solutions, read through [providers] the first time
- * the graph is queried, so that the configuration cache sees the files.
+ * The modules of the MPS projects of [mpsBuilds] and their build solutions, read through [providers] the first time the
+ * graph is queried, so that the configuration cache sees the files.
  */
 internal fun projectModuleGraph(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
@@ -96,5 +97,6 @@ internal fun projectModuleGraph(
 }
 
 /** Reads files through [providers], so that the configuration cache sees them. */
-internal fun gradleFileReader(providers: ProviderFactory, objects: ObjectFactory): FileReader =
-    { file -> providers.fileContents(objects.fileProperty().fileValue(file)).asBytes.orNull }
+internal fun gradleFileReader(providers: ProviderFactory, objects: ObjectFactory): FileReader = { file ->
+    providers.fileContents(objects.fileProperty().fileValue(file)).asBytes.orNull
+}

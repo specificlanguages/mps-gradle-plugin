@@ -2,6 +2,8 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
+import java.io.File
+import java.util.Date
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
@@ -12,8 +14,6 @@ import org.gradle.api.attributes.AttributesSchema
 import org.gradle.api.attributes.MultipleCandidatesDetails
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskDependency
-import java.io.File
-import java.util.Date
 
 internal const val ARTIFACT_DIRECTORIES_VARIANT = "artifactDirectories"
 
@@ -26,7 +26,7 @@ internal fun registerArtifactDirectoriesVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     providers: ProviderFactory,
-    attributesSchema: AttributesSchema
+    attributesSchema: AttributesSchema,
 ) {
     attributesSchema.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE) {
         disambiguationRules.add(PreferZipArtifactType::class.java)
@@ -35,11 +35,14 @@ internal fun registerArtifactDirectoriesVariant(
     apiElements.configure {
         outgoing.variants.create(ARTIFACT_DIRECTORIES_VARIANT) {
             attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
-            artifacts.addAllLater(providers.provider {
-                mpsBuilds.withType(MainBuild::class.java)
-                    .filter { it.published.get() }
-                    .map(::BuildArtifactsDirectory)
-            })
+            artifacts.addAllLater(
+                providers.provider {
+                    mpsBuilds
+                        .withType(MainBuild::class.java)
+                        .filter { it.published.get() }
+                        .map(::BuildArtifactsDirectory)
+                }
+            )
         }
     }
 }
@@ -70,13 +73,14 @@ internal abstract class PreferZipArtifactType : AttributeDisambiguationRule<Stri
 internal fun configureArtifactsDirectories(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     libraries: MpsLibraries,
-    providers: ProviderFactory
+    providers: ProviderFactory,
 ) {
     val otherProjectsArtifacts = libraries.gradleProjectDependencyArtifactsDirectories
 
-    val librariesArtifacts = libraries.libraryDirectory.map { directory ->
-        directory.asFile.listFiles()?.filter { it.isDirectory }.orEmpty()
-    }
+    val librariesArtifacts =
+        libraries.libraryDirectory.map { directory ->
+            directory.asFile.listFiles()?.filter { it.isDirectory }.orEmpty()
+        }
 
     mpsBuilds.configureEach {
         val build = this
@@ -111,16 +115,22 @@ private fun transitiveDependencies(build: MpsBuild): Set<MainBuild> {
  *
  * `ConfigurationVariant.artifact(...)` would create and configure the artifact for us, but it adds the artifact
  * immediately, so it would have to be called once [MainBuild.published] is known. That is not the case in
- * `mpsBuilds.all { ... }`: `create(name) { ... }` adds a build to the container before running its configuration
- * block. Implementing [PublishArtifact] lets [registerArtifactDirectoriesVariant] add the artifacts lazily through
+ * `mpsBuilds.all { ... }`: `create(name) { ... }` adds a build to the container before running its configuration block.
+ * Implementing [PublishArtifact] lets [registerArtifactDirectoriesVariant] add the artifacts lazily through
  * `addAllLater`. Gradle's own plugins use the internal `LazyPublishArtifact` class for the same purpose.
  */
 private class BuildArtifactsDirectory(private val build: MainBuild) : PublishArtifact {
     override fun getName(): String = file.name
+
     override fun getExtension(): String = ""
+
     override fun getType(): String = ArtifactTypeDefinition.DIRECTORY_TYPE
+
     override fun getClassifier(): String? = null
+
     override fun getFile(): File = build.buildArtifactsDirectory.get().asFile
+
     override fun getDate(): Date? = null
+
     override fun getBuildDependencies(): TaskDependency = TaskDependency { setOf(build.assembleTask.get()) }
 }
