@@ -8,7 +8,7 @@ import com.specificlanguages.mps.modelparser.build.BuildProjects
 import org.gradle.api.GradleException
 import java.io.File
 
-/** What planning make tasks needs to know about a main build. */
+/** What planning make tasks needs to know about a build. */
 internal class PlannedBuild(val name: String, val buildSolutionDescriptor: File, val buildFile: File)
 
 /** A module cycle make task to register: the cycle and how to make it. */
@@ -19,7 +19,7 @@ internal class PlannedModuleCycleMakeTask(
 )
 
 /**
- * Plans the module cycle make tasks of the modules that the main [builds] list, from the build projects in the models
+ * Plans the module cycle make tasks of the modules that the [builds] list, from the build projects in the models
  * of their build solutions and from [graph]. [buildSolutions] are the descriptors of the build solutions of all builds,
  * which belong to no module cycle. Files are read through [read]; folder macros of the build projects take their values
  * from [pathVariables], or else from their default paths.

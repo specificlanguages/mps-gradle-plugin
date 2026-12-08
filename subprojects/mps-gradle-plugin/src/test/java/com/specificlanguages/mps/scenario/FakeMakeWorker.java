@@ -19,7 +19,8 @@ import java.util.stream.Stream;
 
 /**
  * A make worker that stands in for MPS in tests of make tasks. For each module to make it writes {@code source_gen}
- * and {@code classes_gen} next to the module descriptor, with a digest of the module's model files, and fails if a
+ * and {@code classes_gen} next to the module descriptor, and {@code test_gen} if the module has the tests facet, with a
+ * digest of the module's model files, and fails if a
  * module that the request loads has no {@code classes_gen}, which MPS would need to load it.
  *
  * <p>The plugin loads it as the {@link MakeWorker} service of the {@code mpsMakeWorker} configuration. It runs in a
@@ -43,6 +44,9 @@ public final class FakeMakeWorker implements MakeWorker {
             String digest = digestOfModels(moduleDirectory);
             write(moduleDirectory.resolve("source_gen/Generated.java"), "// models " + digest + "\n");
             write(moduleDirectory.resolve("classes_gen/Generated.class"), digest);
+            if (Files.readString(Path.of(module)).contains("<facet type=\"tests\"")) {
+                write(moduleDirectory.resolve("test_gen/GeneratedTest.java"), "// models " + digest + "\n");
+            }
         }
         return new MakeResult(List.of());
     }

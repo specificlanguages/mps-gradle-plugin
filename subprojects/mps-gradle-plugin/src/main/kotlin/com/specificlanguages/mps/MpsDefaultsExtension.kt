@@ -40,9 +40,9 @@ interface MpsDefaultsExtension {
      val antClasspath: ConfigurableFileCollection
 
     /**
-     * Replaces the Ant `generate` step of the main builds of this project with one task per MPS module (or module
-     * cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a long-lived worker
-     * process running MPS. The `generate<Name>` task of each main build then depends on the make tasks of the build
+     * Replaces the Ant `generate` step of the main and test builds of this project with one task per MPS module (or
+     * module cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a long-lived
+     * worker process running MPS. The `generate<Name>` task of each build then depends on the make tasks of the build
      * and on `generateBuildScripts`, which makes the build solutions.
      *
      * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created.

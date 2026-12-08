@@ -2,6 +2,8 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsJsonFixture
+import com.specificlanguages.mps.scenario.MpsProjectBuilder
+import com.specificlanguages.mps.scenario.MpsProjectBuilder.MpsBuildProject
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.TaskInternal
@@ -25,18 +27,27 @@ class MakeTaskTest {
         private const val LANGUAGE_JAR = "com.specificlanguages.json.jar"
     }
 
-    private fun mpsJsonProject(workDir: File): Project {
-        MpsJsonFixture.directory.copyRecursively(workDir)
-        // The project is configured below; evaluating it must not run the fixture's build script.
+    /**
+     * A project in [workDir], which holds an MPS project, with the plugin applied and no MPS builds. The project is
+     * configured by the test; evaluating it must not run a build script that came with the MPS project.
+     */
+    private fun pluginProject(workDir: File): Project {
         workDir.resolve("build.gradle.kts").delete()
         workDir.resolve("settings.gradle.kts").delete()
         val project = ProjectBuilder.builder().withProjectDir(workDir).build()
         project.plugins.apply("com.specificlanguages.mps")
         project.extensions.getByType(MpsDefaultsExtension::class.java).mpsHome.set(workDir.resolve("fake-mps"))
-        @Suppress("UNCHECKED_CAST")
-        val mpsBuilds =
-            project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
-        mpsBuilds.create("main", MainBuild::class.java) {
+        return project
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun mpsBuilds(project: Project) =
+        project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
+
+    private fun mpsJsonProject(workDir: File): Project {
+        MpsJsonFixture.directory.copyRecursively(workDir)
+        val project = pluginProject(workDir)
+        mpsBuilds(project).create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(
                 workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
             )
@@ -89,6 +100,45 @@ class MakeTaskTest {
 
         assertEquals(emptyList<String>(), project.tasks.matching { it.group == "mps make" }.map { it.name })
         assertThat(dependencyNames(project, "generateMain"), contains("antGenerateMain"))
+    }
+
+    @Test
+    fun `test builds make their modules separately too, after the modules they use`(@TempDir workDir: File) {
+        MpsProjectBuilder().apply {
+            language("l")
+            solution("a")
+            testSolution("t", dependsOn = "l")
+        }.writeTo(workDir, workDir.resolve("build-cache"))
+        val project = pluginProject(workDir)
+        val mpsBuilds = mpsBuilds(project)
+        // The MPS builds that MpsProjectBuilder declares in the build script that pluginProject deletes.
+        val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
+        val main = mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve(MpsBuildProject.MAIN.buildFile))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        mpsBuilds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
+            dependsOn(main)
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve(MpsBuildProject.TESTS.buildFile))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
+        }
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        assertThat(dependencyNames(project, "generateTests"), containsInAnyOrder("make_t", "generateBuildScripts"))
+        assertThat(dependencyNames(project, "make_t"), hasItem("make_l"))
+        // Each make task makes its modules with the generator options and Java level of the MPS build that lists them.
+        // The generator options of the tests build don't set "create static references", the defaults do.
+        val testsMakeTask = project.tasks.getByName("make_t") as MakeModuleCycle
+        assertEquals(MpsProjectBuilder.TESTS_PARALLEL_THREADS, testsMakeTask.generatorOptions.parallelThreads.get())
+        assertEquals(false, testsMakeTask.generatorOptions.createStaticRefs.get())
+        assertEquals(MpsProjectBuilder.TESTS_JAVA_LEVEL, testsMakeTask.javaLevel.orNull)
+        val mainMakeTask = project.tasks.getByName("make_l") as MakeModuleCycle
+        assertEquals(GeneratorOptions.DEFAULTS.parallelThreads, mainMakeTask.generatorOptions.parallelThreads.get())
+        assertEquals(true, mainMakeTask.generatorOptions.createStaticRefs.get())
+        assertNull(mainMakeTask.javaLevel.orNull)
     }
 
     private fun dependencyNames(project: Project, task: String) =
