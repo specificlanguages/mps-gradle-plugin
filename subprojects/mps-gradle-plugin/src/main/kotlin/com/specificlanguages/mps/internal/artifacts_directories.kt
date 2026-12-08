@@ -9,9 +9,6 @@ import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.PublishArtifact
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
-import org.gradle.api.attributes.AttributeDisambiguationRule
-import org.gradle.api.attributes.AttributesSchema
-import org.gradle.api.attributes.MultipleCandidatesDetails
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskDependency
 
@@ -26,14 +23,10 @@ internal fun registerArtifactDirectoriesVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     providers: ProviderFactory,
-    attributesSchema: AttributesSchema,
 ) {
-    attributesSchema.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE) {
-        disambiguationRules.add(PreferZipArtifactType::class.java)
-    }
-
     apiElements.configure {
         outgoing.variants.create(ARTIFACT_DIRECTORIES_VARIANT) {
+            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
             attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
             artifacts.addAllLater(
                 providers.provider {
@@ -43,20 +36,6 @@ internal fun registerArtifactDirectoriesVariant(
                         .map(::BuildArtifactsDirectory)
                 }
             )
-        }
-    }
-}
-
-/**
- * Selects the zip over the artifacts directories and the build solution descriptors when the consumer does not ask for
- * an artifact type.
- */
-internal abstract class PreferZipArtifactType : AttributeDisambiguationRule<String> {
-    override fun execute(details: MultipleCandidatesDetails<String>) {
-        if (details.consumerValue == null) {
-            details.candidateValues
-                .singleOrNull { it != ArtifactTypeDefinition.DIRECTORY_TYPE && it != BUILD_SOLUTION_ARTIFACT_TYPE }
-                ?.let(details::closestMatch)
         }
     }
 }

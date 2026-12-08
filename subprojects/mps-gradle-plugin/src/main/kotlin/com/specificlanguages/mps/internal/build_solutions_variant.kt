@@ -10,7 +10,6 @@ import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.PublishArtifact
-import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskDependency
 
@@ -43,7 +42,7 @@ internal fun registerBuildSolutionsVariant(
 ) {
     apiElements.configure {
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
-            attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, BUILD_SOLUTION_ARTIFACT_TYPE)
+            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_BUILD_SOLUTIONS)
             artifacts.addAllLater(
                 moduleGraph.map { graph ->
                     val buildSolutions =

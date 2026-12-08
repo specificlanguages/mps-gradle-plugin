@@ -39,25 +39,31 @@ internal class MpsLibraries(
 
     /** The artifacts directories of the published main builds of the Gradle project dependencies. */
     val gradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
-        get() = gradleProjectDependencyArtifacts(ArtifactTypeDefinition.DIRECTORY_TYPE)
+        get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_ARTIFACTS, ArtifactTypeDefinition.DIRECTORY_TYPE)
 
     /**
      * The sources that the Gradle project dependencies publish for the build solutions of their published main builds
      * and the modules that they depend on: their descriptors, model roots and Java libraries.
      */
     val gradleProjectDependencyBuildSolutions: Provider<FileCollection>
-        get() = gradleProjectDependencyArtifacts(BUILD_SOLUTION_ARTIFACT_TYPE)
+        get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_BUILD_SOLUTIONS)
 
-    /** The artifacts of [artifactType] that the Gradle project dependencies offer through their `apiElements`. */
-    private fun gradleProjectDependencyArtifacts(artifactType: String): Provider<FileCollection> =
-        mpsLibrariesConfiguration.map { configuration ->
-            configuration.incoming
-                .artifactView {
-                    componentFilter { it is ProjectComponentIdentifier }
-                    attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, artifactType)
-                }
-                .files
-        }
+    /**
+     * The artifacts with [contents], in the form of [artifactType] if given, that the Gradle project dependencies offer
+     * through their `apiElements`.
+     */
+    private fun gradleProjectDependencyArtifacts(
+        contents: String,
+        artifactType: String? = null,
+    ): Provider<FileCollection> = mpsLibrariesConfiguration.map { configuration ->
+        configuration.incoming
+            .artifactView {
+                componentFilter { it is ProjectComponentIdentifier }
+                attributes.attribute(MPS_CONTENTS_ATTRIBUTE, contents)
+                artifactType?.let { attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, it) }
+            }
+            .files
+    }
 }
 
 /**
@@ -80,6 +86,8 @@ internal fun Project.registerMpsLibraries(
     val mpsLibraries =
         configurations.resolvable(ConfigurationNames.MPS_LIBRARIES) {
             extendsFrom(*dependencyScopes.map { it.get() }.toTypedArray())
+            // Packaged modules. Artifact views ask for other contents, or pick the form by artifact type.
+            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
         }
 
     val resolveTask =

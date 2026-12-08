@@ -44,6 +44,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   within operating system limits.
 - MPS and JBR are extracted by default into `build/mps-platform-cache` under the settings directory, which no longer
   follows a root project whose `buildDirectory` is changed. See [MPS and JBR caching](README.md#mps-and-jbr-caching).
+- The published zip carries the attribute `com.specificlanguages.mps.contents` with the value `artifacts` in the Gradle
+  module metadata, instead of `org.gradle.usage` with the value `java-api`. Consumers of the published zip resolve it as
+  before, whether they ask for a usage or not.
+- **Breaking:** A Gradle project of the same Gradle build that depends on a Gradle project with the plugin and does not
+  apply the plugin itself has to ask for the zip, for example with the artifact type `zip`. Otherwise Gradle cannot
+  choose between the zip and the artifacts directories, which `apiElements` also offers.
 
 ### Fixed
 
