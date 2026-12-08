@@ -31,8 +31,7 @@ jobs:
             -c general.ignore-squash-commits=false \
             -c general.ignore-fixup-amend-commits=false
 
-  # Runs the file-content hooks from .pre-commit-config.yaml. Only a commit-msg hook exists today, so this
-  # passes until content hooks are added.
+  # Runs the file-content hooks from .pre-commit-config.yaml.
   prek:
     name: prek hooks
     runs-on: ubuntu-latest

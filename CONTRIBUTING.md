@@ -20,10 +20,35 @@ gitlint installation is needed.
 Pull requests are rebase-merged, so each commit you push lands on `main` as-is — keep every commit message conventional,
 not just the pull request title.
 
+## Checks
+
+`./gradlew verify` runs every check that CI runs through Gradle: the build and tests of every module, the version policy
+described under [Versioning](#versioning), and these static checks, which run as part of `build`:
+
+- Java and Kotlin compiler warnings are errors.
+- `validatePlugins` runs in stricter mode and fails on warnings.
+- NullAway checks the null safety of Java code, as [Null checking](#null-checking) describes.
+- [detekt](https://detekt.dev/) analyses the Kotlin sources of the plugins with its default rules, adjusted in
+  [`config/detekt/detekt.yml`](config/detekt/detekt.yml). It runs without type resolution, so the rules that need it are
+  skipped; the type-resolving `detektMain` and `detektTest` tasks do not work with `kotlin-dsl` sources. The
+  `config/detekt/<module>-baseline.xml` files list findings that predate detekt; new code fixes its findings instead.
+
+Commit your change and run `git fetch --tags` before `verify`: the version policy sees only committed files, and without
+the tags it passes without checking anything.
+
+The tests of the build logic in `buildSrc` run whenever it changes, and a failing test fails the build.
+
+Plugin tests run nested Gradle builds through TestKit, and some of them download MPS and the JetBrains Runtime, so the
+full suite is slow. While working on a change, run the affected test class with
+`./gradlew :<module>:test --tests '<TestClass>'`, and run `verify` before pushing.
+
+The prek hooks also format and lint Markdown; `prek run --all-files` runs those checks on demand.
+
 ## Versioning
 
 Each plugin under `subprojects/` is versioned independently in its own `gradle.properties` and released by tagging
-`<module>-<version>`. Two checks guard the versioning, both run in CI and available locally:
+`<module>-<version>` as [RELEASING.md](RELEASING.md) describes. Two checks guard the versioning, both run in CI and
+available locally:
 
 - `./gradlew checkApiCompatibility` fails a module whose public API changed more than its version bump allows (a removed
   or changed declaration needs a major bump, a new one a minor bump), comparing the binary-compatibility-validator
@@ -35,13 +60,15 @@ Each plugin under `subprojects/` is versioned independently in its own `gradle.p
   `runtimeClasspath` entries, so test and `compileOnly` dependency changes do not require bumps. Other build-script-only
   changes require a manually chosen version bump when appropriate.
 
-When you change a module, bump its version accordingly and bump every module that depends on it by at least a patch.
-Make the bump with the first change after a release, in the same pull request, and give it a `-SNAPSHOT` suffix (e.g.
-`1.2.1-SNAPSHOT`): the suffix marks the version as in development, and both `tagRelease` and
-`checkPublishedDependencies` refuse snapshot versions, so an unfinished module cannot be tagged or end up in a
-dependent's published POM. Raise the bump later in the cycle if a further change requires it. The suffix is removed by
-`prepareRelease` at release time and is never edited by hand; after a release the version rests at the released value
-until the next change.
+Bump each changed module by the level its change needs and every module that depends on it by at least a patch;
+`checkApiCompatibility` and `checkReleaseVersions` enforce the minimum. Make the bump with the first change after a
+release, in the same pull request, and give it a `-SNAPSHOT` suffix (e.g. `1.2.1-SNAPSHOT`): the suffix marks the
+version as in development, and both `tagRelease` and `checkPublishedDependencies` refuse snapshot versions, so an
+unfinished module cannot be tagged or end up in a dependent's published POM. Raise the bump later in the cycle if a
+further change requires it. The suffix is removed by `prepareRelease` at release time and is never edited by hand; after
+a release the version rests at the released value until the next change. Describe user-visible changes in the module's
+`CHANGELOG.md` under `Unreleased`; a change to a bundled library goes into the changelog of each plugin that bundles it.
+`prepareRelease` lists dependency updates itself.
 
 ## Bundled libraries
 
@@ -77,53 +104,7 @@ regenerate the locks and commit them alongside the dependency declarations:
 ./gradlew :artifact-transforms:dependencies :jbr-toolchain:dependencies :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies :mps-model-parser:dependencies :mps-product-info-parser:dependencies --write-locks
 ```
 
-Runtime lock changes require version bumps for the affected modules and their transitive dependents, including changes
-to transitive external dependencies. Test and compile-only entries remain locked for reproducibility but do not trigger
-the release guard. On Renovate's Gradle pull requests, the `renovate-locks` workflow regenerates the lockfiles and the
-Gradle wrapper and pushes the result as an extra commit. For that commit to start the other CI workflows, add a
-repository secret `RENOVATE_LOCKS` holding a token with `contents: write` access; with the default token the commit is
-pushed but no further checks run on it.
-
-## Releasing
-
-Each module is released individually, in two steps, because `main` is protected and pull requests are rebase-merged (the
-release commit gets a new hash when it lands on `main`, so the tag can only be created after the merge).
-
-1. On a branch, run the module's `prepareRelease` task, e.g.:
-
-   ```shell
-   ./gradlew :jbr-toolchain:prepareRelease
-   ```
-
-   The task runs `checkReleaseVersions` and `checkSnapshotDependencies`, drops the `-SNAPSHOT` suffix from the version
-   in the module's `gradle.properties`, renames the `Unreleased` section of its changelog to the release version and
-   commits both files. Before the rename, it lists dependency changes since the module's last release under
-   `### Dependency updates`: new versions of the module's `api`, `implementation` and `runtimeOnly` dependencies
-   (project and external), and minor or major Gradle updates. A bullet that already names the dependency gets the new
-   version and keeps the rest of its text, so you can add an explanation by hand. If the changelog has no `Unreleased`
-   section, dependency changes alone create one. Open a pull request with the commit, check the changelog in it, and
-   merge it. Release commits for several modules can share one pull request. If the module's files are already in their
-   release state, the task says so and this step needs no pull request. `checkSnapshotDependencies` rejects snapshot
-   project dependencies but permits the module's own snapshot version. Prepare dependencies before their dependents,
-   using separate Gradle invocations so each invocation reads the updated versions. Dependencies do not need to be
-   published at this stage.
-
-2. On `main`, updated to the merge, run the module's `tagRelease` task:
-
-   ```shell
-   ./gradlew :jbr-toolchain:tagRelease
-   ```
-
-   The task verifies the release state and creates the `<module>-<version>` tag, then prints the `git push` command that
-   pushes it. Pushing the tag triggers the [publish workflow](.github/workflows/publish.yml), which builds and checks
-   the module and publishes it to the Gradle Plugin Portal with credentials from the repository secrets
-   `GRADLE_PUBLISH_KEY` and `GRADLE_PUBLISH_SECRET`.
-
-Publishing is guarded by the module's `checkPublishedDependencies` task: because a project dependency lands in the
-published POM with whatever version the dependency project has at build time, publishing fails if a dependency is at a
-`-SNAPSHOT` version or at a release version that is not yet available on the Plugin Portal. The check runs before
-`tagRelease` as well, so an unpublishable state surfaces before the tag exists rather than in the publish workflow after
-the tag has already been pushed. When releasing several modules at once, release them in dependency order — a
-dependency's release must be published (not just tagged) before its dependents pass the check.
-
-After a release, the version stays at the released value; bump it together with your next change to the module.
+A changed runtime entry, including a transitive external dependency, needs the bumps described under
+[Versioning](#versioning); test and compile-only entries are locked for reproducibility only. On Renovate's Gradle pull
+requests, the `renovate-locks` workflow regenerates the lockfiles and the Gradle wrapper and pushes the result as an
+extra commit.
