@@ -447,7 +447,8 @@ Pre-configured conventions include:
   - add properties to place MPS caches and logs underneath the task's temporary directory,
   - add all properties from `mpsDefaults.pathVariables`
 - `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the builds that the build depends
-  on, and the top-level directories of the extracted external libraries
+  on, of the published main builds of the other projects that the project depends on, and the top-level directories of
+  the extracted external libraries
 
 ## Publishing
 
@@ -473,7 +474,7 @@ mpsDefaults {
     // Custom MPS home directory
     mpsHome = file("/my/mps/home")
 
-    // Custom dependencies directory
+    // Custom directory for the extracted external libraries
     mpsLibrariesDirectory = file("build/project-libraries")
 
     // Path variables/Ant macros

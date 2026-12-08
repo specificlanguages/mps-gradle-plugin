@@ -69,9 +69,8 @@ library (alone), dependency zip
 library folder, dependencies directory, library (alone)
 
 **Artifact root**: A directory that the **make worker** searches recursively for **packaged modules** that an **MPS
-build project** describes. It is an **artifacts directory** or contains artifacts directories at any depth: the
-artifacts directory of an **MPS build** of another **Gradle project**, or the **library directory** into which the
-plugin extracts **external libraries**. _Avoid_: artifacts root, library root
+build project** describes. It is an **artifacts directory** or contains artifacts directories at any depth, such as the
+**library directory** into which the plugin extracts **external libraries**. _Avoid_: artifacts root, library root
 
 **Project library entry**: One entry in an **MPS project**'s `.mps/libraries.xml`, naming a path that MPS scans
 recursively for modules. _Avoid_: project library (alone), library (alone)
