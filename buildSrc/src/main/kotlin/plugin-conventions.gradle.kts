@@ -20,6 +20,17 @@ gradlePlugin {
     vcsUrl = "https://github.com/specificlanguages/mps-gradle-plugin"
 }
 
+kotlin {
+    compilerOptions {
+        allWarningsAsErrors = true
+    }
+}
+
+tasks.validatePlugins {
+    enableStricterValidation = true
+    failOnWarning = true
+}
+
 group = "com.specificlanguages"
 
 val moduleVersionProvider = provider { project.version.toString() }

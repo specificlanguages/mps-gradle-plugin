@@ -11,6 +11,10 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(17)
 }
 
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+}
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     testLogging {
