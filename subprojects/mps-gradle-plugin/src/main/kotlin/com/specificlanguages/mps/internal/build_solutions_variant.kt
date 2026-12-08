@@ -51,7 +51,7 @@ internal fun registerBuildSolutionsVariant(
                 val buildSolutions = mpsBuilds.withType(MainBuild::class.java)
                     .filter { it.published.get() }
                     .map { it.buildSolutionDescriptor.get().asFile }
-                // A missing build solution is published too, and fails the make that loads it.
+                // A missing build solution is published too, and fails the make task that loads it.
                 val descriptors = buildSolutions + graph.dependencies(buildSolutions)
                 val sources = descriptors.mapNotNull(graph::module).flatMap { it.allModules() }
                     .flatMap { it.modelRootsAndLibraries() }.distinct().map { it.toFile() }

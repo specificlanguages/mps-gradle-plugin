@@ -50,12 +50,12 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * One make: creates a temporary MPS project with the modules to make and their dependencies, makes the models of the
- * modules to make and of their generators, and closes the project again, which removes its modules from the
- * repository. Runs on the MPS thread.
+ * Runs a make request: creates a temporary MPS project with the modules to make and their dependencies, makes the
+ * models of the modules to make and of their generators, and closes the project again, which removes its modules from
+ * the repository. Runs on the MPS thread.
  */
-final class ModuleMake {
-    private static final Logger LOG = Logger.getLogger(ModuleMake.class.getName());
+final class MakeRequestRunner {
+    private static final Logger LOG = Logger.getLogger(MakeRequestRunner.class.getName());
 
     private final Environment env;
     private final MakeRequest request;
@@ -63,7 +63,7 @@ final class ModuleMake {
     private final Set<File> modulesToMake = new HashSet<>();
     private final List<String> errors = new ArrayList<>();
 
-    ModuleMake(Environment env, MakeRequest request) {
+    MakeRequestRunner(Environment env, MakeRequest request) {
         this.env = env;
         this.request = request;
         this.descriptorFiles = new ArrayList<>(request.modules());
@@ -116,7 +116,7 @@ final class ModuleMake {
         env.flushAllEvents();
         IResult result = task.getResult();
         if ((result == null || !result.isSucessful()) && errors.isEmpty()) {
-            errors.add("The make was not successful, but MPS reported no error.");
+            errors.add("MPS did not make the modules, but reported no error.");
         }
     }
 
@@ -178,7 +178,7 @@ final class ModuleMake {
                     continue;
                 }
                 return "Module " + module.getModuleName() + " uses language " + language.getQualifiedName()
-                        + ", which has no runtime: it is not compiled or not available to the make.";
+                        + ", which has no runtime: it is not compiled or not loaded for this task.";
             }
         }
         return null;
@@ -186,7 +186,7 @@ final class ModuleMake {
 
     /**
      * Applies the generator options the way MPS's Ant {@code generate} task does. The settings are global to MPS, so
-     * every option is set for each make.
+     * every option is set for each make request.
      */
     private void applyGeneratorOptions() {
         GeneratorOptions options = request.generatorOptions();

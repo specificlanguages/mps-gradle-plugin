@@ -1,7 +1,7 @@
 package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.make.MakeBuildSolutions
-import com.specificlanguages.mps.internal.make.MpsModuleMake
+import com.specificlanguages.mps.internal.make.MakeModuleCycle
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.TaskInternal
@@ -21,7 +21,7 @@ import java.io.File
 import java.util.Properties
 import java.util.zip.ZipFile
 
-class ModuleMakeTest {
+class MakeTaskTest {
     companion object {
         private val TEST_PROJECT_DIR = File("etc/test-projects/mps-json")
 
@@ -52,23 +52,26 @@ class ModuleMakeTest {
     }
 
     @Test
-    fun `registers one make per module and makes generate depend on the makes`(@TempDir workDir: File) {
+    fun `registers one make task per module and makes generate depend on the make tasks`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makes = project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted()
+        val moduleCycleMakeTasks = project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted()
         // The build also lists its build solution, which generateBuildScripts makes.
-        assertEquals(listOf("make_com.specificlanguages.json", "make_com.specificlanguages.json.build.common"), makes)
+        assertEquals(
+            listOf("make_com.specificlanguages.json", "make_com.specificlanguages.json.build.common"),
+            moduleCycleMakeTasks,
+        )
 
         assertThat(
             dependencyNames(project, "generateMain"),
-            containsInAnyOrder(*(makes + "generateBuildScripts").toTypedArray()),
+            containsInAnyOrder(*(moduleCycleMakeTasks + "generateBuildScripts").toTypedArray()),
         )
     }
 
     @Test
-    fun `registers no module makes if the project doesn't opt in`(@TempDir workDir: File) {
+    fun `registers no make tasks of modules if the project doesn't opt in`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
@@ -128,7 +131,7 @@ class ModuleMakeTest {
     }
 
     @Test
-    fun `makes are taken from the build cache, also in a copy at another path, until a model changes`(@TempDir tempDir: File) {
+    fun `make tasks are taken from the build cache, also in a copy at another path, until a model changes`(@TempDir tempDir: File) {
         val buildCache = tempDir.resolve("build-cache")
         fun prepare(projectDir: File) {
             TEST_PROJECT_DIR.copyRecursively(projectDir)
@@ -194,17 +197,20 @@ class ModuleMakeTest {
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val make = project.tasks.getByName("make_com.specificlanguages.json") as MpsModuleMake
+        val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as MakeModuleCycle
         assertEquals(
             mapOf(
                 "com.specificlanguages.json/classes_gen" to language.resolve("classes_gen"),
                 "com.specificlanguages.json/source_gen" to language.resolve("source_gen"),
                 "com.specificlanguages.json/source_gen.caches" to language.resolve("source_gen.caches"),
             ),
-            make.namedOutputDirectories.get(),
+            makeTask.namedOutputDirectories.get(),
         )
-        assertEquals(make.namedOutputDirectories.get().values.toSet(), make.outputDirectories.files)
-        assertThat(make.moduleSources.files, hasItem(language.resolve("models/com.specificlanguages.json.editor.mps")))
+        assertEquals(makeTask.namedOutputDirectories.get().values.toSet(), makeTask.outputDirectories.files)
+        assertThat(
+            makeTask.moduleSources.files,
+            hasItem(language.resolve("models/com.specificlanguages.json.editor.mps")),
+        )
     }
 
     @Test
@@ -214,11 +220,11 @@ class ModuleMakeTest {
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val make = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
         val buildSolution = workDir.resolve("solutions/com.specificlanguages.json.build")
         assertEquals(
             mapOf("com.specificlanguages.json.build/com.specificlanguages.json" to workDir.resolve("build.xml")),
-            make.namedBuildScripts.get(),
+            generateBuildScripts.namedBuildScripts.get(),
         )
         assertEquals(
             mapOf(
@@ -226,12 +232,12 @@ class ModuleMakeTest {
                 "com.specificlanguages.json.build/source_gen" to buildSolution.resolve("source_gen"),
                 "com.specificlanguages.json.build/source_gen.caches" to buildSolution.resolve("source_gen.caches"),
             ),
-            make.namedOutputDirectories.get(),
+            generateBuildScripts.namedOutputDirectories.get(),
         )
         val buildModel = buildSolution.resolve("models/com.specificlanguages.json.build.mps")
-        assertThat(make.moduleSources.files, hasItem(buildModel))
+        assertThat(generateBuildScripts.moduleSources.files, hasItem(buildModel))
         assertThat(
-            make.buildModuleDescriptors.files,
+            generateBuildScripts.buildModuleDescriptors.files,
             hasItem(workDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")),
         )
     }
@@ -241,7 +247,7 @@ class ModuleMakeTest {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
-        val make = project.tasks.getByName("generateBuildScripts") as TaskInternal
-        assertTrue(make.reasonNotToTrackState.isPresent)
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as TaskInternal
+        assertTrue(generateBuildScripts.reasonNotToTrackState.isPresent)
     }
 }

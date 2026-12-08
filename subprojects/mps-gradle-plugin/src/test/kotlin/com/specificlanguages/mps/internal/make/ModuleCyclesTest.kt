@@ -46,12 +46,12 @@ class ModuleCyclesTest {
         /* outputRoot = */ null,
     )
 
-    private fun List<ModuleCycle>.cycle(taskName: String) = single { moduleMakeTaskName(it) == taskName }
+    private fun List<ModuleCycle>.cycle(taskName: String) = single { makeTaskName(it) == taskName }
 
-    private fun List<ModuleCycle>.taskNames() = map(::moduleMakeTaskName)
+    private fun List<ModuleCycle>.taskNames() = map(::makeTaskName)
 
     @Test
-    fun `module cycles become one make named after the first module`() {
+    fun `module cycles become one make task named after the first module`() {
         val cycles = planModuleCycles(
             mapOf(
                 "main" to listOf(
@@ -70,7 +70,7 @@ class ModuleCyclesTest {
     }
 
     @Test
-    fun `devkits and ext modules get no make but are loaded`() {
+    fun `devkits and ext modules get no make task but are loaded`() {
         val cycles = planModuleCycles(
             mapOf(
                 "main" to listOf(
@@ -88,7 +88,7 @@ class ModuleCyclesTest {
     }
 
     @Test
-    fun `modules without a facet that MPS generates into get no make unless one of their generators has one`() {
+    fun `modules without a facet that MPS generates into get no make task unless one of their generators has one`() {
         val generator = module("lang.generator", kind = ModuleKind.GENERATOR)
         val cycles = planModuleCycles(
             mapOf(
@@ -105,7 +105,7 @@ class ModuleCyclesTest {
     }
 
     @Test
-    fun `generators belong to the make of their language`() {
+    fun `generators belong to the make task of their language`() {
         val generator = module("lang.generator", kind = ModuleKind.GENERATOR, dependencies = listOf("runtime"))
         val cycles = planModuleCycles(
             mapOf(
@@ -122,7 +122,7 @@ class ModuleCyclesTest {
     }
 
     @Test
-    fun `modules made elsewhere get no make, and makes that load them say so`() {
+    fun `modules made elsewhere belong to no cycle, and make tasks that load them say so`() {
         val cycles = planModuleCycles(
             mapOf(
                 "main" to listOf(

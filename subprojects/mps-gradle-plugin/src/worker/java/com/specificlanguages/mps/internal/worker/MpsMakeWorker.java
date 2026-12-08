@@ -26,7 +26,7 @@ import java.util.concurrent.LinkedBlockingQueue;
  * types, but not Gradle.
  *
  * <p>project-loader disposes the MPS environment when its action returns, so MPS runs on a thread of its own that stays
- * inside that action and runs makes from a queue.
+ * inside that action and runs make requests from a queue.
  */
 public final class MpsMakeWorker implements MakeWorker {
     private final BlockingQueue<FutureTask<MakeResult>> queue = new LinkedBlockingQueue<>();
@@ -37,7 +37,7 @@ public final class MpsMakeWorker implements MakeWorker {
     @Override
     public MakeResult make(WorkerIdentity identity, MakeRequest request) throws Exception {
         Environment environment = start(identity);
-        FutureTask<MakeResult> task = new FutureTask<>(() -> new ModuleMake(environment, request).run());
+        FutureTask<MakeResult> task = new FutureTask<>(() -> new MakeRequestRunner(environment, request).run());
         queue.put(task);
         try {
             return task.get();

@@ -35,7 +35,7 @@ internal val DEFAULT_PROJECT_LOADER_DEPENDENCY: String by lazy {
     properties.getProperty("projectLoader")
 }
 
-/** How the make worker is started. Makes share a worker process when they are started the same way. */
+/** How the make worker is started. Make requests with the same spec share a worker process. */
 internal class MakeWorkerSpec(
     val identity: WorkerIdentity,
     /** The worker code and project-loader. */
@@ -46,7 +46,7 @@ internal class MakeWorkerSpec(
     val workerDirectory: File,
 )
 
-/** Runs [request] in a make worker. Fails with MPS's errors if the make fails. */
+/** Runs [request] in a make worker. Fails with MPS's errors if MPS fails to make the modules. */
 internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: MakeWorkerSpec, request: MakeRequest) {
     val mpsHome = File(spec.identity.mpsHome())
     val productInfo = MpsProductInfo.read(mpsHome.toPath())
@@ -94,7 +94,7 @@ internal interface MakeParameters : WorkParameters {
     val request: Property<MakeRequest>
 }
 
-/** Runs one make in the worker process. */
+/** Runs one make request in the worker process. */
 internal abstract class MakeAction : WorkAction<MakeParameters> {
     override fun execute() {
         val worker = WorkerClassLoaders.worker(parameters.mpsClassPath.get(), parameters.workerClasspath.files.toList())
@@ -103,10 +103,12 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
         val result = try {
             worker.make(parameters.identity.get(), parameters.request.get())
         } catch (e: Exception) {
-            throw GradleException("The make failed: $e\n${logHint()}", e)
+            throw GradleException("MPS failed to make the modules: $e\n${logHint()}", e)
         }
         if (!result.successful()) {
-            throw GradleException("The make failed:\n" + result.errors().joinToString("\n") + "\n" + logHint())
+            throw GradleException(
+                "MPS failed to make the modules:\n" + result.errors().joinToString("\n") + "\n" + logHint()
+            )
         }
         Logging.getLogger(MakeAction::class.java).info(logHint())
     }
@@ -119,7 +121,8 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
  * copies in its cache. The worker's class loader takes the protocol types from the plugin's class loader, so that the
  * plugin and the worker exchange instances of the same classes.
  *
- * Workers are kept for the life of the worker process, so that MPS started by a worker stays available to later makes.
+ * Workers are kept for the life of the worker process, so that MPS started by a worker stays available to later make
+ * requests.
  */
 private object WorkerClassLoaders {
     private val workers = mutableMapOf<Pair<List<File>, List<File>>, MakeWorker>()

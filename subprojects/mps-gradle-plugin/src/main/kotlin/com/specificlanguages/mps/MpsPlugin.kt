@@ -80,9 +80,11 @@ open class MpsPlugin @Inject constructor(
 
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
 
-            val moduleMakeOptIn = ModuleMakeOptIn()
+            val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
             val mpsDefaults =
-                registerMpsDefaultsExtension(extensions, layout, mpsConfiguration, mpsPlatformCache, moduleMakeOptIn)
+                registerMpsDefaultsExtension(
+                    extensions, layout, mpsConfiguration, mpsPlatformCache, makeModulesSeparatelyOptIn
+                )
 
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             extensions.add(
@@ -153,8 +155,8 @@ open class MpsPlugin @Inject constructor(
             configureMbeddrIntegration(project, mpsDefaults)
 
             val makeWorkerSlot = registerMakeWorkerSlot(project)
-            tasks.withType(MpsMake::class.java).configureEach {
-                // The make writes into directories that the clean tasks delete.
+            tasks.withType(MakeTask::class.java).configureEach {
+                // Make tasks write into directories that the clean tasks delete.
                 mustRunAfter(BasePlugin.CLEAN_TASK_NAME, CLEAN_MPS_GENERATED_TASK_NAME)
                 usesService(makeWorkerSlot)
                 mpsHome.set(mpsDefaults.mpsHome)
@@ -166,8 +168,8 @@ open class MpsPlugin @Inject constructor(
                 workerDirectory.set(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
             }
 
-            configureModuleMakes(
-                mpsBuilds, moduleMakeOptIn, moduleGraph, generateBuildScriptsTask, resolveMpsLibraries,
+            configureMakeTasks(
+                mpsBuilds, makeModulesSeparatelyOptIn, moduleGraph, generateBuildScriptsTask, resolveMpsLibraries,
                 bundledDependencies, mpsDefaults, mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
                 mpsLibraries,
             )
@@ -178,7 +180,7 @@ open class MpsPlugin @Inject constructor(
 
                 val otherProjects = otherProjectsBuildSolutions(mpsLibraries)
                 dependsOn(setupTask, otherProjects)
-                if (!moduleMakeOptIn.requested) {
+                if (!makeModulesSeparatelyOptIn.requested) {
                     doNotTrackState("Inputs and outputs are declared only after mpsDefaults.makeModulesSeparately()")
                 }
 
@@ -317,13 +319,13 @@ open class MpsPlugin @Inject constructor(
         }
 
     /**
-     * Registers the module makes of the main builds once the project opts in with
+     * Registers the make tasks of the main builds once the project opts in with
      * [MpsDefaultsExtension.makeModulesSeparately], declares the inputs and outputs of `generateBuildScripts`, and
-     * makes `generate<Name>` depend on the module makes instead of on `antGenerate<Name>`.
+     * makes `generate<Name>` depend on the make tasks instead of on `antGenerate<Name>`.
      */
-    private fun Project.configureModuleMakes(
+    private fun Project.configureMakeTasks(
         mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
-        optIn: ModuleMakeOptIn,
+        optIn: MakeModulesSeparatelyOptIn,
         moduleGraph: Provider<ModuleGraph>,
         generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
         resolveMpsLibraries: TaskProvider<Sync>,
@@ -332,7 +334,7 @@ open class MpsPlugin @Inject constructor(
         mpsDistribution: FileCollection,
         mpsLibraries: Provider<ResolvableConfiguration>,
     ) {
-        var makesByBuild = emptyMap<String, List<TaskProvider<MpsModuleMake>>>()
+        var makeTasksByBuild = emptyMap<String, List<TaskProvider<MakeModuleCycle>>>()
         optIn.whenRequested {
             mpsBuilds.whenObjectAdded {
                 throw GradleException(
@@ -342,27 +344,27 @@ open class MpsPlugin @Inject constructor(
             val builds = mpsBuilds.withType(MainBuild::class.java).map { build ->
                 PlannedBuild(build.name, build.buildSolutionDescriptor.get().asFile, build.buildFile.get().asFile)
             }
-            val makes = planModuleMakes(
+            val makeTasks = planModuleCycleMakeTasks(
                 builds = builds,
                 buildSolutions = mpsBuilds.map { it.buildSolutionDescriptor.get().asFile },
                 graph = moduleGraph.get(),
                 pathVariables = mpsDefaults.pathVariables.get(),
                 read = gradleFileReader(providers, objects),
             )
-            val buildSolutionMake = planBuildSolutionMake(
+            val buildSolutionMakeTask = planBuildSolutionMakeTask(
                 buildSolutions = mpsBuilds.map { it.buildSolutionDescriptor.get().asFile },
                 graph = moduleGraph.get(),
                 pathVariables = mpsDefaults.pathVariables.get(),
                 read = gradleFileReader(providers, objects),
             )
-            makesByBuild = registerModuleMakes(
-                tasks, objects, makes, buildSolutionMake, generateBuildScriptsTask, bundledDependencies,
+            makeTasksByBuild = registerMakeTasks(
+                tasks, objects, makeTasks, buildSolutionMakeTask, generateBuildScriptsTask, bundledDependencies,
             )
             generateBuildScriptsTask.configure {
                 // Loaded as source modules, so their models are inputs too.
                 dependencySources.from(otherProjectsBuildSolutions(mpsLibraries))
             }
-            tasks.withType(MpsMake::class.java).configureEach {
+            tasks.withType(MakeTask::class.java).configureEach {
                 dependsOn(resolveMpsLibraries)
                 this.mpsDistribution.from(mpsDistribution)
             }
@@ -374,7 +376,7 @@ open class MpsPlugin @Inject constructor(
                 dependsOn(Callable {
                     if (optIn.requested && build is MainBuild) {
                         // The build solutions are made by generateBuildScripts.
-                        makesByBuild[build.name].orEmpty() + generateBuildScriptsTask
+                        makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask
                     } else {
                         listOf(build.antGenerateTask)
                     }
@@ -404,10 +406,11 @@ open class MpsPlugin @Inject constructor(
         layout: ProjectLayout,
         mpsConfiguration: Provider<out Configuration>,
         mpsPlatformCache: MpsPlatformCache,
-        moduleMakeOptIn: ModuleMakeOptIn,
+        makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
     ): MpsDefaultsExtension =
         (extensions.create(
-            MpsDefaultsExtension::class.java, "mpsDefaults", DefaultMpsDefaultsExtension::class.java, moduleMakeOptIn
+            MpsDefaultsExtension::class.java, "mpsDefaults", DefaultMpsDefaultsExtension::class.java,
+            makeModulesSeparatelyOptIn,
         ) as MpsDefaultsExtension).apply {
             mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
             mpsLibrariesDirectory.convention(layout.buildDirectory.dir("dependencies"))

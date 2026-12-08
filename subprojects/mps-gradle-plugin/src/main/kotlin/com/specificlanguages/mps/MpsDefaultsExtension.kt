@@ -42,7 +42,7 @@ interface MpsDefaultsExtension {
     /**
      * Replaces the Ant `generate` step of the main builds of this project with one task per MPS module (or module
      * cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a long-lived worker
-     * process running MPS. The `generate<Name>` task of each main build then depends on the module makes of the build
+     * process running MPS. The `generate<Name>` task of each main build then depends on the make tasks of the build
      * and on `generateBuildScripts`, which makes the build solutions.
      *
      * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created.
@@ -52,13 +52,13 @@ interface MpsDefaultsExtension {
 }
 
 internal abstract class DefaultMpsDefaultsExtension @Inject constructor(
-    private val moduleMakeOptIn: ModuleMakeOptIn,
+    private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
 ) : MpsDefaultsExtension {
-    override fun makeModulesSeparately() = moduleMakeOptIn.request()
+    override fun makeModulesSeparately() = makeModulesSeparatelyOptIn.request()
 }
 
 /** Whether the project makes its modules separately, and what to do once it opts in. */
-internal class ModuleMakeOptIn {
+internal class MakeModulesSeparatelyOptIn {
     var requested = false
         private set
     private val actions = mutableListOf<() -> Unit>()

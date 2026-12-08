@@ -3,9 +3,9 @@ package com.specificlanguages.mps.internal.worker.protocol;
 import java.util.List;
 
 /**
- * The result of one make.
+ * The result of a make request.
  *
- * @param errors the error messages of MPS; the make succeeded if there are none
+ * @param errors the error messages of MPS; MPS made the modules if there are none
  */
 public record MakeResult(List<String> errors) {
     public MakeResult {
