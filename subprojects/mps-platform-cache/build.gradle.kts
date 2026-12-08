@@ -1,3 +1,5 @@
+import org.gradle.plugin.compatibility.compatibility
+
 plugins {
     `plugin-conventions`
 }
@@ -22,6 +24,12 @@ gradlePlugin {
             displayName = "MPS Platform Cache"
             description = "Cache MPS and JBR distributions across multiple independent builds"
             tags = listOf("jetbrainsMps")
+            compatibility {
+                features {
+                    configurationCache = true
+                    isolatedProjects = true
+                }
+            }
         }
     }
 }
