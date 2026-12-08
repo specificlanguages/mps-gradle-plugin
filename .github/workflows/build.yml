@@ -22,6 +22,10 @@ jobs:
         with:
           distribution: jetbrains
           java-version: 17
+      # Caches the Gradle User Home, including downloaded dependencies, between runs. Without it every job downloads all
+      # dependencies again and Maven Central rate-limits the shared runners (HTTP 429). Nested TestKit builds in tests
+      # use their own Gradle User Home, which this does not cache.
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build
         run: ./gradlew build
       - name: Upload test reports
