@@ -48,7 +48,7 @@ jobs:
       - name: Set TestKit directory
         run: echo "TESTKIT_DIR=$RUNNER_TEMP/testkit" >> "$GITHUB_ENV"
       - name: Restore TestKit dependencies
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ env.TESTKIT_DIR }}/caches/modules-2
