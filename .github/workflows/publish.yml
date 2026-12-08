@@ -42,6 +42,10 @@ jobs:
         with:
           distribution: jetbrains
           java-version: 17
+      # Caches the Gradle User Home, including downloaded dependencies, between runs. Without it every job downloads all
+      # dependencies again and Maven Central rate-limits the shared runners (HTTP 429). Tag pushes are not on the default
+      # branch, so this only reads the cache that the Build workflow writes there.
+      - uses: gradle/actions/setup-gradle@v6
       # The tests run nested TestKit builds in their own Gradle User Home, at TESTKIT_DIR. This restores the
       # dependencies they download, which the Build workflow saves on the default branch. Keep the key in step with
       # build.yml.
