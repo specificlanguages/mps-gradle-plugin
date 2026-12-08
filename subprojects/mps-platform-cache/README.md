@@ -9,11 +9,18 @@ The plugin is primarily intended to be used by other plugins, not directly by en
 
 The plugin registers a project-level extension, `mpsPlatformCache`, for configuration and to trigger the extraction.
 
+## Compatibility
+
+The plugin requires Gradle 8.13 or later. It is compatible with
+[Isolated Projects](https://docs.gradle.org/current/userguide/isolated_projects.html).
+
 ## Configuration
 
 The extension has a single property, `cacheRoot`, to specify the location of the cache. By default, the cache is placed
-under the root project's build directory. Thus, the downloaded MPS and JBR distributions are not shared with other
-projects by default, but on the other hand, the plugin will not pollute unsuspecting users' directories.
+in `build/mps-platform-cache` under the build's settings directory (usually the root project directory). The default
+does not follow a root project whose `buildDirectory` is changed. Thus, the downloaded MPS and JBR distributions are not
+shared with other projects by default, but on the other hand, the plugin will not pollute unsuspecting users'
+directories.
 
 To enable caching between all Gradle projects, override the cache root by setting the Gradle property
 `com.specificlanguages.mps-platform-cache.cacheRoot` to a fixed directory. The `~` prefix in the property value is

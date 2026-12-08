@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - `MpsPlatformCache.getMpsDistribution`: the MPS distribution archive that `getMpsRoot` extracts.
 
+### Changed
+
+- The plugin is compatible with Gradle Isolated Projects and can be applied to subprojects of a build that enables them.
+- The plugin requires Gradle 8.13 or later.
+- The default cache root is `build/mps-platform-cache` under the settings directory. It no longer follows a root project
+  whose `buildDirectory` is changed; set the `cacheRoot` property or the
+  `com.specificlanguages.mps-platform-cache.cacheRoot` Gradle property to keep another location.
+
 ## 1.0.4
 
 ### Fixed

@@ -1,6 +1,5 @@
 package com.specificlanguages.mpsplatformcache
 
-import org.apache.tools.ant.taskdefs.Tar
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -26,25 +25,8 @@ class ConfigurationCacheTest {
         content.parentFile.mkdirs()
         content.writeText("JBR archive content")
 
-        val moduleDir = projectDir.resolve("repo/com/example/jbr/1.0")
-        moduleDir.mkdirs()
-        moduleDir.resolve("jbr-1.0.pom").writeText(
-            """
-            <project>
-                <modelVersion>4.0.0</modelVersion>
-                <groupId>com.example</groupId>
-                <artifactId>jbr</artifactId>
-                <version>1.0</version>
-            </project>
-            """.trimIndent()
-        )
-        Tar().apply {
-            project = org.apache.tools.ant.Project().apply { init() }
-            setBasedir(projectDir.resolve("fixture"))
-            setDestFile(moduleDir.resolve("jbr-1.0.tgz"))
-            setCompression(Tar.TarCompressionMethod().apply { value = "gzip" })
-            execute()
-        }
+        val moduleDir = createTestModule(projectDir.resolve("repo"), "com.example", "jbr", "1.0")
+        writeTarGz(projectDir.resolve("fixture"), moduleDir.resolve("jbr-1.0.tgz"))
 
         projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"configuration-cache-test\"")
         val rootProvider = if (useWindowsExtractor) {
