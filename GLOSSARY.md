@@ -65,12 +65,13 @@ projects** describe its layout and contents, so that **MPS build projects** of i
 library (alone), dependency zip
 
 **Library directory**: A **design time** directory that is searched recursively for modules, so it can hold several
-**external libraries**. It usually holds **artifact roots**. _Avoid_: library folder, dependencies directory, library
-(alone)
+**external libraries**. It usually holds **artifacts directories**, which makes it an **artifact root**. _Avoid_:
+library folder, dependencies directory, library (alone)
 
-**Artifact root**: A directory in which the **make worker** finds **packaged modules** that an **MPS build project**
-describes: the **artifacts directory** of an **MPS build** of another **Gradle project**, or an extracted **external
-library**. _Avoid_: artifacts root, library root
+**Artifact root**: A directory that the **make worker** searches recursively for **packaged modules** that an **MPS
+build project** describes. It is an **artifacts directory** or contains artifacts directories at any depth: the
+artifacts directory of an **MPS build** of another **Gradle project**, or the **library directory** into which the
+plugin extracts **external libraries**. _Avoid_: artifacts root, library root
 
 **Project library entry**: One entry in an **MPS project**'s `.mps/libraries.xml`, naming a path that MPS scans
 recursively for modules. _Avoid_: project library (alone), library (alone)
