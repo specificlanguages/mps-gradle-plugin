@@ -1,0 +1,5 @@
+# Commits that git blame skips: run `git config blame.ignoreRevsFile .git-blame-ignore-revs` to use this file locally.
+# GitHub's blame view reads it automatically.
+
+# style: format Kotlin sources with ktfmt
+90f865cd4a1706c7876974c22bbb51ec11fa73bd
