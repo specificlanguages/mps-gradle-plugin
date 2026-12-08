@@ -31,11 +31,11 @@ dependencies {
 
     fun plugin(id: String, version: String) = "$id:$id.gradle.plugin:$version"
 
-    implementation(plugin("com.gradle.plugin-publish", "2.0.0"))
     implementation(plugin("org.jetbrains.kotlin.jvm", embeddedKotlinVersion))
     implementation(plugin("org.gradle.kotlin.kotlin-dsl", expectedKotlinDslPluginsVersion))
-    implementation(plugin("org.jetbrains.kotlinx.binary-compatibility-validator", "0.17.0"))
-    implementation(plugin("com.gradleup.shadow", "9.6.1"))
-    implementation(plugin("net.ltgt.errorprone", "5.2.0"))
-    implementation(plugin("dev.detekt", "2.0.0-alpha.7"))
+    implementation(libs.plugin.publish.gradle.plugin)
+    implementation(libs.binary.compatibility.validator.gradle.plugin)
+    implementation(libs.shadow.gradle.plugin)
+    implementation(libs.errorprone.gradle.plugin)
+    implementation(libs.detekt.gradle.plugin)
 }
