@@ -176,12 +176,36 @@ class ProjectDependenciesTest {
 
         val metadata = projectDir.resolve("b/build/publications/mps/module.json").readText()
         assertThat(metadata, containsString("b-1.0.zip"))
+        assertThat(metadata, containsString(""""com.specificlanguages.mps.contents": "artifacts""""))
         assertThat(metadata, not(containsString("artifactDirectories")))
         assertThat(metadata, not(containsString("buildSolution")))
     }
 
     @Test
-    fun `consumers that do not ask for an artifact type get the zip of a project dependency`() {
+    fun `mpsLibraries asks for the artifacts of its dependencies`() {
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .appendText(
+                """
+
+                tasks.register("printContents") {
+                    val contents = configurations["mpsLibraries"].attributes
+                        .getAttribute(Attribute.of("com.specificlanguages.mps.contents", String::class.java))
+                    doLast {
+                        println("contents=" + contents)
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val lines = runner(":a:printContents").build().output.lines()
+
+        assertThat(lines, hasItem("contents=artifacts"))
+    }
+
+    @Test
+    fun `consumers select the zip or the artifacts directories of a project dependency by contents and type`() {
         projectDir.resolve("b/build.gradle.kts").appendText("\nversion = \"1.0\"\n")
         projectDir
             .resolve("build.gradle.kts")
@@ -194,28 +218,38 @@ class ProjectDependenciesTest {
                 }
             }
 
-            val plain = configurations.create("plain")
-            val plainApiElements = configurations.create("plainApiElements")
+            val contents = Attribute.of("com.specificlanguages.mps.contents", String::class.java)
+            val b = configurations.create("b")
             dependencies {
-                plain(project(":b"))
-                plainApiElements(project(path = ":b", configuration = "apiElements"))
+                b(project(":b"))
             }
+            fun view(configure: AttributeContainer.() -> Unit): FileCollection = b.incoming.artifactView {
+                componentFilter { it is ProjectComponentIdentifier }
+                attributes(configure)
+            }.files
             tasks.register("printFiles") {
-                val plainFiles: FileCollection = plain
-                val apiElementsFiles: FileCollection = plainApiElements
+                val artifacts = view {
+                    attribute(contents, "artifacts")
+                    attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.ZIP_TYPE)
+                }
+                val directories = view {
+                    attribute(contents, "artifacts")
+                    attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
+                }
+                val root = rootDir
                 doLast {
-                    println("plain=" + plainFiles.files.map { it.name })
-                    println("apiElements=" + apiElementsFiles.files.map { it.name })
+                    println("artifacts=" + artifacts.files.map { it.name })
+                    println("directories=" + directories.files.map { it.relativeTo(root).invariantSeparatorsPath })
                 }
             }
             """
                     .trimIndent()
             )
 
-        // Building the zip needs MPS. Only the resolved file names are of interest.
-        val lines = runner("printFiles", "-x", ":b:zip").build().output.lines()
+        // Building the zip and the artifacts directories needs MPS. Only the resolved file names are of interest.
+        val lines = runner("printFiles", "-x", ":b:zip", "-x", ":b:assembleBLibs").build().output.lines()
 
-        assertThat(lines, hasItems("plain=[b-1.0.zip, ext-1.0.zip]", "apiElements=[b-1.0.zip, ext-1.0.zip]"))
+        assertThat(lines, hasItems("artifacts=[b-1.0.zip]", "directories=[b/build/artifacts/bLibs]"))
     }
 
     @Test
@@ -240,7 +274,9 @@ class ProjectDependenciesTest {
                 tasks.register("printFiles") {
                     val files = configurations["mpsLibraries"].incoming.artifactView {
                         componentFilter { it is ProjectComponentIdentifier }
-                        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "mps-build-solution")
+                        attributes.attribute(
+                            Attribute.of("com.specificlanguages.mps.contents", String::class.java), "build-solutions"
+                        )
                     }.files
                     val root = rootDir
                     doLast {
@@ -254,6 +290,31 @@ class ProjectDependenciesTest {
         val lines = runner(":a:printFiles", "-x", ":b:setup").build().output.lines()
 
         assertThat(lines, hasItem("files=[b/b.msd, b/models]"))
+    }
+
+    @Test
+    fun `generateBuildScripts loads the build solutions of project dependencies`() {
+        projectDir.resolve("b/b.msd").writeText("""<solution name="b" uuid="b0000000-0000-0000-0000-000000000000" />""")
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .appendText(
+                """
+
+                tasks.register("printModulesToLoad") {
+                    val files = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
+                        .flatMap { it.modulesToLoad.elements }
+                    val root = rootDir
+                    doLast {
+                        println("modulesToLoad=" + files.get().map { it.asFile.relativeTo(root).invariantSeparatorsPath })
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val lines = runner(":a:printModulesToLoad", "-x", ":b:setup").build().output.lines()
+
+        assertThat(lines, hasItem("modulesToLoad=[b/b.msd]"))
     }
 
     @Test

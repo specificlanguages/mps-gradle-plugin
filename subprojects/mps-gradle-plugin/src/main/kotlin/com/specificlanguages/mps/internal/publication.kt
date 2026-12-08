@@ -12,13 +12,11 @@ import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.Dependency
-import org.gradle.api.attributes.Usage
 import org.gradle.api.component.SoftwareComponentFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.kotlin.dsl.get
-import org.gradle.kotlin.dsl.named
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 /**
@@ -43,9 +41,9 @@ internal fun Project.configurePublication(
         configurations.consumable(ConfigurationNames.API_ELEMENTS) {
             extendsFrom(api.get())
             outgoing.artifact(zipTask)
-            attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, Usage.JAVA_API))
+            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
         }
-    registerArtifactDirectoriesVariant(apiElements, mpsBuilds, providers, dependencies.attributesSchema)
+    registerArtifactDirectoriesVariant(apiElements, mpsBuilds, providers)
     registerBuildSolutionsVariant(apiElements, mpsBuilds, moduleGraph, bundledDependencies)
 
     configurations[Dependency.DEFAULT_CONFIGURATION].apply {
