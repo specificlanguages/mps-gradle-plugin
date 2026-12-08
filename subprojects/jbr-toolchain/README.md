@@ -3,6 +3,10 @@
 A Gradle plugin to download a specific version of the JetBrains Runtime (JBR) and expose it as a
 [JVM toolchain](https://docs.gradle.org/current/userguide/toolchains.html).
 
+## Compatibility
+
+The plugin requires Gradle 8.13 or later.
+
 ## Usage
 
 ```kotlin
@@ -116,7 +120,8 @@ distribution artifact (any `com.jetbrains.jdk` dependency). `jbrToolchain.select
 on other configurations for a given platform. Marker artifacts that merely point at a JBR version, such as
 `com.jetbrains.mps:mps-jbr`, are left untouched and resolved for their transitive dependency on the actual JBR.
 
-The extracted JBR is cached using [mps-platform-cache](../mps-platform-cache). The cache is by default placed under the
-root project's build directory, but the location can be changed to e.g., a directory in the user's home folder. The use
-of the cache is hidden behind the `jbrToolchain` extension facade. This extension provides a `JavaLauncher` for direct
-use in `JavaExec` and similar tasks, and a `ToolchainSpec` object to access any other tools.
+The extracted JBR is cached using [mps-platform-cache](../mps-platform-cache). The cache is by default placed in
+`build/mps-platform-cache` under the build's settings directory, but the location can be changed to e.g., a directory in
+the user's home folder. The use of the cache is hidden behind the `jbrToolchain` extension facade. This extension
+provides a `JavaLauncher` for direct use in `JavaExec` and similar tasks, and a `ToolchainSpec` object to access any
+other tools.

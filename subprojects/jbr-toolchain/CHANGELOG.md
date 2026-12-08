@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Changed
+
+- The plugin requires Gradle 8.13 or later.
+- The extracted JBR is cached by default in `build/mps-platform-cache` under the settings directory, which no longer
+  follows a root project whose `buildDirectory` is changed.
+
 ### Dependency updates
 
 - mps-platform-cache 1.1.0
