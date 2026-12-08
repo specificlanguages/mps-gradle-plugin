@@ -22,6 +22,7 @@ import java.io.File
 import java.net.URI
 import java.net.URLClassLoader
 import java.util.Properties
+import java.util.ServiceLoader
 
 /** The [MakeWorker] implementation in the `worker` source set. */
 private const val WORKER_CLASS_NAME = "com.specificlanguages.mps.internal.worker.MpsMakeWorker"
@@ -121,6 +122,10 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
  * copies in its cache. The worker's class loader takes the protocol types from the plugin's class loader, so that the
  * plugin and the worker exchange instances of the same classes.
  *
+ * The worker is the [MakeWorker] service that the worker code and project-loader provide, or else the class
+ * [WORKER_CLASS_NAME]. The worker code doesn't provide the service, so a service on the `mpsMakeWorker` configuration
+ * replaces it.
+ *
  * Workers are kept for the life of the worker process, so that MPS started by a worker stays available to later make
  * requests.
  */
@@ -135,7 +140,9 @@ private object WorkerClassLoaders {
             val parent = ProtocolSharingClassLoader(MakeWorker::class.java.classLoader, mpsLoader)
             val workerJars = workerClasspath.map { it.toURI().toURL() }
             val workerLoader = URLClassLoader("mps-make-worker", workerJars.toTypedArray(), parent)
-            Class.forName(WORKER_CLASS_NAME, true, workerLoader).getConstructor().newInstance() as MakeWorker
+            ServiceLoader.load(MakeWorker::class.java, workerLoader).findFirst().orElseGet {
+                Class.forName(WORKER_CLASS_NAME, true, workerLoader).getConstructor().newInstance() as MakeWorker
+            }
         }
 }
 
