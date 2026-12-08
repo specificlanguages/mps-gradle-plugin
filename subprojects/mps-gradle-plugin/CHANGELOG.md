@@ -40,6 +40,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `RunAnt` passes `pathProperties` and `valueProperties` to Ant in a property file written to the task's temporary
   directory instead of as `-D` options, so the Ant command line no longer grows with the number of properties and stays
   within operating system limits.
+- MPS and JBR are extracted by default into `build/mps-platform-cache` under the settings directory, which no longer
+  follows a root project whose `buildDirectory` is changed. See [MPS and JBR caching](README.md#mps-and-jbr-caching).
 
 ### Fixed
 

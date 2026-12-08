@@ -524,9 +524,10 @@ tasks.register<MpsCheck>("checkModels") {
 ## MPS and JBR caching
 
 This plugin uses the [mps-platform-cache](../mps-platform-cache/README.md) plugin to cache MPS and JBR distributions. By
-default, MPS and JBR are extracted under the root project's build directory, but you can opt in to share these
-distributions among all projects by setting `com.specificlanguages.mps-platform-cache.cacheRoot` property in your user
-`gradle.properties` file. For more details, see [mps-platform-cache](../mps-platform-cache/README.md).
+default, MPS and JBR are extracted into `build/mps-platform-cache` under the build's settings directory, but you can opt
+in to share these distributions among all projects by setting `com.specificlanguages.mps-platform-cache.cacheRoot`
+property in your user `gradle.properties` file. For more details, see
+[mps-platform-cache](../mps-platform-cache/README.md).
 
 ## Sample projects
 
