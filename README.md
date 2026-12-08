@@ -17,7 +17,8 @@ Each plugin is versioned and released independently; see its own README for usag
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commit message conventions, versioning, and the release process.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit message conventions and versioning, and [RELEASING.md](RELEASING.md)
+for the release process.
 
 ## License
 
