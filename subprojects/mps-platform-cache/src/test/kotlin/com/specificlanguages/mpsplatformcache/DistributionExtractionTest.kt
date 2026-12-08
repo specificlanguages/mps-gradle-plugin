@@ -1,11 +1,5 @@
 package com.specificlanguages.mpsplatformcache
 
-import org.apache.tools.ant.taskdefs.condition.Os
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Assumptions.assumeTrue
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -18,11 +12,16 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import org.apache.tools.ant.taskdefs.condition.Os
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.io.TempDir
 
 @Timeout(20)
 class DistributionExtractionTest {
-    private fun newExtraction(lockTimeout: Duration = Duration.ofMinutes(10)) =
-        DistributionExtraction(lockTimeout)
+    private fun newExtraction(lockTimeout: Duration = Duration.ofMinutes(10)) = DistributionExtraction(lockTimeout)
 
     @Test
     fun `extraction replaces read-only output without following symlinks`(@TempDir root: Path) {
@@ -96,13 +95,14 @@ class DistributionExtractionTest {
                 newExtraction().ensureExtracted(archive, directory) { _, _ ->
                     fail("The waiting caller must reuse the completed extraction")
                 }
-            }.use { waiter ->
-                waiter.awaitPolling()
-                assertFalse(Files.exists(directory.resolve(".complete")))
-                release.countDown()
-                holder.awaitSuccess()
-                waiter.awaitSuccess()
             }
+                .use { waiter ->
+                    waiter.awaitPolling()
+                    assertFalse(Files.exists(directory.resolve(".complete")))
+                    release.countDown()
+                    holder.awaitSuccess()
+                    waiter.awaitSuccess()
+                }
             assertEquals("complete", Files.readString(directory.resolve("content")))
         } finally {
             release.countDown()
@@ -122,11 +122,12 @@ class DistributionExtractionTest {
                             fail("Interrupted waiter must not extract")
                         }
                     }
-                }.use { waiter ->
-                    waiter.awaitPolling()
-                    waiter.interrupt()
-                    waiter.awaitSuccess()
                 }
+                    .use { waiter ->
+                        waiter.awaitPolling()
+                        waiter.interrupt()
+                        waiter.awaitSuccess()
+                    }
                 assertTrue(lock.isValid)
                 assertEquals("incomplete", Files.readString(partial))
                 assertFalse(Files.exists(directory.resolve(".complete")))
@@ -185,12 +186,13 @@ class DistributionExtractionTest {
                 newExtraction().ensureExtracted(root.resolve("archive"), directory) { _, _ ->
                     fail("The waiting caller must reuse the child process's extraction")
                 }
-            }.use { waiter ->
-                waiter.awaitPolling()
-                assertEquals("child output", Files.readString(directory.resolve("partial")))
-                child.finishExtraction()
-                waiter.awaitSuccess()
             }
+                .use { waiter ->
+                    waiter.awaitPolling()
+                    assertEquals("child output", Files.readString(directory.resolve("partial")))
+                    child.finishExtraction()
+                    waiter.awaitSuccess()
+                }
             assertTrue(Files.exists(directory.resolve(".complete")))
             assertEquals("child completed", Files.readString(directory.resolve("content")))
         }
@@ -250,11 +252,13 @@ class DistributionExtractionTest {
         val partial = Files.writeString(directory.resolve("partial"), "keep until lock acquired")
         FileChannel.open(root.resolve("distribution.lock"), CREATE, WRITE).use { channel ->
             channel.lock().use {
-                val failure = assertThrows(ExtractionLockTimeoutException::class.java) {
-                    newExtraction(Duration.ofMillis(150)).ensureExtracted(root.resolve("archive"), directory) { _, _ ->
-                        fail("Extraction must wait for the lock")
+                val failure =
+                    assertThrows(ExtractionLockTimeoutException::class.java) {
+                        newExtraction(Duration.ofMillis(150)).ensureExtracted(root.resolve("archive"), directory) { _, _
+                            ->
+                            fail("Extraction must wait for the lock")
+                        }
                     }
-                }
                 assertTrue(failure.message.contains(directory.toAbsolutePath().toString()))
                 assertEquals("keep until lock acquired", Files.readString(partial))
                 assertFalse(Files.exists(directory.resolve(".complete")))
@@ -271,13 +275,16 @@ class DistributionExtractionTest {
         val directory = root.resolve("cache/distribution")
         val failure = IllegalStateException("Extraction failed")
         val extraction = newExtraction()
-        assertSame(failure, assertThrows(IllegalStateException::class.java) {
-            extraction.ensureExtracted(archive, directory) { _, destination ->
-                Files.createDirectories(destination.resolve("nested"))
-                Files.writeString(destination.resolve("nested/partial"), "incomplete")
-                throw failure
-            }
-        })
+        assertSame(
+            failure,
+            assertThrows(IllegalStateException::class.java) {
+                extraction.ensureExtracted(archive, directory) { _, destination ->
+                    Files.createDirectories(destination.resolve("nested"))
+                    Files.writeString(destination.resolve("nested/partial"), "incomplete")
+                    throw failure
+                }
+            },
+        )
         assertFalse(Files.exists(directory.resolve(".complete")))
         assertTrue(Files.exists(directory.resolve("nested/partial")))
         extraction.ensureExtracted(archive, directory) { _, destination ->
@@ -314,13 +321,21 @@ class DistributionExtractionTest {
     private fun startExtractionProcess(root: Path): ExtractionChild {
         val javaName = if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java"
         val java = Path.of(System.getProperty("java.home"), "bin", javaName).toString()
-        val classpath = listOf(ExtractionLockHolder::class.java, Unit::class.java)
-            .map { File(it.protectionDomain.codeSource.location.toURI()).path }
-            .distinct().joinToString(File.pathSeparator)
-        val process = ProcessBuilder(java, "-cp", classpath, ExtractionLockHolder::class.java.name,
-            root.resolve("distribution").toString())
-            .redirectError(root.resolve("child-errors.log").toFile())
-            .start()
+        val classpath =
+            listOf(ExtractionLockHolder::class.java, Unit::class.java)
+                .map { File(it.protectionDomain.codeSource.location.toURI()).path }
+                .distinct()
+                .joinToString(File.pathSeparator)
+        val process =
+            ProcessBuilder(
+                    java,
+                    "-cp",
+                    classpath,
+                    ExtractionLockHolder::class.java.name,
+                    root.resolve("distribution").toString(),
+                )
+                .redirectError(root.resolve("child-errors.log").toFile())
+                .start()
         return ExtractionChild(process, root.resolve("child-errors.log"))
     }
 
@@ -367,7 +382,9 @@ class DistributionExtractionTest {
 
         fun interrupt() = worker.interrupt()
 
-        fun awaitSuccess() { result.get(10, TimeUnit.SECONDS) }
+        fun awaitSuccess() {
+            result.get(10, TimeUnit.SECONDS)
+        }
 
         override fun close() {
             worker.interrupt()

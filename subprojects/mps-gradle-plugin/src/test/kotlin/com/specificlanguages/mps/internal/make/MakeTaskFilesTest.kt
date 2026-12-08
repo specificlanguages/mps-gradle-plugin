@@ -5,6 +5,8 @@ import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
+import java.io.File
+import java.nio.file.Path
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -12,8 +14,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
-import java.nio.file.Path
 
 /** The rules that decide which files make tasks read and write, and so their cache keys and cached outputs. */
 class MakeTaskFilesTest {
@@ -23,9 +23,10 @@ class MakeTaskFilesTest {
         ModuleDescriptors.parse(projectDirectory.resolve(path).toPath(), xml.trimIndent().toByteArray())
 
     /** A language with models in `models`, a Java library, and a generator with templates in `generator/templates`. */
-    private val language = parse(
-        "languages/l/l.mpl",
-        """
+    private val language =
+        parse(
+            "languages/l/l.mpl",
+            """
         <language namespace="l" uuid="11111111-1111-1111-1111-111111111111">
           <models>
             <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
@@ -52,13 +53,14 @@ class MakeTaskFilesTest {
           </generators>
         </language>
         """,
-    )
+        )
     private val languageDirectory = projectDirectory.resolve("languages/l")
 
     /** A solution whose model root is its module directory, which holds the directories that MPS writes too. */
-    private val solution = parse(
-        "solutions/s/s.msd",
-        """
+    private val solution =
+        parse(
+            "solutions/s/s.msd",
+            """
         <solution name="s" uuid="33333333-3333-3333-3333-333333333333">
           <models><modelRoot contentPath="${'$'}{module}" type="default" /></models>
           <facets>
@@ -66,20 +68,21 @@ class MakeTaskFilesTest {
           </facets>
         </solution>
         """,
-    )
+        )
     private val solutionDirectory = projectDirectory.resolve("solutions/s")
 
     /** A solution whose model root is the `solutions` directory, which holds the directories that MPS writes for s. */
-    private val solutions = parse(
-        "solutions/all/all.msd",
-        """
+    private val solutions =
+        parse(
+            "solutions/all/all.msd",
+            """
         <solution name="all" uuid="44444444-4444-4444-4444-444444444444">
           <models>
             <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location=".." /></modelRoot>
           </models>
         </solution>
         """,
-    )
+        )
 
     private val context = MakeTaskContext(listOf(language, solution, solutions))
 
@@ -104,7 +107,7 @@ class MakeTaskFilesTest {
                         SourceJar(languageDirectory.resolve("lib/library.jar")),
                         SourceDirectory(languageDirectory.resolve("generator/templates"), emptyList()),
                     ),
-                ),
+                )
             ),
             files.moduleSources,
         )
@@ -129,7 +132,7 @@ class MakeTaskFilesTest {
                 SourceDirectory(
                     solutionDirectory,
                     listOf("source_gen/**", "source_gen.caches/**", "classes_gen/**"),
-                ),
+                )
             ),
             files.moduleSources.single().locations,
         )
@@ -144,7 +147,7 @@ class MakeTaskFilesTest {
                 SourceDirectory(
                     projectDirectory.resolve("solutions"),
                     listOf("s/source_gen/**", "s/source_gen.caches/**", "s/classes_gen/**"),
-                ),
+                )
             ),
             files.moduleSources.single().locations,
         )
@@ -207,12 +210,13 @@ class MakeTaskFilesTest {
     @Test
     fun `the build solution make task doesn't read the outputs of the modules it loads and writes the build scripts`() {
         val buildScript = projectDirectory.resolve("build.xml")
-        val makeTask = PlannedBuildSolutionMakeTask(
-            buildSolutions = listOf(solution),
-            dependencies = listOf(language),
-            antBuildScripts = listOf(buildScript),
-            buildModuleDescriptors = listOf(languageDirectory.resolve("l.mpl")),
-        )
+        val makeTask =
+            PlannedBuildSolutionMakeTask(
+                buildSolutions = listOf(solution),
+                dependencies = listOf(language),
+                antBuildScripts = listOf(buildScript),
+                buildModuleDescriptors = listOf(languageDirectory.resolve("l.mpl")),
+            )
 
         val files = makeTaskFiles(makeTask, context)
 

@@ -32,9 +32,11 @@ internal object FakeMps {
         val jar = root.resolve("fake-make-worker.jar")
         val workerClass = FakeMakeWorker::class.java
         val packagePath = workerClass.packageName.replace('.', '/')
-        val classes = File(workerClass.protectionDomain.codeSource.location.toURI()).resolve(packagePath)
-            .listFiles { file -> file.name.startsWith(workerClass.simpleName) && file.name.endsWith(".class") }
-            .orEmpty()
+        val classes =
+            File(workerClass.protectionDomain.codeSource.location.toURI())
+                .resolve(packagePath)
+                .listFiles { file -> file.name.startsWith(workerClass.simpleName) && file.name.endsWith(".class") }
+                .orEmpty()
         check(classes.isNotEmpty()) { "The classes of ${workerClass.name} were not found." }
         JarOutputStream(jar.outputStream()).use { out ->
             for (classFile in classes) {

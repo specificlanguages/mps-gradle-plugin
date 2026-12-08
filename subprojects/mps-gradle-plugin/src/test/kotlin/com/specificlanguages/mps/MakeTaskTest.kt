@@ -4,6 +4,8 @@ import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsJsonFixture
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
 import com.specificlanguages.mps.scenario.MpsProjectBuilder.MpsBuildProject
+import java.io.File
+import java.util.zip.ZipFile
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.TaskInternal
@@ -19,8 +21,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.util.zip.ZipFile
 
 class MakeTaskTest {
     companion object {
@@ -104,20 +104,23 @@ class MakeTaskTest {
 
     @Test
     fun `test builds make their modules separately too, after the modules they use`(@TempDir workDir: File) {
-        MpsProjectBuilder().apply {
-            language("l")
-            solution("a")
-            testSolution("t", dependsOn = "l")
-        }.writeTo(workDir, workDir.resolve("build-cache"))
+        MpsProjectBuilder()
+            .apply {
+                language("l")
+                solution("a")
+                testSolution("t", dependsOn = "l")
+            }
+            .writeTo(workDir, workDir.resolve("build-cache"))
         val project = pluginProject(workDir)
         val mpsBuilds = mpsBuilds(project)
         // The MPS builds that MpsProjectBuilder declares in the build script that pluginProject deletes.
         val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
-        val main = mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
-            buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve(MpsBuildProject.MAIN.buildFile))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
-        }
+        val main =
+            mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
+                buildSolutionDescriptor.set(buildSolution)
+                buildFile.set(workDir.resolve(MpsBuildProject.MAIN.buildFile))
+                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            }
         mpsBuilds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
             dependsOn(main)
             buildSolutionDescriptor.set(buildSolution)
@@ -164,11 +167,8 @@ class MakeTaskTest {
     ) {
         MpsJsonFixture.writeTo(workDir)
 
-        val result = GradleRunner.create()
-            .withProjectDir(workDir)
-            .withPluginClasspath()
-            .withArguments("assemble")
-            .build()
+        val result =
+            GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("assemble").build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json.build.common")?.outcome)
@@ -180,12 +180,14 @@ class MakeTaskTest {
         assertThat(languageClasses.walkTopDown().count { it.name.endsWith(".class") }, greaterThan(0))
 
         val zip = workDir.resolve("build/distributions/mps-json-1.0.0-test.zip")
-        val languageJarEntries = ZipFile(zip).use { outer ->
-            val entry = outer.entries().asSequence().single { it.name.endsWith("/languages/mps-json/$LANGUAGE_JAR") }
-            val jar = workDir.resolve("build/tmp/$LANGUAGE_JAR")
-            outer.getInputStream(entry).use { input -> jar.outputStream().use { input.copyTo(it) } }
-            ZipFile(jar).use { inner -> inner.entries().asSequence().map { it.name }.toList() }
-        }
+        val languageJarEntries =
+            ZipFile(zip).use { outer ->
+                val entry =
+                    outer.entries().asSequence().single { it.name.endsWith("/languages/mps-json/$LANGUAGE_JAR") }
+                val jar = workDir.resolve("build/tmp/$LANGUAGE_JAR")
+                outer.getInputStream(entry).use { input -> jar.outputStream().use { input.copyTo(it) } }
+                ZipFile(jar).use { inner -> inner.entries().asSequence().map { it.name }.toList() }
+            }
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
     }
 
@@ -262,13 +264,20 @@ class MakeTaskTest {
     @Test
     fun `generator options keep each option on the way to the make worker`(@TempDir workDir: File) {
         val options = GeneratorOptions(true, 3, false, true, false)
-        val makeOptions = ProjectBuilder.builder().withProjectDir(workDir).build()
-            .objects.newInstance(MakeGeneratorOptions::class.java)
+        val makeOptions =
+            ProjectBuilder.builder()
+                .withProjectDir(workDir)
+                .build()
+                .objects
+                .newInstance(MakeGeneratorOptions::class.java)
         makeOptions.set(options)
         assertEquals(options, makeOptions.toProtocol())
-        assertEquals(listOf(true, false, true, false), with(makeOptions) {
-            listOf(strict, inplace, hideWarnings, createStaticRefs).map { it.get() }
-        })
+        assertEquals(
+            listOf(true, false, true, false),
+            with(makeOptions) {
+                listOf(strict, inplace, hideWarnings, createStaticRefs).map { it.get() }
+            },
+        )
     }
 
     @Test

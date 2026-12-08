@@ -1,12 +1,12 @@
 package com.specificlanguages.buildlogic
 
-import org.gradle.process.ExecOperations
 import java.io.ByteArrayOutputStream
 import java.io.File
+import org.gradle.process.ExecOperations
 
 internal class Git(
     private val exec: ExecOperations,
-    private val repositoryRoot: File
+    private val repositoryRoot: File,
 ) {
     private fun git(vararg args: String): String {
         val output = ByteArrayOutputStream()
@@ -24,11 +24,9 @@ internal class Git(
         return selectLatestRelease(tags.map { it.removePrefix("$module-") })
     }
 
-    fun tagExists(tag: String): Boolean =
-        git("tag", "--list", tag).isNotBlank()
+    fun tagExists(tag: String): Boolean = git("tag", "--list", tag).isNotBlank()
 
-    fun currentBranch(): String =
-        git("rev-parse", "--abbrev-ref", "HEAD").trim()
+    fun currentBranch(): String = git("rev-parse", "--abbrev-ref", "HEAD").trim()
 
     /** Returns the file contents at [revision], or `null` if the path does not exist there. */
     fun readFileAtRevision(revision: String, path: String): String? {
@@ -42,14 +40,13 @@ internal class Git(
     fun changedPaths(
         fromRevision: String,
         toRevision: String,
-        path: String
+        path: String,
     ): List<String> =
-        git("diff", "--name-only", fromRevision, toRevision, "--", path)
-            .lines().filter { it.isNotBlank() }
+        git("diff", "--name-only", fromRevision, toRevision, "--", path).lines().filter { it.isNotBlank() }
 
     fun commitFiles(files: List<File>, message: String) {
-        val paths = files.map { repositoryRoot.toPath().relativize(it.toPath()).toString().replace('\\', '/') }
-            .toTypedArray()
+        val paths =
+            files.map { repositoryRoot.toPath().relativize(it.toPath()).toString().replace('\\', '/') }.toTypedArray()
         git("commit", "-m", message, "--", *paths)
     }
 

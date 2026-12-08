@@ -1,16 +1,16 @@
 package com.specificlanguages.buildlogic
 
 /**
- * Derives the minimum required [ChangeLevel] from the difference between two binary-compatibility-validator
- * `.api` dumps: any removed or changed declaration requires [ChangeLevel.MAJOR], a purely added declaration
- * requires [ChangeLevel.MINOR], and no difference requires [ChangeLevel.NONE].
+ * Derives the minimum required [ChangeLevel] from the difference between two binary-compatibility-validator `.api`
+ * dumps: any removed or changed declaration requires [ChangeLevel.MAJOR], a purely added declaration requires
+ * [ChangeLevel.MINOR], and no difference requires [ChangeLevel.NONE].
  *
- * A signature change appears as one removed declaration plus one added declaration, so it is (correctly)
- * treated as a breaking change.
+ * A signature change appears as one removed declaration plus one added declaration, so it is (correctly) treated as a
+ * breaking change.
  *
- * Constructors of Gradle plugin classes (classes implementing `org.gradle.api.Plugin`) are ignored: Gradle
- * instantiates plugins itself and supplies the constructor parameters by injection, so adding or removing an
- * injected service does not affect consumers of the plugin.
+ * Constructors of Gradle plugin classes (classes implementing `org.gradle.api.Plugin`) are ignored: Gradle instantiates
+ * plugins itself and supplies the constructor parameters by injection, so adding or removing an injected service does
+ * not affect consumers of the plugin.
  */
 fun requiredLevelFromApiDiff(baselineApi: String, currentApi: String): ChangeLevel {
     val baseline = declarations(baselineApi)
@@ -23,9 +23,9 @@ fun requiredLevelFromApiDiff(baselineApi: String, currentApi: String): ChangeLev
 }
 
 /**
- * The set of API declarations in a `.api` dump. Each member declaration is qualified by its enclosing class
- * so that identical member signatures in different classes remain distinct, and so that removing a class also
- * removes its members from the set.
+ * The set of API declarations in a `.api` dump. Each member declaration is qualified by its enclosing class so that
+ * identical member signatures in different classes remain distinct, and so that removing a class also removes its
+ * members from the set.
  */
 private fun declarations(api: String): Set<String> {
     val result = mutableSetOf<String>()

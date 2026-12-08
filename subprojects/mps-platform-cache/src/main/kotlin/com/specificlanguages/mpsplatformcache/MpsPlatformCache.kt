@@ -1,5 +1,8 @@
 package com.specificlanguages.mpsplatformcache
 
+import java.io.File
+import java.nio.file.Path
+import javax.inject.Inject
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.gradle.api.GradleException
 import org.gradle.api.artifacts.Configuration
@@ -15,11 +18,10 @@ import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.process.ExecOperations
-import java.io.File
-import java.nio.file.Path
-import javax.inject.Inject
 
-abstract class MpsPlatformCache @Inject constructor(
+abstract class MpsPlatformCache
+@Inject
+constructor(
     private val gradle: Gradle,
     private val execOperations: ExecOperations,
     private val fileSystemOperations: FileSystemOperations,
@@ -28,17 +30,22 @@ abstract class MpsPlatformCache @Inject constructor(
     private val providers: ProviderFactory,
     objects: ObjectFactory,
 ) {
-    val cacheRoot: DirectoryProperty = objects.directoryProperty().convention(
-        providers.gradleProperty("com.specificlanguages.mps-platform-cache.cacheRoot").map(::expandTilde)
-            .orElse(layout.settingsDirectory.dir("build/mps-platform-cache")))
+    val cacheRoot: DirectoryProperty =
+        objects
+            .directoryProperty()
+            .convention(
+                providers
+                    .gradleProperty("com.specificlanguages.mps-platform-cache.cacheRoot")
+                    .map(::expandTilde)
+                    .orElse(layout.settingsDirectory.dir("build/mps-platform-cache"))
+            )
 
     fun getMpsRoot(configuration: Provider<out Configuration>): Provider<File> = configuration.map(::getMpsRoot)
 
-    /**
-     * The MPS distribution archive that [configuration] resolves to, from which [getMpsRoot] extracts the MPS root.
-     */
-    fun getMpsDistribution(configuration: Provider<out Configuration>): Provider<File> =
-        configuration.map { getSingleArtifact(it).file }
+    /** The MPS distribution archive that [configuration] resolves to, from which [getMpsRoot] extracts the MPS root. */
+    fun getMpsDistribution(configuration: Provider<out Configuration>): Provider<File> = configuration.map {
+        getSingleArtifact(it).file
+    }
 
     private fun expandTilde(path: String): Directory? {
         val expandedPath =
@@ -90,21 +97,23 @@ abstract class MpsPlatformCache @Inject constructor(
     }
 
     private fun getMpsFolderPath(id: ModuleComponentIdentifier): String {
-        val commonPath = when {
-            id.group == "com.jetbrains" && id.module == "mps" -> "mps"
-            id.group == "com.jetbrains.mps" && id.module == "mps-prerelease" -> "mps-prerelease"
-            else -> "mps-custom" + File.separator + id.group + File.separator + id.module
-        }
+        val commonPath =
+            when {
+                id.group == "com.jetbrains" && id.module == "mps" -> "mps"
+                id.group == "com.jetbrains.mps" && id.module == "mps-prerelease" -> "mps-prerelease"
+                else -> "mps-custom" + File.separator + id.group + File.separator + id.module
+            }
 
         return commonPath + File.separator + id.version
     }
 
     private fun getJbrFolderPath(id: ModuleComponentIdentifier, classifier: String?): String {
-        val commonPath = when {
-            id.group == "com.jetbrains.jdk" && id.module == "jbr_jcef" -> "jbr_jcef"
-            id.group == "com.jetbrains.jdk" && id.module == "jbr" -> "jbr"
-            else -> "jbr-custom" + File.separator + id.group + File.separator + id.module
-        }
+        val commonPath =
+            when {
+                id.group == "com.jetbrains.jdk" && id.module == "jbr_jcef" -> "jbr_jcef"
+                id.group == "com.jetbrains.jdk" && id.module == "jbr" -> "jbr"
+                else -> "jbr-custom" + File.separator + id.group + File.separator + id.module
+            }
 
         val classifierSuffix = if (classifier.isNullOrEmpty()) "" else "-$classifier"
 
@@ -120,9 +129,7 @@ abstract class MpsPlatformCache @Inject constructor(
     }
 
     companion object {
-        /**
-         * Resolve [configuration] to its single artifact, failing with a helpful message otherwise.
-         */
+        /** Resolve [configuration] to its single artifact, failing with a helpful message otherwise. */
         @Suppress("TooGenericExceptionCaught")
         private fun getSingleArtifact(configuration: Configuration): ResolvedArtifact {
             val resolvedConfiguration = configuration.resolvedConfiguration
@@ -144,9 +151,7 @@ abstract class MpsPlatformCache @Inject constructor(
                 )
         }
 
-        /**
-         * Return the [ModuleComponentIdentifier] of the module that produced [artifact].
-         */
+        /** Return the [ModuleComponentIdentifier] of the module that produced [artifact]. */
         private fun getModuleComponentId(
             artifact: ResolvedArtifact,
             configuration: Configuration,

@@ -4,6 +4,7 @@ import com.specificlanguages.mps.modelparser.JavaCompile
 import com.specificlanguages.mps.modelparser.JavaFacet
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleKind
+import java.nio.file.Path
 import org.gradle.api.GradleException
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
@@ -12,7 +13,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.nio.file.Path
 
 class ModuleCyclesTest {
     private fun module(
@@ -24,27 +24,28 @@ class ModuleCyclesTest {
         javaCompile: JavaCompile? = JavaCompile.MPS,
         exportedLanguages: List<String> = emptyList(),
         exportedSolutions: List<String> = emptyList(),
-    ) = ModuleDescriptor(
-        /* kind = */ kind,
-        /* name = */ name,
-        /* id = */ "id-$name",
-        /* file = */ Path.of("/p/$name/$name.msd"),
-        /* dependencies = */ dependencies.map { "id-$it" },
-        /* usedLanguages = */ usedLanguages.map { "id-$it" },
-        /* extendedLanguages = */ emptyList(),
-        /* runtimes = */ emptyList(),
-        /* generators = */ generators,
-        /* externalTemplateGenerators = */ emptyList(),
-        /* javaFacet = */ javaCompile?.let { JavaFacet(it, null, emptyList()) },
-        /* testsFacet = */ null,
-        /* plainTextFacet = */ null,
-        /* documentationFacet = */ null,
-        /* modelRootDirectories = */ emptyList(),
-        /* exportedLanguages = */ exportedLanguages.map { "id-$it" },
-        /* exportedSolutions = */ exportedSolutions.map { "id-$it" },
-        /* extendedDevKits = */ emptyList(),
-        /* outputRoot = */ null,
-    )
+    ) =
+        ModuleDescriptor(
+            /* kind = */ kind,
+            /* name = */ name,
+            /* id = */ "id-$name",
+            /* file = */ Path.of("/p/$name/$name.msd"),
+            /* dependencies = */ dependencies.map { "id-$it" },
+            /* usedLanguages = */ usedLanguages.map { "id-$it" },
+            /* extendedLanguages = */ emptyList(),
+            /* runtimes = */ emptyList(),
+            /* generators = */ generators,
+            /* externalTemplateGenerators = */ emptyList(),
+            /* javaFacet = */ javaCompile?.let { JavaFacet(it, null, emptyList()) },
+            /* testsFacet = */ null,
+            /* plainTextFacet = */ null,
+            /* documentationFacet = */ null,
+            /* modelRootDirectories = */ emptyList(),
+            /* exportedLanguages = */ exportedLanguages.map { "id-$it" },
+            /* exportedSolutions = */ exportedSolutions.map { "id-$it" },
+            /* extendedDevKits = */ emptyList(),
+            /* outputRoot = */ null,
+        )
 
     private fun List<ModuleCycle>.cycle(taskName: String) = single { makeTaskName(it) == taskName }
 
@@ -52,16 +53,18 @@ class ModuleCyclesTest {
 
     @Test
     fun `module cycles become one make task named after the first module`() {
-        val cycles = planModuleCycles(
-            mapOf(
-                "main" to listOf(
-                    module("c", dependencies = listOf("b")),
-                    module("b", dependencies = listOf("a")),
-                    module("a", dependencies = listOf("b", "x")),
-                    module("x"),
+        val cycles =
+            planModuleCycles(
+                mapOf(
+                    "main" to
+                        listOf(
+                            module("c", dependencies = listOf("b")),
+                            module("b", dependencies = listOf("a")),
+                            module("a", dependencies = listOf("b", "x")),
+                            module("x"),
+                        )
                 )
             )
-        )
 
         assertEquals(listOf("make_x", "make_a_cycle", "make_c"), cycles.taskNames())
         assertEquals(listOf("a", "b"), cycles.cycle("make_a_cycle").modules.map { it.name() })
@@ -71,16 +74,23 @@ class ModuleCyclesTest {
 
     @Test
     fun `devkits and ext modules get no make task but are loaded`() {
-        val cycles = planModuleCycles(
-            mapOf(
-                "main" to listOf(
-                    module("lib", javaCompile = JavaCompile.EXT),
-                    module("lang", kind = ModuleKind.LANGUAGE),
-                    module("kit", kind = ModuleKind.DEVKIT, javaCompile = null, exportedLanguages = listOf("lang")),
-                    module("user", dependencies = listOf("lib"), usedLanguages = listOf("lang")),
+        val cycles =
+            planModuleCycles(
+                mapOf(
+                    "main" to
+                        listOf(
+                            module("lib", javaCompile = JavaCompile.EXT),
+                            module("lang", kind = ModuleKind.LANGUAGE),
+                            module(
+                                "kit",
+                                kind = ModuleKind.DEVKIT,
+                                javaCompile = null,
+                                exportedLanguages = listOf("lang"),
+                            ),
+                            module("user", dependencies = listOf("lib"), usedLanguages = listOf("lang")),
+                        )
                 )
             )
-        )
 
         assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
         assertEquals(setOf("lib", "lang", "kit"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
@@ -90,15 +100,22 @@ class ModuleCyclesTest {
     @Test
     fun `modules without a facet that MPS generates into get no make task unless one of their generators has one`() {
         val generator = module("lang.generator", kind = ModuleKind.GENERATOR)
-        val cycles = planModuleCycles(
-            mapOf(
-                "main" to listOf(
-                    module("plain", javaCompile = null),
-                    module("lang", kind = ModuleKind.LANGUAGE, javaCompile = null, generators = listOf(generator)),
-                    module("user", dependencies = listOf("plain"), usedLanguages = listOf("lang")),
+        val cycles =
+            planModuleCycles(
+                mapOf(
+                    "main" to
+                        listOf(
+                            module("plain", javaCompile = null),
+                            module(
+                                "lang",
+                                kind = ModuleKind.LANGUAGE,
+                                javaCompile = null,
+                                generators = listOf(generator),
+                            ),
+                            module("user", dependencies = listOf("plain"), usedLanguages = listOf("lang")),
+                        )
                 )
             )
-        )
 
         assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
         assertEquals(setOf("plain", "lang"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
@@ -107,15 +124,17 @@ class ModuleCyclesTest {
     @Test
     fun `generators belong to the make task of their language`() {
         val generator = module("lang.generator", kind = ModuleKind.GENERATOR, dependencies = listOf("runtime"))
-        val cycles = planModuleCycles(
-            mapOf(
-                "main" to listOf(
-                    module("runtime"),
-                    module("lang", kind = ModuleKind.LANGUAGE, generators = listOf(generator)),
-                    module("user", usedLanguages = listOf("lang.generator")),
+        val cycles =
+            planModuleCycles(
+                mapOf(
+                    "main" to
+                        listOf(
+                            module("runtime"),
+                            module("lang", kind = ModuleKind.LANGUAGE, generators = listOf(generator)),
+                            module("user", usedLanguages = listOf("lang.generator")),
+                        )
                 )
             )
-        )
 
         assertEquals(listOf("make_runtime"), cycles.cycle("make_lang").cyclesBefore.taskNames())
         assertEquals(setOf("make_lang", "make_runtime"), cycles.cycle("make_user").cyclesBefore.taskNames().toSet())
@@ -123,16 +142,18 @@ class ModuleCyclesTest {
 
     @Test
     fun `modules made elsewhere belong to no cycle, and make tasks that load them say so`() {
-        val cycles = planModuleCycles(
-            mapOf(
-                "main" to listOf(
-                    module("build", dependencies = listOf("lang")),
-                    module("lang", kind = ModuleKind.LANGUAGE),
-                    module("user", dependencies = listOf("build")),
-                )
-            ),
-            madeElsewhere = setOf("id-build"),
-        )
+        val cycles =
+            planModuleCycles(
+                mapOf(
+                    "main" to
+                        listOf(
+                            module("build", dependencies = listOf("lang")),
+                            module("lang", kind = ModuleKind.LANGUAGE),
+                            module("user", dependencies = listOf("build")),
+                        )
+                ),
+                madeElsewhere = setOf("id-build"),
+            )
 
         assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
         assertFalse(cycles.cycle("make_lang").loadsModulesMadeElsewhere)
@@ -141,32 +162,39 @@ class ModuleCyclesTest {
 
     @Test
     fun `fails when a module of a build needs a module of the MPS project that no build lists`() {
-        val e = assertThrows<GradleException> {
-            planModuleCycles(
-                mapOf("main" to listOf(module("lang", kind = ModuleKind.LANGUAGE, dependencies = listOf("util")))),
-                projectModules = listOf(module("util")),
-            )
-        }
+        val e =
+            assertThrows<GradleException> {
+                planModuleCycles(
+                    mapOf("main" to listOf(module("lang", kind = ModuleKind.LANGUAGE, dependencies = listOf("util")))),
+                    projectModules = listOf(module("util")),
+                )
+            }
         assertThat(e.message, containsString("Module lang of build main needs util"))
     }
 
     @Test
     fun `modules of a build may use languages of devkits of the MPS project that no build lists`() {
-        val cycles = planModuleCycles(
-            mapOf(
-                "main" to listOf(
-                    module("lang", kind = ModuleKind.LANGUAGE),
-                    module("user", usedLanguages = listOf("lang")),
-                )
-            ),
-            projectModules = listOf(
-                module(
-                    "kit", kind = ModuleKind.DEVKIT, javaCompile = null,
-                    exportedLanguages = listOf("lang"), exportedSolutions = listOf("plan"),
+        val cycles =
+            planModuleCycles(
+                mapOf(
+                    "main" to
+                        listOf(
+                            module("lang", kind = ModuleKind.LANGUAGE),
+                            module("user", usedLanguages = listOf("lang")),
+                        )
                 ),
-                module("plan"),
-            ),
-        )
+                projectModules =
+                    listOf(
+                        module(
+                            "kit",
+                            kind = ModuleKind.DEVKIT,
+                            javaCompile = null,
+                            exportedLanguages = listOf("lang"),
+                            exportedSolutions = listOf("plan"),
+                        ),
+                        module("plan"),
+                    ),
+            )
 
         assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
         assertEquals(setOf("lang", "kit", "plan"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
@@ -174,22 +202,24 @@ class ModuleCyclesTest {
 
     @Test
     fun `fails on a module in two builds`() {
-        val e = assertThrows<GradleException> {
-            planModuleCycles(mapOf("one" to listOf(module("a")), "two" to listOf(module("a"))))
-        }
+        val e =
+            assertThrows<GradleException> {
+                planModuleCycles(mapOf("one" to listOf(module("a")), "two" to listOf(module("a"))))
+            }
         assertThat(e.message, containsString("part of builds one and two"))
     }
 
     @Test
     fun `fails on a cycle across builds`() {
-        val e = assertThrows<GradleException> {
-            planModuleCycles(
-                mapOf(
-                    "one" to listOf(module("a", dependencies = listOf("b"))),
-                    "two" to listOf(module("b", dependencies = listOf("a"))),
+        val e =
+            assertThrows<GradleException> {
+                planModuleCycles(
+                    mapOf(
+                        "one" to listOf(module("a", dependencies = listOf("b"))),
+                        "two" to listOf(module("b", dependencies = listOf("a"))),
+                    )
                 )
-            )
-        }
+            }
         assertThat(e.message, containsString("different builds"))
     }
 }

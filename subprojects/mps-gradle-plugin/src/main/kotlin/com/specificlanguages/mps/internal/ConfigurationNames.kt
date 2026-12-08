@@ -1,32 +1,27 @@
 package com.specificlanguages.mps.internal
 
-/**
- * Names of configurations defined by the plugin.
- */
+/** Names of configurations defined by the plugin. */
 internal object ConfigurationNames {
     /**
      * MPS libraries that are transitively visible to the consumers of this project (dependency scope).
      *
-     * MPS does not distinguish between generation-only, runtime-only and API dependencies, but making this
-     * distinction at least in this plugin could prove useful for third-party tooling.
+     * MPS does not distinguish between generation-only, runtime-only and API dependencies, but making this distinction
+     * at least in this plugin could prove useful for third-party tooling.
      */
     const val API = "api"
 
-    /**
-     * MPS libraries that are only used for testing (dependency scope). Invisible to the consumers of this project.
-     */
+    /** MPS libraries that are only used for testing (dependency scope). Invisible to the consumers of this project. */
     const val TEST_IMPLEMENTATION = "testImplementation"
 
     /**
-     * MPS libraries whose modules the packaged artifacts of this project contain (dependency scope). They are
-     * used to build this project like [API] libraries but are not visible to the consumers of this project and
-     * are not published as its dependencies. Their own dependencies are not published either.
+     * MPS libraries whose modules the packaged artifacts of this project contain (dependency scope). They are used to
+     * build this project like [API] libraries but are not visible to the consumers of this project and are not
+     * published as its dependencies. Their own dependencies are not published either.
      */
     const val EMBEDDED = "embedded"
 
     /**
-     * All MPS libraries that have to be downloaded and extracted to build this project and run its tests
-     * (resolvable).
+     * All MPS libraries that have to be downloaded and extracted to build this project and run its tests (resolvable).
      */
     const val MPS_LIBRARIES = "mpsLibraries"
 
@@ -40,9 +35,7 @@ internal object ConfigurationNames {
      */
     const val API_ELEMENTS = "apiElements"
 
-    /**
-     * The generic MPS distribution in a zip (resolvable, dependency scope).
-     */
+    /** The generic MPS distribution in a zip (resolvable, dependency scope). */
     const val MPS = "mps"
 
     /**

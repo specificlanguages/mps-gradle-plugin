@@ -10,8 +10,7 @@ import org.gradle.api.tasks.TaskAction
 abstract class CheckSnapshotDependenciesTask : DefaultTask() {
 
     /** Coordinates (`group:name:version`) of the module's project dependencies. */
-    @get:Input
-    abstract val dependencyCoordinates: ListProperty<String>
+    @get:Input abstract val dependencyCoordinates: ListProperty<String>
 
     @TaskAction
     fun check() {
@@ -19,7 +18,8 @@ abstract class CheckSnapshotDependenciesTask : DefaultTask() {
         if (snapshots.isNotEmpty()) {
             throw GradleException(
                 "Cannot release with snapshot dependencies; prepare their releases first:\n" +
-                    snapshots.joinToString("\n") { "  - $it" })
+                    snapshots.joinToString("\n") { "  - $it" }
+            )
         }
     }
 }

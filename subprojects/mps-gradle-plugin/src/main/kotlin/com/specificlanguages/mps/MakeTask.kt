@@ -5,6 +5,8 @@ import com.specificlanguages.mps.internal.make.make
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.internal.worker.protocol.MakeRequest
 import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity
+import java.io.File
+import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.Incubating
 import org.gradle.api.file.ConfigurableFileCollection
@@ -25,11 +27,9 @@ import org.gradle.api.tasks.OutputFiles
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
-import org.gradle.work.DisableCachingByDefault
 import org.gradle.jvm.toolchain.JavaLauncher
+import org.gradle.work.DisableCachingByDefault
 import org.gradle.workers.WorkerExecutor
-import java.io.File
-import javax.inject.Inject
 
 /**
  * A make task: makes MPS modules in the make worker. The common type of [MakeBuildSolutions] and [MakeModuleCycle], to
@@ -41,9 +41,9 @@ import javax.inject.Inject
  * Only [javaLauncher], [maxHeapSize] and [workerDirectory] are meant to be configured by the Gradle build; the plugin
  * gives them conventions. The other properties describe what the task makes and loads, and the plugin sets those that
  * apply to the task: the `make_<module>` tasks get theirs when they are registered, and `generateBuildScripts` gets
- * [MakeBuildSolutions.buildSolutionDescriptors], [modulesToLoad] and [outputDirectories] in every project and its
- * other properties only in projects that call `makeModulesSeparately()`. Gradle builds are not meant to create tasks of
- * these types or to subclass them.
+ * [MakeBuildSolutions.buildSolutionDescriptors], [modulesToLoad] and [outputDirectories] in every project and its other
+ * properties only in projects that call `makeModulesSeparately()`. Gradle builds are not meant to create tasks of these
+ * types or to subclass them.
  *
  * File inputs are fingerprinted by their paths relative to their roots, so that outputs can be taken from the build
  * cache in a checkout at another location.
@@ -51,27 +51,20 @@ import javax.inject.Inject
 @DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
 @Incubating
 abstract class MakeTask : DefaultTask() {
-    @get:Inject
-    protected abstract val workerExecutor: WorkerExecutor
+    @get:Inject protected abstract val workerExecutor: WorkerExecutor
 
-    @get:Inject
-    protected abstract val fileSystemOperations: FileSystemOperations
+    @get:Inject protected abstract val fileSystemOperations: FileSystemOperations
 
-    @get:Inject
-    protected abstract val objects: ObjectFactory
+    @get:Inject protected abstract val objects: ObjectFactory
 
     /** Descriptors of the modules that the task loads without making them. Set by the plugin. */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val modulesToLoad: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val modulesToLoad: ConfigurableFileCollection
 
     /**
      * Model roots and Java libraries of the modules to make, without the directories that MPS writes. Set by the
      * plugin.
      */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val moduleSources: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val moduleSources: ConfigurableFileCollection
 
     /** Model roots and Java libraries of [modulesToLoad], like [moduleSources]. Set by the plugin. */
     @get:InputFiles
@@ -87,8 +80,7 @@ abstract class MakeTask : DefaultTask() {
     abstract val dependencyOutputs: ConfigurableFileCollection
 
     /** The directories that the task writes, deleted before MPS makes the modules. Set by the plugin. */
-    @get:OutputDirectories
-    abstract val outputDirectories: ConfigurableFileCollection
+    @get:OutputDirectories abstract val outputDirectories: ConfigurableFileCollection
 
     /**
      * The MPS home of the make worker. Set by the plugin from `mpsDefaults.mpsHome`.
@@ -98,15 +90,14 @@ abstract class MakeTask : DefaultTask() {
      * to match, with `setFrom`, or the task runs one MPS but is up to date or taken from the build cache as if it ran
      * the other.
      */
-    @get:Internal("Fingerprinted by mpsDistribution")
-    abstract val mpsHome: DirectoryProperty
+    @get:Internal("Fingerprinted by mpsDistribution") abstract val mpsHome: DirectoryProperty
 
     /**
      * The MPS distribution in [mpsHome], as the task's input: the archive that the MPS platform cache extracted it
      * from, a single file to fingerprint, or else the `lib`, `plugins` and `languages` directories of [mpsHome],
-     * without files such as launchers that differ between operating systems. Set by the plugin together with
-     * [mpsHome], except on `generateBuildScripts` in projects that don't call `makeModulesSeparately()`, where it
-     * stays empty and the task doesn't track its state.
+     * without files such as launchers that differ between operating systems. Set by the plugin together with [mpsHome],
+     * except on `generateBuildScripts` in projects that don't call `makeModulesSeparately()`, where it stays empty and
+     * the task doesn't track its state.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -116,35 +107,28 @@ abstract class MakeTask : DefaultTask() {
      * The artifact roots, which the make worker searches recursively for the packaged modules to load. Set by the
      * plugin to the library directory.
      */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val artifactRoots: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val artifactRoots: ConfigurableFileCollection
 
     /**
      * Path variables. Their values are absolute paths; the files they point to are covered by other inputs. Set by the
      * plugin from `mpsDefaults.pathVariables`.
      */
-    @get:Internal
-    abstract val pathVariables: MapProperty<String, File>
+    @get:Internal abstract val pathVariables: MapProperty<String, File>
 
     /** The worker code and project-loader. Set by the plugin. */
-    @get:Classpath
-    abstract val workerClasspath: ConfigurableFileCollection
+    @get:Classpath abstract val workerClasspath: ConfigurableFileCollection
 
     /** The JVM of the make worker. Defaults to `mpsDefaults.javaLauncher`. */
-    @get:Nested
-    abstract val javaLauncher: Property<JavaLauncher>
+    @get:Nested abstract val javaLauncher: Property<JavaLauncher>
 
     /** The maximum heap size of the make worker, in the format of the JVM option `-Xmx`. Defaults to `2g`. */
-    @get:Internal
-    abstract val maxHeapSize: Property<String>
+    @get:Internal abstract val maxHeapSize: Property<String>
 
     /**
      * Configuration and system directories of MPS in the make worker. Defaults to `tmp/mpsMakeWorker` in the build
      * directory.
      */
-    @get:Internal
-    abstract val workerDirectory: DirectoryProperty
+    @get:Internal abstract val workerDirectory: DirectoryProperty
 
     /** Makes the modules with descriptor files [modules] after deleting [outputDirectories]. */
     internal fun make(modules: List<File>, generatorOptions: GeneratorOptions, javaLevel: String?) {
@@ -152,23 +136,26 @@ abstract class MakeTask : DefaultTask() {
         // MPS skips compiling classes that look newer than their sources.
         fileSystemOperations.delete { delete(outputDirectories) }
 
-        val spec = MakeWorkerSpec(
-            identity = WorkerIdentity(
-                /* mpsHome = */ mpsHome.get().asFile.absolutePath,
-                /* artifactRoots = */ artifactRoots.files.map { it.absolutePath }.sorted(),
-                /* pathVariables = */ pathVariables.get().mapValues { it.value.absolutePath },
-            ),
-            workerClasspath = workerClasspath.files,
-            javaLauncher = javaLauncher,
-            maxHeapSize = maxHeapSize.get(),
-            workerDirectory = workerDirectory.get().asFile,
-        )
-        val request = MakeRequest(
-            /* modules = */ modules.map { it.absolutePath },
-            /* dependencies = */ modulesToLoad.files.sorted().map { it.absolutePath },
-            /* generatorOptions = */ generatorOptions,
-            /* javaLevel = */ javaLevel,
-        )
+        val spec =
+            MakeWorkerSpec(
+                identity =
+                    WorkerIdentity(
+                        /* mpsHome = */ mpsHome.get().asFile.absolutePath,
+                        /* artifactRoots = */ artifactRoots.files.map { it.absolutePath }.sorted(),
+                        /* pathVariables = */ pathVariables.get().mapValues { it.value.absolutePath },
+                    ),
+                workerClasspath = workerClasspath.files,
+                javaLauncher = javaLauncher,
+                maxHeapSize = maxHeapSize.get(),
+                workerDirectory = workerDirectory.get().asFile,
+            )
+        val request =
+            MakeRequest(
+                /* modules = */ modules.map { it.absolutePath },
+                /* dependencies = */ modulesToLoad.files.sorted().map { it.absolutePath },
+                /* generatorOptions = */ generatorOptions,
+                /* javaLevel = */ javaLevel,
+            )
         make(workerExecutor, objects, spec, request)
     }
 }
@@ -194,16 +181,14 @@ abstract class MakeBuildSolutions : MakeTask() {
 
     /**
      * Descriptors of the modules that the MPS build projects list, which MPS reads when it generates the Ant build
-     * scripts.
-     * Set by the plugin.
+     * scripts. Set by the plugin.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val buildModuleDescriptors: ConfigurableFileCollection
 
     /** The Ant build scripts that the task writes, deleted before MPS makes the build solutions. Set by the plugin. */
-    @get:OutputFiles
-    abstract val antBuildScripts: ConfigurableFileCollection
+    @get:OutputFiles abstract val antBuildScripts: ConfigurableFileCollection
 
     @TaskAction
     fun make() {
@@ -235,19 +220,15 @@ abstract class MakeModuleCycle : MakeTask() {
     abstract val moduleDescriptors: ConfigurableFileCollection
 
     /** The generator options of the MPS build, read from its MPS build project. Set by the plugin. */
-    @get:Nested
-    abstract val generatorOptions: MakeGeneratorOptions
+    @get:Nested abstract val generatorOptions: MakeGeneratorOptions
 
     /**
      * The Java language level to compile for, from the Java options of the MPS build, read from its MPS build project.
      * Set by the plugin.
      */
-    @get:Input
-    @get:Optional
-    abstract val javaLevel: Property<String>
+    @get:Input @get:Optional abstract val javaLevel: Property<String>
 
-    @TaskAction
-    fun make() = make(moduleDescriptors.files.sorted(), generatorOptions.toProtocol(), javaLevel.orNull)
+    @TaskAction fun make() = make(moduleDescriptors.files.sorted(), generatorOptions.toProtocol(), javaLevel.orNull)
 }
 
 /**
@@ -263,24 +244,19 @@ abstract class MakeModuleCycle : MakeTask() {
 @Incubating
 abstract class MakeGeneratorOptions {
     /** Whether the generator runs in strict mode. */
-    @get:Input
-    abstract val strict: Property<Boolean>
+    @get:Input abstract val strict: Property<Boolean>
 
     /** The number of generator threads; parallel generation is on when it is above 1 and [strict] is on. */
-    @get:Input
-    abstract val parallelThreads: Property<Int>
+    @get:Input abstract val parallelThreads: Property<Int>
 
     /** Whether the generator applies transformations in place. */
-    @get:Input
-    abstract val inplace: Property<Boolean>
+    @get:Input abstract val inplace: Property<Boolean>
 
     /** Whether the generator hides warnings about children in a wrong role. */
-    @get:Input
-    abstract val hideWarnings: Property<Boolean>
+    @get:Input abstract val hideWarnings: Property<Boolean>
 
     /** Whether the generator creates static references rather than dynamic ones. */
-    @get:Input
-    abstract val createStaticRefs: Property<Boolean>
+    @get:Input abstract val createStaticRefs: Property<Boolean>
 
     internal fun set(options: GeneratorOptions) {
         strict.set(options.strict())
@@ -290,7 +266,12 @@ abstract class MakeGeneratorOptions {
         createStaticRefs.set(options.createStaticRefs())
     }
 
-    internal fun toProtocol() = GeneratorOptions(
-        strict.get(), parallelThreads.get(), inplace.get(), hideWarnings.get(), createStaticRefs.get(),
-    )
+    internal fun toProtocol() =
+        GeneratorOptions(
+            strict.get(),
+            parallelThreads.get(),
+            inplace.get(),
+            hideWarnings.get(),
+            createStaticRefs.get(),
+        )
 }

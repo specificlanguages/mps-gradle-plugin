@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import java.nio.file.Path
 import org.gradle.api.Task
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.testfixtures.ProjectBuilder
@@ -8,7 +9,6 @@ import org.hamcrest.Matchers.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Path
 
 @Suppress("UNCHECKED_CAST")
 class TaskDependencyGraphTest {
@@ -27,12 +27,12 @@ class TaskDependencyGraphTest {
     }
 
     private val mpsBuilds: org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
-        get() = project.extensions.getByName("mpsBuilds")
-            as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
+        get() = project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
 
     private val bundledDependencies: org.gradle.api.NamedDomainObjectContainer<BundledDependency>
-        get() = project.extensions.getByName("bundledDependencies")
-            as org.gradle.api.NamedDomainObjectContainer<BundledDependency>
+        get() =
+            project.extensions.getByName("bundledDependencies")
+                as org.gradle.api.NamedDomainObjectContainer<BundledDependency>
 
     @Test
     fun `single MainBuild wires generate, assemble, zip, and assemble lifecycle`() {
@@ -69,10 +69,11 @@ class TaskDependencyGraphTest {
 
     @Test
     fun `MainBuild and TestBuild wire correctly together`() {
-        val main = mpsBuilds.create("main", MainBuild::class.java) {
-            buildSolutionDescriptor.set(project.file("foo.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
-        }
+        val main =
+            mpsBuilds.create("main", MainBuild::class.java) {
+                buildSolutionDescriptor.set(project.file("foo.msd"))
+                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            }
 
         mpsBuilds.create("tests", TestBuild::class.java) {
             dependsOn(main)
@@ -101,10 +102,11 @@ class TaskDependencyGraphTest {
 
     @Test
     fun `multiple MainBuilds with dependsOn wire generate to assemble of dependency`() {
-        val buildA = mpsBuilds.create("buildA", MainBuild::class.java) {
-            buildSolutionDescriptor.set(project.file("a.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/buildA"))
-        }
+        val buildA =
+            mpsBuilds.create("buildA", MainBuild::class.java) {
+                buildSolutionDescriptor.set(project.file("a.msd"))
+                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/buildA"))
+            }
 
         mpsBuilds.create("buildB", MainBuild::class.java) {
             dependsOn(buildA)
@@ -199,7 +201,7 @@ class TaskDependencyGraphTest {
         assertThat(
             "Task ':$taskName' should depend on ':$dependencyName'",
             taskDependencyNames(taskName),
-            hasItem(dependencyName)
+            hasItem(dependencyName),
         )
     }
 }

@@ -1,34 +1,34 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
+import kotlin.collections.find
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.NamedDomainObjectFactory
 import org.gradle.api.Transformer
 import org.gradle.api.artifacts.ArtifactCollection
 import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
-import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.internal.component.external.model.DefaultModuleComponentArtifactIdentifier
 import org.gradle.kotlin.dsl.register
-import kotlin.collections.find
 
 internal fun createBundledDependenciesContainer(
     objects: ObjectFactory,
     tasks: TaskContainer,
-    configurations: ConfigurationContainer
-): NamedDomainObjectContainer<BundledDependency> = objects.domainObjectContainer(
+    configurations: ConfigurationContainer,
+): NamedDomainObjectContainer<BundledDependency> =
+    objects.domainObjectContainer(
         BundledDependency::class.java,
-        BundledDependencyFactory(configurations, tasks, objects)
+        BundledDependencyFactory(configurations, tasks, objects),
     )
 
 private class BundledDependencyFactory(
     private val configurations: ConfigurationContainer,
     private val tasks: TaskContainer,
-    private val objects: ObjectFactory
+    private val objects: ObjectFactory,
 ) : NamedDomainObjectFactory<BundledDependency> {
 
     override fun create(name: String): BundledDependency {

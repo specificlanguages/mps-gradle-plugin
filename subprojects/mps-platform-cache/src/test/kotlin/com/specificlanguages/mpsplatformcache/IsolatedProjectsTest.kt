@@ -1,11 +1,11 @@
 package com.specificlanguages.mpsplatformcache
 
+import java.io.File
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 class IsolatedProjectsTest {
     @Test
@@ -20,44 +20,51 @@ class IsolatedProjectsTest {
         writeTarGz(
             projectDir.resolve("fixture"),
             createTestModule(repo, "com.example", "jbr", "1.0").resolve("jbr-1.0.tgz"),
-            includes = "jbr/**"
+            includes = "jbr/**",
         )
 
-        projectDir.resolve("settings.gradle").writeText(
-            """
-            rootProject.name = 'isolated-projects-test'
-            include 'a', 'b'
-            dependencyResolutionManagement { repositories { maven { url = uri('repo') } } }
-            """.trimIndent()
-        )
+        projectDir
+            .resolve("settings.gradle")
+            .writeText(
+                """
+                rootProject.name = 'isolated-projects-test'
+                include 'a', 'b'
+                dependencyResolutionManagement { repositories { maven { url = uri('repo') } } }
+                """
+                    .trimIndent()
+            )
         // The default cache root stays under the settings directory when the root project moves its build directory.
         projectDir.resolve("build.gradle").writeText("layout.buildDirectory = layout.projectDirectory.dir('out')")
         for (name in listOf("a", "b")) {
             projectDir.resolve(name).mkdirs()
-            projectDir.resolve("$name/build.gradle").writeText(
-                """
-                plugins { id 'com.specificlanguages.mps-platform-cache' }
-                configurations { mps; jbr }
-                dependencies {
-                    mps 'com.jetbrains:mps:2099.1@zip'
-                    jbr 'com.example:jbr:1.0@tgz'
-                }
-                def mpsRoot = mpsPlatformCache.getMpsRoot(configurations.named('mps'))
-                def jbrRoot = mpsPlatformCache.getJbrRoot(configurations.named('jbr'))
-                tasks.register('copyPlatform', Sync) {
-                    from(mpsRoot) { into('mps') }
-                    from(jbrRoot) { into('jbr') }
-                    into(layout.buildDirectory.dir('platform'))
-                }
-                """.trimIndent()
-            )
+            projectDir
+                .resolve("$name/build.gradle")
+                .writeText(
+                    """
+                    plugins { id 'com.specificlanguages.mps-platform-cache' }
+                    configurations { mps; jbr }
+                    dependencies {
+                        mps 'com.jetbrains:mps:2099.1@zip'
+                        jbr 'com.example:jbr:1.0@tgz'
+                    }
+                    def mpsRoot = mpsPlatformCache.getMpsRoot(configurations.named('mps'))
+                    def jbrRoot = mpsPlatformCache.getJbrRoot(configurations.named('jbr'))
+                    tasks.register('copyPlatform', Sync) {
+                        from(mpsRoot) { into('mps') }
+                        from(jbrRoot) { into('jbr') }
+                        into(layout.buildDirectory.dir('platform'))
+                    }
+                    """
+                        .trimIndent()
+                )
         }
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("copyPlatform", "--isolated-projects", "--offline")
-            .build()
+        val result =
+            GradleRunner.create()
+                .withProjectDir(projectDir)
+                .withPluginClasspath()
+                .withArguments("copyPlatform", "--isolated-projects", "--offline")
+                .build()
 
         for (name in listOf("a", "b")) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":$name:copyPlatform")?.outcome)

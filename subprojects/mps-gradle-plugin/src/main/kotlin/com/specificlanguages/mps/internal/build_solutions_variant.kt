@@ -4,18 +4,15 @@ import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.ModuleGraph
+import java.io.File
+import java.util.Date
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.PublishArtifact
-import org.gradle.api.artifacts.ResolvableConfiguration
-import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
-import org.gradle.api.file.FileCollection
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskDependency
-import java.io.File
-import java.util.Date
 
 internal const val BUILD_SOLUTIONS_VARIANT = "buildSolutions"
 
@@ -47,15 +44,24 @@ internal fun registerBuildSolutionsVariant(
     apiElements.configure {
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
             attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, BUILD_SOLUTION_ARTIFACT_TYPE)
-            artifacts.addAllLater(moduleGraph.map { graph ->
-                val buildSolutions =
-                    buildSolutionDescriptors(mpsBuilds.withType(MainBuild::class.java).filter { it.published.get() })
-                // A missing build solution is published too, and fails the make task that loads it.
-                val descriptors = buildSolutions + graph.dependencies(buildSolutions)
-                val sources = descriptors.mapNotNull(graph::module).flatMap { it.allModules() }
-                    .flatMap { it.modelRootsAndLibraries() }.distinct().map { it.toFile() }
-                (descriptors + sources).map { SourceArtifact(it, bundledDependencies) }
-            })
+            artifacts.addAllLater(
+                moduleGraph.map { graph ->
+                    val buildSolutions =
+                        buildSolutionDescriptors(
+                            mpsBuilds.withType(MainBuild::class.java).filter { it.published.get() }
+                        )
+                    // A missing build solution is published too, and fails the make task that loads it.
+                    val descriptors = buildSolutions + graph.dependencies(buildSolutions)
+                    val sources =
+                        descriptors
+                            .mapNotNull(graph::module)
+                            .flatMap { it.allModules() }
+                            .flatMap { it.modelRootsAndLibraries() }
+                            .distinct()
+                            .map { it.toFile() }
+                    (descriptors + sources).map { SourceArtifact(it, bundledDependencies) }
+                }
+            )
         }
     }
 }
@@ -66,11 +72,18 @@ private class SourceArtifact(
     private val bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) : PublishArtifact {
     override fun getName(): String = file.nameWithoutExtension
+
     override fun getExtension(): String = file.extension
+
     override fun getType(): String = BUILD_SOLUTION_ARTIFACT_TYPE
+
     override fun getClassifier(): String? = null
+
     override fun getFile(): File = file
+
     override fun getDate(): Date? = null
-    override fun getBuildDependencies(): TaskDependency =
-        TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
+
+    override fun getBuildDependencies(): TaskDependency = TaskDependency {
+        bundledDependencies.map { it.resolveTask.get() }.toSet()
+    }
 }

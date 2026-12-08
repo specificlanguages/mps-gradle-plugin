@@ -1,16 +1,15 @@
 package com.specificlanguages.mps.scenario
 
+import java.io.File
+import java.nio.file.Files
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicTest
-import java.io.File
-import java.nio.file.Files
 
-@DslMarker
-internal annotation class ScenarioDsl
+@DslMarker internal annotation class ScenarioDsl
 
 /**
  * An MPS project with the Gradle build around it, for a scenario to write into a checkout. Paths are relative to the
@@ -57,9 +56,12 @@ private val ISOLATED_PROJECTS_ARGUMENTS = listOf("-Dorg.gradle.unsafe.isolated-p
 internal fun cacheScenario(name: String, block: CacheScenarioBuilder.() -> Unit): DynamicContainer {
     val scenario = CacheScenarioBuilder().apply(block)
     val variants = listOf(Variant.STRICT) + scenario.variants
-    return DynamicContainer.dynamicContainer(name, variants.map { variant ->
-        DynamicTest.dynamicTest(variant.label) { scenario.run(variant) }
-    })
+    return DynamicContainer.dynamicContainer(
+        name,
+        variants.map { variant ->
+            DynamicTest.dynamicTest(variant.label) { scenario.run(variant) }
+        },
+    )
 }
 
 @ScenarioDsl
@@ -103,8 +105,9 @@ internal class CacheScenarioBuilder {
      * must be one that [block] names, with the outcome it names.
      */
     fun expect(block: Expectations.() -> Unit) {
-        val tasks = steps.filterIsInstance<Step.Build>().lastOrNull { !it.isClean }?.tasks
-            ?: error("expect needs a build before it.")
+        val tasks =
+            steps.filterIsInstance<Step.Build>().lastOrNull { !it.isClean }?.tasks
+                ?: error("expect needs a build before it.")
         steps += Step.Build(tasks, Expectations().apply(block).outcomes, isClean = false)
     }
 
@@ -120,7 +123,9 @@ internal class CacheScenarioBuilder {
 
     private sealed interface Step {
         class Build(val tasks: List<String>, val expected: Map<String, TaskOutcome>?, val isClean: Boolean) : Step
+
         class Edit(val block: Edits.() -> Unit) : Step
+
         class Verify(val block: (File) -> Unit) : Step
     }
 
@@ -172,11 +177,12 @@ internal class CacheScenarioBuilder {
         fun build(tasks: List<String>, expected: Map<String, TaskOutcome>?) {
             // A failed check shows the build output, where caching debug lists the fingerprint of each task input.
             val arguments = tasks + "--build-cache" + "--stacktrace" + "-Dorg.gradle.caching.debug=true"
-            val result = GradleRunner.create()
-                .withProjectDir(projectDir)
-                .withPluginClasspath()
-                .withArguments(arguments + variant.arguments)
-                .build()
+            val result =
+                GradleRunner.create()
+                    .withProjectDir(projectDir)
+                    .withPluginClasspath()
+                    .withArguments(arguments + variant.arguments)
+                    .build()
             val firstInRelocatedCheckout = relocated && !built
             built = true
             if (expected != null) check(result, expected, firstInRelocatedCheckout)
@@ -189,10 +195,11 @@ internal class CacheScenarioBuilder {
             val actual = result.tasks.filter { isMakeTask(it.path) }.associate { it.path to it.outcome }
             if (actual != adjusted) {
                 val paths = (actual.keys + adjusted.keys).sorted()
-                val table = paths.joinToString("\n") { path ->
-                    val marker = if (actual[path] == adjusted[path]) " " else "✗"
-                    "$marker $path: expected ${adjusted[path] ?: "not to run"}, was ${actual[path] ?: "not run"}"
-                }
+                val table =
+                    paths.joinToString("\n") { path ->
+                        val marker = if (actual[path] == adjusted[path]) " " else "✗"
+                        "$marker $path: expected ${adjusted[path] ?: "not to run"}, was ${actual[path] ?: "not run"}"
+                    }
                 fail<Unit>("Make task outcomes in variant '${variant.label}' differ:\n$table\n\n${result.output}")
             }
         }
@@ -223,8 +230,8 @@ internal class Expectations {
 }
 
 /**
- * Changes to the files of a checkout. [originals] holds the content of each file before its first change, `null` for
- * a file that didn't exist, for [restore].
+ * Changes to the files of a checkout. [originals] holds the content of each file before its first change, `null` for a
+ * file that didn't exist, for [restore].
  */
 @ScenarioDsl
 internal class Edits(

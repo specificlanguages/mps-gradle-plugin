@@ -1,5 +1,7 @@
 package com.specificlanguages.buildlogic
 
+import java.io.File
+import java.nio.file.Files
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -7,19 +9,20 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import java.nio.file.Files
 
 class CheckReleaseVersionsTaskTest {
-    @TempDir
-    lateinit var temporaryFolder: File
+    @TempDir lateinit var temporaryFolder: File
 
     private fun module(name: String, vararg dependencies: String) =
         ModuleInfo(name, "1.0.0", "subprojects/$name", dependencies.toSet())
 
-    private val chain = listOf(
-        module("library"), module("middle", "library"), module("consumer", "middle"), module("unrelated")
-    )
+    private val chain =
+        listOf(
+            module("library"),
+            module("middle", "library"),
+            module("consumer", "middle"),
+            module("unrelated"),
+        )
 
     /** [chain] in which `middle` bundles the library in `subprojects/parser`. */
     private val bundlingChain = chain.map {
@@ -61,16 +64,20 @@ class CheckReleaseVersionsTaskTest {
     private fun checkVersions(versions: List<ModuleInfo> = chain) {
         val projectDir = Files.createTempDirectory(temporaryFolder.toPath(), "project").toFile()
         val project = ProjectBuilder.builder().withProjectDir(projectDir).build()
-        project.tasks.register("checkReleaseVersions", CheckReleaseVersionsTask::class.java).get().apply {
-            repositoryRoot.set(temporaryFolder)
-            modules.set(versions)
-        }.check()
+        project.tasks
+            .register("checkReleaseVersions", CheckReleaseVersionsTask::class.java)
+            .get()
+            .apply {
+                repositoryRoot.set(temporaryFolder)
+                modules.set(versions)
+            }
+            .check()
     }
 
     private fun assertRequiredBumps(expected: Set<String>, modules: List<ModuleInfo> = chain) {
         val message = assertThrows<GradleException> { checkVersions(modules) }.message!!
-        val affected = Regex("(?:module|dependent) '([^']+)' must be bumped").findAll(message)
-            .map { it.groupValues[1] }.toList()
+        val affected =
+            Regex("(?:module|dependent) '([^']+)' must be bumped").findAll(message).map { it.groupValues[1] }.toList()
         assertEquals(expected, affected.toSet(), message)
         assertEquals(expected.size, affected.size, message)
     }
@@ -101,10 +108,14 @@ class CheckReleaseVersionsTaskTest {
 
     @Test
     fun `diamond reaches both branches and their shared dependent once`() {
-        val modules = listOf(
-            module("library"), module("left", "library"), module("right", "library"),
-            module("consumer", "left", "right"), module("unrelated")
-        )
+        val modules =
+            listOf(
+                module("library"),
+                module("left", "library"),
+                module("right", "library"),
+                module("consumer", "left", "right"),
+                module("unrelated"),
+            )
         releasedRepository(modules)
         write("subprojects/library/src/main/example.txt", "changed")
         commit()
@@ -114,10 +125,13 @@ class CheckReleaseVersionsTaskTest {
     @Test
     @Timeout(10)
     fun `cycles and self dependencies terminate and include each affected module once`() {
-        val modules = listOf(
-            module("library", "library", "middle"), module("middle", "library"),
-            module("consumer", "middle"), module("unrelated")
-        )
+        val modules =
+            listOf(
+                module("library", "library", "middle"),
+                module("middle", "library"),
+                module("consumer", "middle"),
+                module("unrelated"),
+            )
         releasedRepository(modules)
         write("subprojects/library/src/main/example.txt", "changed")
         commit()
@@ -175,12 +189,16 @@ class CheckReleaseVersionsTaskTest {
     @Test
     fun `test and compile only lock changes need no bumps`() {
         releasedRepository()
-        write("subprojects/library/gradle.lockfile", """
+        write(
+            "subprojects/library/gradle.lockfile",
+            """
             example:dependency:1.0=compileClasspath,runtimeClasspath,testRuntimeClasspath
             example:optional:2.0=compileClasspath,testCompileClasspath,testRuntimeClasspath
             example:test:2.0=testCompileClasspath,testRuntimeClasspath
             empty=annotationProcessor
-        """.trimIndent())
+            """
+                .trimIndent(),
+        )
         commit()
         checkVersions()
     }

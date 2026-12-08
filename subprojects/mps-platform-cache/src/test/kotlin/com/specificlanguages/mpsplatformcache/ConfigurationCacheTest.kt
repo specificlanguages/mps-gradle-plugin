@@ -1,12 +1,12 @@
 package com.specificlanguages.mpsplatformcache
 
+import java.io.File
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 class ConfigurationCacheTest {
     @Test
@@ -29,18 +29,22 @@ class ConfigurationCacheTest {
         writeTarGz(projectDir.resolve("fixture"), moduleDir.resolve("jbr-1.0.tgz"))
 
         projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"configuration-cache-test\"")
-        val rootProvider = if (useWindowsExtractor) {
-            """
-            providers.of(com.specificlanguages.mpsplatformcache.WindowsJbrExtraction) {
-                parameters.archive.set(layout.projectDirectory.file("repo/com/example/jbr/1.0/jbr-1.0.tgz"))
-                parameters.directory.set(layout.projectDirectory.dir("cache/jbr-custom/com.example/jbr/1.0"))
+        val rootProvider =
+            if (useWindowsExtractor) {
+                """
+                providers.of(com.specificlanguages.mpsplatformcache.WindowsJbrExtraction) {
+                    parameters.archive.set(layout.projectDirectory.file("repo/com/example/jbr/1.0/jbr-1.0.tgz"))
+                    parameters.directory.set(layout.projectDirectory.dir("cache/jbr-custom/com.example/jbr/1.0"))
+                }
+                """
+                    .trimIndent()
+            } else {
+                "mpsPlatformCache.getJbrRoot(configurations.named('jbr'))"
             }
-            """.trimIndent()
-        } else {
-            "mpsPlatformCache.getJbrRoot(configurations.named('jbr'))"
-        }
-        projectDir.resolve("build.gradle").writeText(
-            """
+        projectDir
+            .resolve("build.gradle")
+            .writeText(
+                """
             plugins {
                 id 'com.specificlanguages.mps-platform-cache'
             }
@@ -58,13 +62,15 @@ class ConfigurationCacheTest {
                 from(jbrRoot)
                 into(layout.buildDirectory.dir('copied-jbr'))
             }
-            """.trimIndent()
-        )
+            """
+                    .trimIndent()
+            )
 
-        val runner = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("copyJbr", "--configuration-cache", "--configuration-cache-problems=fail", "--offline")
+        val runner =
+            GradleRunner.create()
+                .withProjectDir(projectDir)
+                .withPluginClasspath()
+                .withArguments("copyJbr", "--configuration-cache", "--configuration-cache-problems=fail", "--offline")
 
         val first = runner.build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":copyJbr")?.outcome)
@@ -81,7 +87,7 @@ class ConfigurationCacheTest {
         assertTrue(afterCacheDeletion.output.contains("Reusing configuration cache."), afterCacheDeletion.output)
         assertEquals(
             "JBR archive content",
-            projectDir.resolve("cache/jbr-custom/com.example/jbr/1.0/content.txt").readText()
+            projectDir.resolve("cache/jbr-custom/com.example/jbr/1.0/content.txt").readText(),
         )
     }
 }

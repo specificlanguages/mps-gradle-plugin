@@ -1,43 +1,33 @@
 package com.specificlanguages.mps
 
+import java.io.File
+import javax.inject.Inject
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.jvm.toolchain.JavaLauncher
-import java.io.File
-import javax.inject.Inject
 
-/**
- * MPS defaults, registered with the project as an extension named `mps`.
- */
+/** MPS defaults, registered with the project as an extension named `mps`. */
 interface MpsDefaultsExtension {
-    /**
-     * The home directory of MPS. Defaults to the single directory in the `mpsHome` configuration.
-     */
+    /** The home directory of MPS. Defaults to the single directory in the `mpsHome` configuration. */
     val mpsHome: DirectoryProperty
 
-    /**
-     * The library directory into which the external libraries are extracted. Defaults to `$buildDir/dependencies`.
-     */
+    /** The library directory into which the external libraries are extracted. Defaults to `$buildDir/dependencies`. */
     val mpsLibrariesDirectory: DirectoryProperty
 
     /**
-     * The Java executable that [RunAnt] will use by default to run Ant. By default, the launcher provided by
-     * the `jbr-toolchain` plugin will be used.
+     * The Java executable that [RunAnt] will use by default to run Ant. By default, the launcher provided by the
+     * `jbr-toolchain` plugin will be used.
      */
     val javaLauncher: Property<JavaLauncher>
 
-    /**
-     * Path variables/folder macros, added to [RunAnt.pathProperties] and passed to the make worker.
-     */
+    /** Path variables/folder macros, added to [RunAnt.pathProperties] and passed to the make worker. */
     val pathVariables: MapProperty<String, File>
 
-    /**
-     * Ant classpath to use for [RunAnt]. The default is `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`.
-     */
-     val antClasspath: ConfigurableFileCollection
+    /** Ant classpath to use for [RunAnt]. The default is `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`. */
+    val antClasspath: ConfigurableFileCollection
 
     /**
      * Replaces the Ant `generate` step of the main and test builds of this project with one task per MPS module (or
@@ -45,15 +35,15 @@ interface MpsDefaultsExtension {
      * worker process running MPS. The `generate<Name>` task of each build then depends on the make tasks of the build
      * and on `generateBuildScripts`, which makes the build solutions.
      *
-     * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created.
-     * It reads the build models and module descriptors of the builds when it is called.
+     * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created. It
+     * reads the build models and module descriptors of the builds when it is called.
      */
     fun makeModulesSeparately()
 }
 
-internal abstract class DefaultMpsDefaultsExtension @Inject constructor(
-    private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
-) : MpsDefaultsExtension {
+internal abstract class DefaultMpsDefaultsExtension
+@Inject
+constructor(private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn) : MpsDefaultsExtension {
     override fun makeModulesSeparately() = makeModulesSeparatelyOptIn.request()
 }
 
@@ -61,6 +51,7 @@ internal abstract class DefaultMpsDefaultsExtension @Inject constructor(
 internal class MakeModulesSeparatelyOptIn {
     var requested = false
         private set
+
     private val actions = mutableListOf<() -> Unit>()
 
     fun request() {
