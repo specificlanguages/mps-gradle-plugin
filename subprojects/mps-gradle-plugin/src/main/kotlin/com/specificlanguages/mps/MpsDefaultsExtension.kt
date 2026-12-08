@@ -19,7 +19,7 @@ interface MpsDefaultsExtension {
     val mpsHome: DirectoryProperty
 
     /**
-     * The directory where MPS libraries will be unpacked. Defaults to `$buildDir/dependencies`.
+     * The library directory into which the external libraries are extracted. Defaults to `$buildDir/dependencies`.
      */
     val mpsLibrariesDirectory: DirectoryProperty
 
