@@ -26,7 +26,7 @@ abstract class MpsPlatformCache @Inject constructor(
 ) {
     val cacheRoot: DirectoryProperty = objects.directoryProperty().convention(
         providers.gradleProperty("com.specificlanguages.mps-platform-cache.cacheRoot").map(::expandTilde)
-            .orElse(gradle.rootProject.layout.buildDirectory.dir("mps-platform-cache")))
+            .orElse(layout.settingsDirectory.dir("build/mps-platform-cache")))
 
     fun getMpsRoot(configuration: Provider<out Configuration>): Provider<File> = configuration.map(::getMpsRoot)
 
