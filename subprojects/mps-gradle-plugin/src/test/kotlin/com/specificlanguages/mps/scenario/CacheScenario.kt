@@ -28,32 +28,35 @@ internal interface ScenarioMpsProject {
 }
 
 /**
- * How a scenario runs: plainly with the build cache, or with one more setting. Each variant runs the whole scenario in
- * fresh directories with a build cache of its own.
+ * How a scenario runs, always with the build cache. Each variant runs the whole scenario in fresh directories with a
+ * build cache of its own. [STRICT] combines the others; they are there to find out which setting a failure of [STRICT]
+ * comes from.
+ *
+ * A [relocated] variant runs in two checkouts. The first build and the [CacheScenarioBuilder.verify] steps right after
+ * it run in one checkout, filling the build cache; the steps after them run in a fresh copy of the MPS project at
+ * another path, after the edits before the first build. The first build in the copy, which may be
+ * [CacheScenarioBuilder.clean], expects [TaskOutcome.FROM_CACHE] where the scenario expects [TaskOutcome.UP_TO_DATE],
+ * because the copy has no outputs yet.
  */
-internal enum class Variant(val label: String, val arguments: List<String>) {
-    PLAIN("plain", emptyList()),
-    CONFIGURATION_CACHE("configuration cache", listOf("--configuration-cache")),
-    ISOLATED_PROJECTS("isolated projects", listOf("-Dorg.gradle.unsafe.isolated-projects=true")),
-
-    /**
-     * The first build and the [CacheScenarioBuilder.verify] steps right after it run in one checkout, filling the build
-     * cache; the steps after them run in a fresh copy of the MPS project at another path, after the edits before the
-     * first build. The first build in the copy, which may be [CacheScenarioBuilder.clean], expects
-     * [TaskOutcome.FROM_CACHE] where the scenario expects [TaskOutcome.UP_TO_DATE], because the copy has no outputs
-     * yet.
-     */
-    RELOCATED_CHECKOUT("relocated checkout", emptyList()),
+internal enum class Variant(val label: String, val arguments: List<String>, val relocated: Boolean) {
+    /** Isolated projects, which turns on the configuration cache, in a relocated checkout. */
+    STRICT("relocated checkout with isolated projects", ISOLATED_PROJECTS_ARGUMENTS, relocated = true),
+    PLAIN("plain", emptyList(), relocated = false),
+    CONFIGURATION_CACHE("configuration cache", listOf("--configuration-cache"), relocated = false),
+    ISOLATED_PROJECTS("isolated projects", ISOLATED_PROJECTS_ARGUMENTS, relocated = false),
+    RELOCATED_CHECKOUT("relocated checkout", emptyList(), relocated = true),
 }
+
+private val ISOLATED_PROJECTS_ARGUMENTS = listOf("-Dorg.gradle.unsafe.isolated-projects=true")
 
 /**
  * A table-driven check of the outcomes of make tasks: an MPS project, then builds, edits and expected outcomes, run in
- * each [Variant] that [CacheScenarioBuilder.alsoWith] adds to the plain run. Returns a container with one test per
+ * [Variant.STRICT] and each variant that [CacheScenarioBuilder.alsoWith] adds. Returns a container with one test per
  * variant.
  */
 internal fun cacheScenario(name: String, block: CacheScenarioBuilder.() -> Unit): DynamicContainer {
     val scenario = CacheScenarioBuilder().apply(block)
-    val variants = listOf(Variant.PLAIN) + scenario.variants
+    val variants = listOf(Variant.STRICT) + scenario.variants
     return DynamicContainer.dynamicContainer(name, variants.map { variant ->
         DynamicTest.dynamicTest(variant.label) { scenario.run(variant) }
     })
@@ -65,6 +68,7 @@ internal class CacheScenarioBuilder {
     private val steps = mutableListOf<Step>()
     internal val variants = mutableListOf<Variant>()
 
+    val plain = Variant.PLAIN
     val configurationCache = Variant.CONFIGURATION_CACHE
     val isolatedProjects = Variant.ISOLATED_PROJECTS
     val relocatedCheckout = Variant.RELOCATED_CHECKOUT
@@ -109,6 +113,7 @@ internal class CacheScenarioBuilder {
         steps += Step.Verify(block)
     }
 
+    /** Runs the scenario also in [variants], besides [Variant.STRICT]: for finding out why that fails. */
     fun alsoWith(vararg variants: Variant) {
         this.variants += variants
     }
@@ -124,7 +129,7 @@ internal class CacheScenarioBuilder {
         val firstBuild = steps.indexOfFirst { it is Step.Build }
         check(firstBuild >= 0) { "The scenario has no build." }
         val relocation = (firstBuild + 1 until steps.size).firstOrNull { steps[it] !is Step.Verify }
-        check(variant != Variant.RELOCATED_CHECKOUT || relocation != null) {
+        check(!variant.relocated || relocation != null) {
             "The scenario has no step after its first build to run in the relocated checkout."
         }
         val tempDir = Files.createTempDirectory("cache-scenario").toFile()
@@ -132,7 +137,7 @@ internal class CacheScenarioBuilder {
             val buildCache = tempDir.resolve("build-cache")
             var checkout = Checkout(tempDir.resolve("first/project"), project, buildCache, variant, relocated = false)
             for ((index, step) in steps.withIndex()) {
-                if (variant == Variant.RELOCATED_CHECKOUT && index == relocation) {
+                if (variant.relocated && index == relocation) {
                     val directory = tempDir.resolve("second/nested/project")
                     checkout = Checkout(directory, project, buildCache, variant, relocated = true)
                     steps.take(firstBuild).filterIsInstance<Step.Edit>().forEach { checkout.edit(it.block) }
