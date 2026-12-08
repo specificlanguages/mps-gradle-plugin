@@ -3,7 +3,15 @@
 Before changing code, read [CONTRIBUTING.md](CONTRIBUTING.md): it defines the checks, commit message rules, version
 bumps, bundled libraries, null checking and lockfiles that every change has to satisfy.
 
-When naming things in code, comments and documentation, use the terms of [GLOSSARY.md](GLOSSARY.md).
+## Design
+
+- Name things in code, comments and documentation with the terms of [GLOSSARY.md](GLOSSARY.md).
+- Before adding a type or non-private function, look for the one that already models the concept, by its glossary term
+  and by what it does, and extend it: code for one concept lives in one place. Add a new one only when nothing fits, and
+  say why in your final report.
+- When code you edit copies logic that exists elsewhere in the same module, merge the copies in the same change and list
+  the merge in your final report. When the copy is in another module, name it in the report instead of merging: sharing
+  code between plugins changes their dependencies and versions.
 
 ## Definition of done
 
@@ -23,6 +31,9 @@ independent. Ask it to report, with file and line:
 
 - bugs: behaviour that is wrong for some input, build configuration or platform (Linux, macOS, Windows);
 - gaps between the change and the task;
+- new types or functions that duplicate an existing one, and new interfaces or base classes with a single
+  implementation;
+- copies of logic that the change touched and left unmerged;
 - tests that would still pass if the change were broken;
 - departures from CONTRIBUTING.md.
 
