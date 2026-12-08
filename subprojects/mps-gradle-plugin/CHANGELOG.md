@@ -48,6 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax, which
   Gradle 10 removes.
 
+### Dependency updates
+
+- jbr-toolchain 1.4.0
+- mps-platform-cache 1.1.0
+
 ## 2.1.2
 
 ### Fixed
@@ -73,8 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Dependency updates
 
-- jbr-toolchain 1.3.1
-- mps-platform-cache 1.1.0
+- jbr-toolchain 1.3.0
+- mps-platform-cache 1.0.4
 - Gradle 9.9.3. The plugin is built with this Gradle version and may not work with older ones.
 - de.itemis.mps.build-backends:launcher 2.9.2.239.aeb5185
 
