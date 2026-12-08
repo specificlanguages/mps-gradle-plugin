@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - `MpsPlatformCache.getMpsDistribution`: the MPS distribution archive that `getMpsRoot` extracts.
+- The plugin declares on the Gradle Plugin Portal that it supports the configuration cache and Isolated Projects.
 
 ### Changed
 
