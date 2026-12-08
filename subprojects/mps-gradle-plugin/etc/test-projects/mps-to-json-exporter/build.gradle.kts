@@ -10,8 +10,8 @@ repositories {
 }
 
 dependencies {
-    mps("com.jetbrains:mps:2025.1.3")
-    jbr("com.jetbrains.mps:mps-jbr:2025.1.3")
+    mps("com.jetbrains:mps:2025.1.6")
+    jbr("com.jetbrains.mps:mps-jbr:2025.1.6")
     api(project(":mps-json"))
 }
 
