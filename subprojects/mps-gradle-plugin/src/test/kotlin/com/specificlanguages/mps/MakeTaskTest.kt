@@ -2,6 +2,7 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.make.MakeBuildSolutions
 import com.specificlanguages.mps.internal.make.MakeModuleCycle
+import com.specificlanguages.mps.scenario.MpsJsonFixture
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.TaskInternal
@@ -18,23 +19,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
-import java.util.Properties
 import java.util.zip.ZipFile
 
 class MakeTaskTest {
     companion object {
-        private val TEST_PROJECT_DIR = File("etc/test-projects/mps-json")
-
-        private val CACHE_ROOT = File(
-            System.getProperty("test.mps-platform-cache.cacheRoot")
-                ?: error("System property 'test.mps-platform-cache.cacheRoot' is not set.")
-        )
-
         private const val LANGUAGE_JAR = "com.specificlanguages.json.jar"
     }
 
     private fun mpsJsonProject(workDir: File): Project {
-        TEST_PROJECT_DIR.copyRecursively(workDir)
+        MpsJsonFixture.directory.copyRecursively(workDir)
         // The project is configured below; evaluating it must not run the fixture's build script.
         workDir.resolve("build.gradle.kts").delete()
         workDir.resolve("settings.gradle.kts").delete()
@@ -97,13 +90,7 @@ class MakeTaskTest {
 
     @Test
     fun `opted-in build makes modules instead of running Ant generate and packages the same jars`(@TempDir workDir: File) {
-        TEST_PROJECT_DIR.copyRecursively(workDir)
-        workDir.resolve("gradle.properties").outputStream().use {
-            val properties = Properties()
-            properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = CACHE_ROOT.absolutePath
-            properties.store(it, null)
-        }
-        workDir.resolve("build.gradle.kts").appendText("\nmpsDefaults { makeModulesSeparately() }\n")
+        MpsJsonFixture.writeTo(workDir)
 
         val result = GradleRunner.create()
             .withProjectDir(workDir)
@@ -128,65 +115,6 @@ class MakeTaskTest {
             ZipFile(jar).use { inner -> inner.entries().asSequence().map { it.name }.toList() }
         }
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
-    }
-
-    @Test
-    fun `make tasks are taken from the build cache, also in a copy at another path, until a model changes`(@TempDir tempDir: File) {
-        val buildCache = tempDir.resolve("build-cache")
-        fun prepare(projectDir: File) {
-            TEST_PROJECT_DIR.copyRecursively(projectDir)
-            projectDir.resolve("gradle.properties").outputStream().use {
-                val properties = Properties()
-                properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = CACHE_ROOT.absolutePath
-                properties.store(it, null)
-            }
-            projectDir.resolve("settings.gradle.kts").appendText(
-                "\nbuildCache { local { directory = file(\"${buildCache.invariantSeparatorsPath}\") } }\n"
-            )
-            projectDir.resolve("build.gradle.kts").appendText("\nmpsDefaults { makeModulesSeparately() }\n")
-        }
-        fun build(projectDir: File, vararg tasks: String) =
-            GradleRunner.create()
-                .withProjectDir(projectDir)
-                .withPluginClasspath()
-                .withArguments(*tasks, "generateMain", "--build-cache", "--configuration-cache")
-                .build()
-        fun make(projectDir: File, vararg tasks: String): TaskOutcome? =
-            build(projectDir, *tasks).task(":make_com.specificlanguages.json")?.outcome
-
-        val first = tempDir.resolve("first/mps-json")
-        prepare(first)
-        val firstBuild = build(first)
-        assertEquals(TaskOutcome.SUCCESS, firstBuild.task(":make_com.specificlanguages.json")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, firstBuild.task(":generateBuildScripts")?.outcome)
-        val classes = first.resolve("languages/com.specificlanguages.json/classes_gen")
-        val madeClasses = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }.toSet()
-        val buildScript = first.resolve("build.xml").readText()
-        // The build script can be taken from the cache in another checkout only if it refers to no path of this one.
-        assertThat(buildScript, not(containsString(first.canonicalFile.parentFile.path)))
-        assertThat(buildScript, not(containsString(first.absoluteFile.parentFile.path)))
-
-        first.resolve("build.xml").delete()
-        val cleanBuild = build(first, "cleanMpsGenerated")
-        assertEquals(TaskOutcome.FROM_CACHE, cleanBuild.task(":make_com.specificlanguages.json")?.outcome)
-        assertEquals(TaskOutcome.FROM_CACHE, cleanBuild.task(":generateBuildScripts")?.outcome)
-        val classesAfterCacheHit = classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }
-        assertEquals(madeClasses, classesAfterCacheHit.toSet())
-        assertEquals(buildScript, first.resolve("build.xml").readText())
-
-        val relocated = tempDir.resolve("second/nested/mps-json")
-        prepare(relocated)
-        val relocatedBuild = build(relocated)
-        assertEquals(TaskOutcome.FROM_CACHE, relocatedBuild.task(":make_com.specificlanguages.json")?.outcome)
-        assertEquals(TaskOutcome.FROM_CACHE, relocatedBuild.task(":generateBuildScripts")?.outcome)
-
-        // Files outside model roots, such as icons that models refer to, are not inputs.
-        val language = relocated.resolve("languages/com.specificlanguages.json")
-        language.resolve("icons/new.svg").apply { parentFile.mkdirs() }.writeText("<svg/>")
-        assertEquals(TaskOutcome.UP_TO_DATE, make(relocated))
-
-        language.resolve("models/com.specificlanguages.json.editor.mps").appendText("\n")
-        assertEquals(TaskOutcome.SUCCESS, make(relocated))
     }
 
     @Test
