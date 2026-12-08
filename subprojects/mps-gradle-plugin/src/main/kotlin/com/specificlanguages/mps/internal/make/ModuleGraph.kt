@@ -31,6 +31,9 @@ internal class ModuleGraph private constructor(
     /** The module that [file] describes, if the graph has it. */
     fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
 
+    /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
+    fun modulesOf(files: Collection<File>): List<ModuleDescriptor> = files.mapNotNull(::module).distinct()
+
     /**
      * The descriptor files of the modules of the graph that the modules in [roots] depend on, directly or through other
      * modules, without [roots] themselves. Roots that the graph doesn't have are left out.

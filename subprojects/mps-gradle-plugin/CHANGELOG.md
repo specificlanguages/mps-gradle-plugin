@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `artifacts.<directory name>` property. Only their paths are task inputs.
 - `mpsDefaults.makeModulesSeparately()` (experimental): makes the modules of the main builds in separate, cacheable
   tasks instead of running the Ant `generate` step. Test builds keep using Ant.
+- `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
+  by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
 
 ### Changed
 

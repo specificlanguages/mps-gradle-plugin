@@ -37,36 +37,36 @@ class OutputDirectoriesTest {
     )
 
     @Test
-    fun `names the output directories of a language by module and path relative to the module directory`() {
+    fun `finds the output directories of a language in its module directory`() {
         assertEquals(
-            mapOf(
-                "l/source_gen" to directory.resolve("source_gen"),
-                "l/source_gen.caches" to directory.resolve("source_gen.caches"),
-                "l/classes_gen" to directory.resolve("classes_gen"),
-                "l/test_gen" to directory.resolve("test_gen"),
-                "l/test_gen.caches" to directory.resolve("test_gen.caches"),
+            listOf(
+                directory.resolve("source_gen"),
+                directory.resolve("source_gen.caches"),
+                directory.resolve("classes_gen"),
+                directory.resolve("test_gen"),
+                directory.resolve("test_gen.caches"),
             ),
-            namedOutputDirectoriesOf(language),
+            outputDirectoriesOf(language).map { it.toFile() },
         )
     }
 
     @Test
     fun `takes the output directories of generators from their descriptors`() {
         assertEquals(
-            mapOf(
-                "l#main/generator/source_gen" to directory.resolve("generator/source_gen"),
-                "l#main/generator/source_gen.caches" to directory.resolve("generator/source_gen.caches"),
-                "l#main/generator/classes_gen" to directory.resolve("generator/classes_gen"),
+            listOf(
+                directory.resolve("generator/source_gen"),
+                directory.resolve("generator/source_gen.caches"),
+                directory.resolve("generator/classes_gen"),
             ),
-            namedOutputDirectoriesOf(language.generators()[0]),
+            outputDirectoriesOf(language.generators()[0]).map { it.toFile() },
         )
         assertEquals(
-            mapOf(
-                "l#g2/gen2/source_gen" to directory.resolve("gen2/source_gen"),
-                "l#g2/gen2/source_gen.caches" to directory.resolve("gen2/source_gen.caches"),
-                "l#g2/gen2/classes_gen" to directory.resolve("gen2/classes_gen"),
+            listOf(
+                directory.resolve("gen2/source_gen"),
+                directory.resolve("gen2/source_gen.caches"),
+                directory.resolve("gen2/classes_gen"),
             ),
-            namedOutputDirectoriesOf(language.generators()[1]),
+            outputDirectoriesOf(language.generators()[1]).map { it.toFile() },
         )
     }
 
@@ -87,12 +87,12 @@ class OutputDirectoriesTest {
         val solutionDirectory = solutionFile.parent.toFile()
 
         assertEquals(
-            mapOf(
-                "s/text_gen" to solutionDirectory.resolve("text_gen"),
-                "s/text_gen.caches" to solutionDirectory.resolve("text_gen.caches"),
-                "s/doc_gen" to solutionDirectory.resolve("doc_gen"),
+            listOf(
+                solutionDirectory.resolve("text_gen"),
+                solutionDirectory.resolve("text_gen.caches"),
+                solutionDirectory.resolve("doc_gen"),
             ),
-            namedOutputDirectoriesOf(solution),
+            outputDirectoriesOf(solution).map { it.toFile() },
         )
     }
 

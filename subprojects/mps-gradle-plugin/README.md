@@ -268,6 +268,22 @@ directory of the plain text facet (its `root`, or else the output root) with its
 of the documentation facet (by default `doc_gen`), and `test_gen` and `test_gen.caches` for modules with the tests
 facet.
 
+The make tasks are of type `MakeModuleCycle` (the `make_<module>` and `make_<module>_cycle` tasks) and
+`MakeBuildSolutions` (`generateBuildScripts`), both subtypes of `MakeTask`. Like `makeModulesSeparately()`, these types
+are experimental, and their properties may change in minor releases. The plugin sets their inputs and outputs; a Gradle
+build can configure the JVM of the make worker through `javaLauncher` (by default `mpsDefaults.javaLauncher`),
+`maxHeapSize` (by default `2g`) and `workerDirectory`, the configuration and system directories of MPS (by default
+`build/tmp/mpsMakeWorker`). Configure them on `MakeTask` to keep them the same for all make tasks, which then share one
+make worker:
+
+```kotlin
+import com.specificlanguages.mps.MakeTask
+
+tasks.withType<MakeTask>().configureEach {
+    maxHeapSize = "4g"
+}
+```
+
 ## Generating build scripts
 
 `generateBuildScripts` generates the Ant build scripts of all MPS builds of the Gradle project by making their build

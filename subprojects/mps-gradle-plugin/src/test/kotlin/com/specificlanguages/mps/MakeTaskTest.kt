@@ -1,7 +1,6 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.MakeBuildSolutions
-import com.specificlanguages.mps.internal.make.MakeModuleCycle
+import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsJsonFixture
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -127,18 +126,19 @@ class MakeTaskTest {
 
         val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as MakeModuleCycle
         assertEquals(
-            mapOf(
-                "com.specificlanguages.json/classes_gen" to language.resolve("classes_gen"),
-                "com.specificlanguages.json/source_gen" to language.resolve("source_gen"),
-                "com.specificlanguages.json/source_gen.caches" to language.resolve("source_gen.caches"),
+            listOf(
+                language.resolve("source_gen"),
+                language.resolve("source_gen.caches"),
+                language.resolve("classes_gen"),
             ),
-            makeTask.namedOutputDirectories.get(),
+            makeTask.outputDirectories.files.toList(),
         )
-        assertEquals(makeTask.namedOutputDirectories.get().values.toSet(), makeTask.outputDirectories.files)
         assertThat(
             makeTask.moduleSources.files,
             hasItem(language.resolve("models/com.specificlanguages.json.editor.mps")),
         )
+        // The build model has no generator options, so the task gets the defaults of MPS's build language.
+        assertEquals(8, makeTask.generatorOptions.parallelThreads.get())
     }
 
     @Test
@@ -151,16 +151,16 @@ class MakeTaskTest {
         val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
         val buildSolution = workDir.resolve("solutions/com.specificlanguages.json.build")
         assertEquals(
-            mapOf("com.specificlanguages.json.build/com.specificlanguages.json" to workDir.resolve("build.xml")),
-            generateBuildScripts.namedBuildScripts.get(),
+            setOf(workDir.resolve("build.xml")),
+            generateBuildScripts.antBuildScripts.files,
         )
         assertEquals(
-            mapOf(
-                "com.specificlanguages.json.build/classes_gen" to buildSolution.resolve("classes_gen"),
-                "com.specificlanguages.json.build/source_gen" to buildSolution.resolve("source_gen"),
-                "com.specificlanguages.json.build/source_gen.caches" to buildSolution.resolve("source_gen.caches"),
+            listOf(
+                buildSolution.resolve("source_gen"),
+                buildSolution.resolve("source_gen.caches"),
+                buildSolution.resolve("classes_gen"),
             ),
-            generateBuildScripts.namedOutputDirectories.get(),
+            generateBuildScripts.outputDirectories.files.toList(),
         )
         val buildModel = buildSolution.resolve("models/com.specificlanguages.json.build.mps")
         assertThat(generateBuildScripts.moduleSources.files, hasItem(buildModel))
@@ -168,6 +168,32 @@ class MakeTaskTest {
             generateBuildScripts.buildModuleDescriptors.files,
             hasItem(workDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")),
         )
+    }
+
+    @Test
+    fun `worker settings configured by type before the plugin is applied are kept`(@TempDir workDir: File) {
+        val project = ProjectBuilder.builder().withProjectDir(workDir).build()
+        project.tasks.withType(MakeTask::class.java).configureEach {
+            maxHeapSize.set("4g")
+            workerDirectory.set(workDir.resolve("worker"))
+        }
+        project.plugins.apply("com.specificlanguages.mps")
+
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        assertEquals("4g", generateBuildScripts.maxHeapSize.get())
+        assertEquals(workDir.resolve("worker"), generateBuildScripts.workerDirectory.get().asFile)
+    }
+
+    @Test
+    fun `generator options keep each option on the way to the make worker`(@TempDir workDir: File) {
+        val options = GeneratorOptions(true, 3, false, true, false)
+        val makeOptions = ProjectBuilder.builder().withProjectDir(workDir).build()
+            .objects.newInstance(MakeGeneratorOptions::class.java)
+        makeOptions.set(options)
+        assertEquals(options, makeOptions.toProtocol())
+        assertEquals(listOf(true, false, true, false), with(makeOptions) {
+            listOf(strict, inplace, hideWarnings, createStaticRefs).map { it.get() }
+        })
     }
 
     @Test
