@@ -13,6 +13,11 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Test the build logic whenever it changes, so that a failing test fails the build.
+tasks.jar {
+    finalizedBy(tasks.test)
+}
+
 kotlin {
     compilerOptions {
         allWarningsAsErrors = true

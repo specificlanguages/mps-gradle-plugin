@@ -35,3 +35,12 @@ tasks.register<CheckReleaseVersionsTask>("checkReleaseVersions") {
     repositoryRoot = layout.projectDirectory
     dependsOn(pluginProjects.map { it.tasks.withType<ApiCompatibilityCheckTask>() })
 }
+
+// Everything CI checks through Gradle: compilation with warnings as errors, plugin validation, detekt and tests on
+// every module, and the version policy. The build logic's own tests run whenever buildSrc changes.
+tasks.register("verify") {
+    group = "verification"
+    description = "Runs every check that CI runs through Gradle."
+    dependsOn(subprojects.map { it.tasks.named("build") })
+    dependsOn(tasks.named("checkReleaseVersions"))
+}
