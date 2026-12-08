@@ -6,11 +6,11 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One make of modules.
+ * A make request: the modules that MPS in the make worker is to make, and how.
  *
  * @param modules descriptor files of the modules to make
- * @param dependencies descriptor files of modules that the make loads as source modules, but doesn't make
- * @param generatorOptions the generator options of the make
+ * @param dependencies descriptor files of modules that MPS loads as source modules, but doesn't make
+ * @param generatorOptions the generator options to make the modules with
  * @param javaLevel the Java language level to compile for, or {@code null} for the default of MPS
  */
 public record MakeRequest(

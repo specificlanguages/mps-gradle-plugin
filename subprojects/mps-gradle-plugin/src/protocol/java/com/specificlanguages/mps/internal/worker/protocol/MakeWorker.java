@@ -3,7 +3,8 @@ package com.specificlanguages.mps.internal.worker.protocol;
 /** MPS in a worker process, which makes modules. Implemented by the worker code. */
 public interface MakeWorker {
     /**
-     * Makes modules. The first make starts MPS with {@code identity}; later makes must pass the same identity.
+     * Makes modules. The first make request starts MPS with {@code identity}; later make requests must pass the same
+     * identity.
      */
     MakeResult make(WorkerIdentity identity, MakeRequest request) throws Exception;
 

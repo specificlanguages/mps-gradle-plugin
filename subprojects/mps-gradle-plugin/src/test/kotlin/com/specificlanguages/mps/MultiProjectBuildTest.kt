@@ -48,9 +48,9 @@ class MultiProjectBuildTest {
             "setup should resolve bundled dependencies"
         )
 
-        // The build solution of mps-to-json-exporter depends on the build solution of mps-json, which the make of
-        // build solutions loads from the sources of mps-json. That in turn depends on a solution of the MPS project of
-        // mps-json that is not a build solution, which is loaded from its sources too.
+        // The build solution of mps-to-json-exporter depends on the build solution of mps-json, which the build
+        // solution make task loads from the sources of mps-json. That in turn depends on a solution of the MPS project
+        // of mps-json that is not a build solution, which is loaded from its sources too.
         val generateResult = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
 
         assertEquals(TaskOutcome.SUCCESS, generateResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)

@@ -6,7 +6,7 @@ import com.specificlanguages.mps.modelparser.ModuleKind
 import org.gradle.api.GradleException
 
 /**
- * Modules that depend on each other cyclically and are therefore made together by one module make; a single module
+ * Modules that depend on each other cyclically and are therefore made together by one make task; a single module
  * if it is in no cycle. MPS calls these module cycles too. A language and its generators count as one module.
  */
 internal class ModuleCycle(
@@ -14,16 +14,16 @@ internal class ModuleCycle(
     val modules: List<ModuleDescriptor>,
     /** The name of the build that lists the modules. */
     val buildName: String,
-    /** The modules that the make loads without making them. */
+    /** The modules that the make task loads without making them. */
     val dependencies: List<ModuleDescriptor>,
-    /** Cycles whose makes must run before the make of this one. */
+    /** Cycles whose make tasks must run before the make task of this one. */
     val cyclesBefore: List<ModuleCycle>,
-    /** Whether the make loads a module that has no module make because another task makes it. */
+    /** Whether the make task loads a module that the build solution make task makes. */
     val loadsModulesMadeElsewhere: Boolean,
 )
 
 /**
- * Modules and the edges between them, for module makes.
+ * Modules and the edges between them, for make tasks.
  *
  * Edges come from module descriptors only: dependencies, used languages, extended languages, language runtimes,
  * generator dependencies and external templates, and devkits. A module that uses a language exported by a devkit
@@ -79,9 +79,9 @@ internal class ModuleDependencyGraph(modules: Collection<ModuleDescriptor>) {
  *
  * [projectModules] are the other modules of the MPS project. The descriptor of a module that a build lists must not
  * refer to one that no build lists: the build language would reject that build too. Modules in [madeElsewhere] (IDs)
- * get no module make.
+ * belong to no cycle.
  *
- * Modules that [isMade] rejects get no make but are loaded by makes that need them.
+ * Modules that [isMade] rejects belong to no cycle but are loaded by make tasks that need them.
  */
 internal fun planModuleCycles(
     modulesByBuild: Map<String, List<ModuleDescriptor>>,
@@ -145,8 +145,8 @@ internal fun planModuleCycles(
 }
 
 /**
- * Whether a make generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`), and
- * modules without a facet that MPS generates into are only loaded.
+ * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere
+ * (`ext`), and modules without a facet that MPS generates into are only loaded.
  */
 internal fun ModuleDescriptor.isMade() =
     kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT &&

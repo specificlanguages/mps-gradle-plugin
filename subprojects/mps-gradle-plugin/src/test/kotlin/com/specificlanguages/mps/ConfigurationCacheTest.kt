@@ -149,7 +149,7 @@ class ConfigurationCacheTest {
 
             dependencies {
                 api(project(":producer"))
-                // Not resolved from a repository: the make does not run.
+                // Not resolved from a repository: no make task runs.
                 mpsMakeWorker(files())
             }
 
@@ -209,7 +209,7 @@ class ConfigurationCacheTest {
             }
 
             dependencies {
-                // Not resolved from a repository: the make does not run.
+                // Not resolved from a repository: no make task runs.
                 mpsMakeWorker(files())
             }
 

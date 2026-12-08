@@ -14,9 +14,9 @@ installed into that MPS. _Avoid_: IDE (when the world, not the program, is meant
 **Build time**: An **Ant build script** runs MPS in a mostly synthetic **MPS project**; the **MPS build project**
 specifies which modules and plugins MPS loads.
 
-**Make worker**: The MPS that the plugin runs for its makes, close to **build time** but taking some input in **design
-time** form. It loads the **packaged modules** of every **artifact root** without reading the **MPS build projects**
-that describe them.
+**Make worker**: The MPS that the plugin runs for its **make tasks**, close to **build time** but taking some input in
+**design time** form. It loads the **packaged modules** of every **artifact root** without reading the **MPS build
+projects** that describe them.
 
 ## Projects
 
@@ -89,9 +89,9 @@ _Avoid_: macro (alone), path variable
 ## Modules
 
 MPS knows a module only when it is in the **repository**. Whether a module is a **source module** or a **packaged
-module** depends on how it got there, so the same module can be one at **design time** and the other in a make. For
-example, a module of another **Gradle project** is often a **source module** at **design time**, but a make loads it as
-a **packaged module** from that project's **artifacts directory**.
+module** depends on how it got there, so the same module can be one at **design time** and the other at **build time**
+or in a **make task**. For example, a module of another **Gradle project** is often a **source module** at **design
+time**, but a **packaged module** at **build time**, from that project's **artifacts directory**.
 
 **Repository**: The modules that one running MPS knows. _Avoid_: module pool
 
@@ -113,12 +113,18 @@ plugin library
 descriptor, from the MPS distribution, an **external library** or an **artifacts directory**. _Avoid_: packaged
 artifact, external module
 
-## Module makes
+## Make tasks
 
-**Module make**: One MPS make (generation and compilation) of a single module, or of the modules of one **module
-cycle**, as a separate step. _Avoid_: module generation, generate task (MPS make also compiles)
+The verb "make" stays for what MPS does: it makes (generates and compiles) modules.
 
-**Module cycle**: A set of modules that depend on each other cyclically and therefore go through one **module make**
+**Make task**: A Gradle task in which MPS makes (generates and compiles) modules in the **make worker**: a single
+module, the modules of one **module cycle**, or the **build solutions**. _Avoid_: module make, make (as a noun), module
+generation, generate task (MPS also compiles), single make task (that is the MPS build-language option below)
+
+**Make request**: What a **make task** sends to the **make worker**: the modules for MPS to make, the modules to load,
+the generator options and the Java level.
+
+**Module cycle**: A set of modules that depend on each other cyclically and therefore go through one **make task**
 together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generation batch, not a cycle)
 
 **Output root**: The directory into which MPS generates the sources of a module, set by `generatorOutputPath` in its
@@ -126,15 +132,16 @@ module descriptor: by default `source_gen` in the module directory, or `generato
 generation caches next to it, in a directory with the suffix `.caches`. _Avoid_: source_gen (when the descriptor may set
 another directory), generator output path (the attribute, not the directory)
 
-**Build solution make**: A **module make** of **build solutions**, whose output is the **Ant build scripts** themselves.
-_Avoid_: build script generation
+**Build solution make task**: The **make task** of the **build solutions**, `generateBuildScripts`, whose output is the
+**Ant build scripts** themselves. _Avoid_: build solution make, build script generation
 
-**Single make task**: The experimental option "Execute a complete MPS make task" of the MPS plugin settings of an **MPS
-build project**, which turns the **generate step** into one MPS make that generates and compiles all its modules, so
-that the **assemble step** does not compile them again. _Avoid_: single make
+**Single make task**: The experimental option "Execute a complete MPS make task" (`BuildMPSPlugin.useMakeTask`) of the
+MPS plugin settings of an **MPS build project**, in which the **generate step** has MPS generate and compile all its
+modules at once, so that the **assemble step** does not compile them again. It only shares its words with **make task**.
+_Avoid_: single make
 
 **Generate step**: The `generate` target of an **Ant build script**, which generates and compiles the modules of its
-**MPS build project**; the part that **module makes** replace. _Avoid_: generation (when compilation is meant too)
+**MPS build project**; the part that **make tasks** replace. _Avoid_: generation (when compilation is meant too)
 
 **Assemble step**: The `assemble` target of an **Ant build script**, which compiles the generated sources again and
 packages the modules.

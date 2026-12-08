@@ -8,25 +8,29 @@ import com.specificlanguages.mps.modelparser.build.BuildProjects
 import org.gradle.api.GradleException
 import java.io.File
 
-/** What planning module makes needs to know about a main build. */
+/** What planning make tasks needs to know about a main build. */
 internal class PlannedBuild(val name: String, val buildSolutionDescriptor: File, val buildFile: File)
 
-/** A module make to register: a module cycle and how to make it. */
-internal class PlannedMake(val cycle: ModuleCycle, val generatorOptions: GeneratorOptions, val javaLevel: String?)
+/** A module cycle make task to register: the cycle and how to make it. */
+internal class PlannedModuleCycleMakeTask(
+    val cycle: ModuleCycle,
+    val generatorOptions: GeneratorOptions,
+    val javaLevel: String?,
+)
 
 /**
- * Plans the module makes of the modules that the main [builds] list, from the build projects in the models of their
- * build solutions and from [graph]. [buildSolutions] are the descriptors of the build solutions of all builds, which
- * get no module makes. Files are read through [read]; folder macros of the build projects take their values from
- * [pathVariables], or else from their default paths.
+ * Plans the module cycle make tasks of the modules that the main [builds] list, from the build projects in the models
+ * of their build solutions and from [graph]. [buildSolutions] are the descriptors of the build solutions of all builds,
+ * which belong to no module cycle. Files are read through [read]; folder macros of the build projects take their values
+ * from [pathVariables], or else from their default paths.
  */
-internal fun planModuleMakes(
+internal fun planModuleCycleMakeTasks(
     builds: List<PlannedBuild>,
     buildSolutions: Collection<File>,
     graph: ModuleGraph,
     pathVariables: Map<String, File>,
     read: FileReader,
-): List<PlannedMake> {
+): List<PlannedModuleCycleMakeTask> {
     val buildProjects = builds.sortedBy { it.name }.associate { it.name to buildProject(it, graph, pathVariables, read) }
     val modulesByBuild = buildProjects.mapValues { (buildName, buildProject) ->
         buildProject.modules().map { module ->
@@ -42,7 +46,7 @@ internal fun planModuleMakes(
         val options = buildProject.generatorOptions()?.let {
             GeneratorOptions(it.strict(), it.parallelThreads(), it.inplace(), it.hideWarnings(), it.createStaticRefs())
         }
-        PlannedMake(cycle, options ?: GeneratorOptions.DEFAULTS, buildProject.javaLevel())
+        PlannedModuleCycleMakeTask(cycle, options ?: GeneratorOptions.DEFAULTS, buildProject.javaLevel())
     }
 }
 
@@ -66,11 +70,11 @@ private fun buildProject(
 }
 
 /**
- * The build solution make to register: makes [buildSolutions], loading [dependencies], and writes [buildScripts], by
- * build solution name and build project name. [buildModuleDescriptors] are the descriptors of the modules that the
+ * The build solution make task to register: makes [buildSolutions], loading [dependencies], and writes [buildScripts],
+ * by build solution name and build project name. [buildModuleDescriptors] are the descriptors of the modules that the
  * build projects list.
  */
-internal class PlannedBuildSolutionMake(
+internal class PlannedBuildSolutionMakeTask(
     val buildSolutions: List<ModuleDescriptor>,
     val dependencies: List<ModuleDescriptor>,
     val buildScripts: Map<String, File>,
@@ -78,20 +82,20 @@ internal class PlannedBuildSolutionMake(
 )
 
 /**
- * Plans the make of [buildSolutions], the descriptors of the build solutions of all builds, from the build projects in
- * their models and from [graph]. Build solutions that [graph] doesn't know are left out. Files are read through
- * [read]; folder macros of the build projects take their values from [pathVariables], or else from their default
- * paths.
+ * Plans the build solution make task, which makes [buildSolutions], the descriptors of the build solutions of all
+ * builds, from the build projects in their models and from [graph]. Build solutions that [graph] doesn't know are left
+ * out. Files are read through [read]; folder macros of the build projects take their values from [pathVariables], or
+ * else from their default paths.
  */
-internal fun planBuildSolutionMake(
+internal fun planBuildSolutionMakeTask(
     buildSolutions: Collection<File>,
     graph: ModuleGraph,
     pathVariables: Map<String, File>,
     read: FileReader,
-): PlannedBuildSolutionMake {
+): PlannedBuildSolutionMakeTask {
     val modules = buildSolutions.mapNotNull(graph::module).distinct()
     val buildProjects = modules.associateWith { buildProjectsOf(it, pathVariables, read) }
-    return PlannedBuildSolutionMake(
+    return PlannedBuildSolutionMakeTask(
         buildSolutions = modules,
         dependencies = graph.dependencies(modules.map { it.file().toFile() }).mapNotNull(graph::module),
         buildScripts = buildProjects.entries.flatMap { (buildSolution, projects) ->

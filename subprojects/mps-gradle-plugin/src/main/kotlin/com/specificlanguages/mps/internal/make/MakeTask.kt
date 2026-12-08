@@ -32,13 +32,13 @@ import java.nio.file.Path
 import javax.inject.Inject
 
 /**
- * A make of MPS modules in a make worker: what [MakeBuildSolutions] and [MpsModuleMake] share.
+ * A make task: makes MPS modules in a make worker. What [MakeBuildSolutions] and [MakeModuleCycle] share.
  *
  * File inputs are fingerprinted by their paths relative to their roots, so that outputs can be taken from the build
  * cache in a checkout at another location.
  */
-@DisableCachingByDefault(because = "Subclasses decide whether their makes are cacheable")
-internal abstract class MpsMake : DefaultTask() {
+@DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
+internal abstract class MakeTask : DefaultTask() {
     @get:Inject
     protected abstract val workerExecutor: WorkerExecutor
 
@@ -48,12 +48,12 @@ internal abstract class MpsMake : DefaultTask() {
     @get:Inject
     protected abstract val objects: ObjectFactory
 
-    /** Descriptors of the modules that the make loads without making them. */
+    /** Descriptors of the modules that the task loads without making them. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val modulesToLoad: ConfigurableFileCollection
 
-    /** Model roots and Java libraries of the modules to make, without the directories that makes write. */
+    /** Model roots and Java libraries of the modules to make, without the directories that MPS writes. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val moduleSources: ConfigurableFileCollection
@@ -63,19 +63,19 @@ internal abstract class MpsMake : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val dependencySources: ConfigurableFileCollection
 
-    /** The directories that makes write for [modulesToLoad]: classes, generated sources and generation caches. */
+    /** The directories that MPS writes for [modulesToLoad]: classes, generated sources and generation caches. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val dependencyOutputs: ConfigurableFileCollection
 
     /**
-     * The directories that the make writes, by name: the module name and the path relative to the module directory.
-     * They are also [outputDirectories], deleted before the make.
+     * The directories that the task writes, by name: the module name and the path relative to the module directory.
+     * They are also [outputDirectories], deleted before MPS makes the modules.
      */
     @get:OutputDirectories
     abstract val namedOutputDirectories: MapProperty<String, File>
 
-    /** The directories that the make writes, deleted before the make. */
+    /** The directories that the task writes, deleted before MPS makes the modules. */
     @get:Internal
     abstract val outputDirectories: ConfigurableFileCollection
 
@@ -147,7 +147,7 @@ internal abstract class MpsMake : DefaultTask() {
  * build scripts means reading the build models; elsewhere the task doesn't track its state.
  */
 @CacheableTask
-internal abstract class MakeBuildSolutions : MpsMake() {
+internal abstract class MakeBuildSolutions : MakeTask() {
     /** Descriptors of the build solutions to make. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -159,8 +159,8 @@ internal abstract class MakeBuildSolutions : MpsMake() {
     abstract val buildModuleDescriptors: ConfigurableFileCollection
 
     /**
-     * The Ant build scripts that the make writes, by name: the build solution name and the build project name. They
-     * are deleted before the make.
+     * The Ant build scripts that the task writes, by name: the build solution name and the build project name. They
+     * are deleted before MPS makes the build solutions.
      */
     @get:OutputFiles
     abstract val namedBuildScripts: MapProperty<String, File>
@@ -178,12 +178,12 @@ internal abstract class MakeBuildSolutions : MpsMake() {
 }
 
 /**
- * Makes the modules of one module cycle of a build: one module, or modules that depend on each other.
+ * The make task of one module cycle of a build: one module, or modules that depend on each other.
  *
  * Its outputs are the directories that MPS writes for the modules, each cached whole.
  */
 @CacheableTask
-internal abstract class MpsModuleMake : MpsMake() {
+internal abstract class MakeModuleCycle : MakeTask() {
     /** Descriptors of the modules to make. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -203,7 +203,8 @@ internal abstract class MpsModuleMake : MpsMake() {
 }
 
 /**
- * The directories a make of [module] writes, where MPS puts them, each with a `.caches` sibling unless noted:
+ * The directories that MPS writes when it makes [module], where MPS puts them, each with a `.caches` sibling unless
+ * noted:
  * - the output root (`source_gen` by default) if the module has a Java facet;
  * - the classes directory, without a sibling, if MPS compiles the module;
  * - the output directory of the plain text facet;
