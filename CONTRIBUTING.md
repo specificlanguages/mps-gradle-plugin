@@ -20,6 +20,10 @@ gitlint installation is needed.
 Pull requests are rebase-merged, so each commit you push lands on `main` as-is — keep every commit message conventional,
 not just the pull request title.
 
+For the same reason, fold each review fix into the commit it corrects before pushing: `git commit --fixup=<commit>`,
+then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/main`. After rewriting history, check that every commit
+builds: `git rebase -x "./gradlew build" origin/main`.
+
 ## Checks
 
 `./gradlew verify` runs every check that CI runs through Gradle: the build and tests of every module, the version policy
