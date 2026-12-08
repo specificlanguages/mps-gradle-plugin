@@ -15,7 +15,7 @@ errorprone-core = { module = "com.google.errorprone:error_prone_core", version =
 nullaway = { module = "com.uber.nullaway:nullaway", version = "0.14.4" }
 jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 mbeddr-plugin = { module = "de.itemis.mps:mps-gradle-plugin", version = "1.32.0" }
-plugin-publish-gradle-plugin = { module = "com.gradle.plugin-publish:com.gradle.plugin-publish.gradle.plugin", version = "2.0.0" }
+plugin-publish-gradle-plugin = { module = "com.gradle.plugin-publish:com.gradle.plugin-publish.gradle.plugin", version = "2.2.1" }
 binary-compatibility-validator-gradle-plugin = { module = "org.jetbrains.kotlinx.binary-compatibility-validator:org.jetbrains.kotlinx.binary-compatibility-validator.gradle.plugin", version = "0.17.0" }
 shadow-gradle-plugin = { module = "com.gradleup.shadow:com.gradleup.shadow.gradle.plugin", version = "9.6.1" }
 errorprone-gradle-plugin = { module = "net.ltgt.errorprone:net.ltgt.errorprone.gradle.plugin", version = "5.2.0" }
