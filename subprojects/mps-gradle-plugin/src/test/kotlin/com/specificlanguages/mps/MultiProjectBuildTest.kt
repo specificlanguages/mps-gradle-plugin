@@ -41,8 +41,12 @@ class MultiProjectBuildTest {
 
         assertNotNull(setupResult.task(":mps-json:setup"), "setup of the project dependency should run")
         assertNull(setupResult.task(":mps-json:assembleMain"), "setup should not build the project dependency")
-        assertTrue(workDir.resolve("mps-to-json-exporter/solutions/com.specificlanguages.dependencies/lib/jackson-databind.jar").isFile,
-            "setup should resolve bundled dependencies")
+        assertTrue(
+            workDir.resolve(
+                "mps-to-json-exporter/solutions/com.specificlanguages.dependencies/lib/jackson-databind.jar"
+            ).isFile,
+            "setup should resolve bundled dependencies"
+        )
 
         // The build solution of mps-to-json-exporter depends on the build solution of mps-json, which the make of
         // build solutions loads from the sources of mps-json. That in turn depends on a solution of the MPS project of

@@ -1,0 +1,20 @@
+# Overrides of the detekt default configuration. Rules and settings not listed here keep their defaults.
+
+config:
+  warningsAsErrors: true
+
+complexity:
+  LongMethod:
+    # Plugin tests set up whole Gradle builds inline, so their methods are long by design.
+    excludes: ['**/test/**']
+
+style:
+  WildcardImport:
+    excludeImports:
+      - 'java.util.*'
+      - 'org.gradle.kotlin.dsl.*'
+      - 'org.hamcrest.Matchers.*'
+      - 'org.junit.jupiter.api.Assertions.*'
+  StringShouldBeRawString:
+    # Line breaks are clearer as escapes than as blank lines in a raw string.
+    ignoredCharacters: ['\n']

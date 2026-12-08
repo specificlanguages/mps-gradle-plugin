@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyFunctionBlock:make_worker.kt:IgnoringWorkingDirectory${}</ID>
+    <ID>LongMethod:MpsPlugin.kt:MpsPlugin$override fun apply</ID>
+    <ID>LoopWithTooManyJumpStatements:MpsPlugin.kt:for</ID>
+    <ID>MaxLineLength:ModuleCyclesTest.kt:ModuleCyclesTest$module("kit", kind = ModuleKind.DEVKIT, javaCompile = JavaCompile.NONE, exportedLanguages = listOf("lang"))</ID>
+    <ID>MaxLineLength:ModuleMakePlan.kt:val buildProjects = builds.sortedBy { it.name }.associate { it.name to buildProject(it, graph, pathVariables, read) }</ID>
+    <ID>MaxLineLength:ModuleMakeTest.kt:ModuleMakeTest$buildSolutionDescriptor.set(workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd"))</ID>
+    <ID>MaxLineLength:ModuleMakeTest.kt:ModuleMakeTest$fun</ID>
+    <ID>MaxLineLength:ModuleMakeTest.kt:ModuleMakeTest$val</ID>
+    <ID>MaxLineLength:MpsPlugin.kt:MpsPlugin$private</ID>
+    <ID>MaxLineLength:MpsPlugin.kt:MpsPlugin$registerArtifactDirectoriesVariant(apiElementsConfiguration, mpsBuilds, providers, dependencies.attributesSchema)</ID>
+    <ID>MaxLineLength:MultiProjectBuildTest.kt:MultiProjectBuildTest$assertEquals</ID>
+    <ID>MaxLineLength:ProjectDependenciesTest.kt:ProjectDependenciesTest$fun</ID>
+    <ID>MaxLineLength:ProjectDependenciesTest.kt:ProjectDependenciesTest$return</ID>
+    <ID>MaxLineLength:make_worker.kt:checkNotNull(MakeAction::class.java.getResourceAsStream(resource)) { "$resource is missing from the plugin classpath." }</ID>
+    <ID>MaxLineLength:mps_builds_container.kt:TestBuildFactory$val build = objects.newInstance(TestBuild::class.java, name, generateTask, antGenerateTask, assembleAndCheckTask)</ID>
+    <ID>ReturnCount:bundled_dependencies_container.kt:VersionStrippingTransformer$override fun transform: String?</ID>
+    <ID>StringShouldBeRawString:ModuleGraphTest.kt:ModuleGraphTest$"&lt;?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + content.trimIndent()</ID>
+    <ID>ThrowsCount:ModuleCycles.kt:internal fun planModuleCycles: List&lt;ModuleCycle></ID>
+    <ID>TooGenericExceptionCaught:make_worker.kt:MakeAction$e: Exception</ID>
+    <ID>UtilityClassWithPublicConstructor:ConfigurationNames.kt:ConfigurationNames</ID>
+    <ID>WildcardImport:MpsPlugin.kt:import com.specificlanguages.mps.internal.*</ID>
+    <ID>WildcardImport:MpsPlugin.kt:import com.specificlanguages.mps.internal.make.*</ID>
+    <ID>WildcardImport:MpsPlugin.kt:import org.gradle.api.*</ID>
+    <ID>WildcardImport:MpsPlugin.kt:import org.gradle.api.artifacts.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

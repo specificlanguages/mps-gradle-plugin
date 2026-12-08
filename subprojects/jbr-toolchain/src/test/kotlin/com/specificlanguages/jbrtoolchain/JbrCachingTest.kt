@@ -51,7 +51,11 @@ class JbrCachingTest {
         assertNotNull(jbrRootMatch, "output should contain 'JBR root:' but was: ${result.output}")
 
         val jbrRoot = jbrRootMatch!!.groupValues[1].trim()
-        assertThat("JBR root should be in mps-platform-cache/jbr_jcef folder", jbrRoot, containsString("mps-platform-cache${File.separator}jbr_jcef${File.separator}$JBR_VERSION"))
+        assertThat(
+            "JBR root should be in mps-platform-cache/jbr_jcef folder",
+            jbrRoot,
+            containsString("mps-platform-cache${File.separator}jbr_jcef${File.separator}$JBR_VERSION")
+        )
         assertTrue(File(jbrRoot).isDirectory, "JBR root should be a directory: $jbrRoot")
     }
 
@@ -91,7 +95,11 @@ class JbrCachingTest {
         assertTrue(jbrRootMatch != null, "output should contain 'JBR root:' but was: ${result.output}")
 
         val jbrRoot = jbrRootMatch!!.groupValues[1].trim()
-        assertThat("JBR root should be in mps-platform-cache/jbr folder", jbrRoot, containsString("mps-platform-cache${File.separator}jbr${File.separator}$JBR_VERSION"))
+        assertThat(
+            "JBR root should be in mps-platform-cache/jbr folder",
+            jbrRoot,
+            containsString("mps-platform-cache${File.separator}jbr${File.separator}$JBR_VERSION")
+        )
     }
 
     @Test
@@ -205,10 +213,17 @@ class JbrCachingTest {
                 .withPluginClasspath()
                 .build()
 
-            assertEquals(TaskOutcome.SUCCESS, result.task(":printJavaHome")?.outcome, "$projectDir outcome of :printJavaHome")
+            assertEquals(
+                TaskOutcome.SUCCESS,
+                result.task(":printJavaHome")?.outcome,
+                "$projectDir outcome of :printJavaHome"
+            )
 
             val javaHomeMatch = Regex("^Java home:(.*)$", RegexOption.MULTILINE).find(result.output)
-            assertTrue(javaHomeMatch != null, "$projectDir output should contain 'Java home:' but was: ${result.output}")
+            assertTrue(
+                javaHomeMatch != null,
+                "$projectDir output should contain 'Java home:' but was: ${result.output}"
+            )
 
             javaHomeMatch!!.groupValues[1]
         }

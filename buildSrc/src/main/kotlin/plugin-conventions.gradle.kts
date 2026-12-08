@@ -9,6 +9,7 @@ plugins {
     id("com.gradle.plugin-publish")
     id("org.gradle.kotlin.kotlin-dsl")
     id("org.jetbrains.kotlinx.binary-compatibility-validator")
+    id("dev.detekt")
 }
 
 java {
@@ -24,6 +25,16 @@ kotlin {
     compilerOptions {
         allWarningsAsErrors = true
     }
+}
+
+// Only the plain `detekt` task, which `check` runs, is reliable here. The type-resolving `detektMain` and
+// `detektTest` tasks do not apply the compiler plugins of `kotlin-dsl` (SAM-with-receiver, assignment), so lambdas
+// passed as `Action<T>` fail to resolve and the analysis reports compiler errors.
+detekt {
+    config.setFrom(rootProject.layout.projectDirectory.file("config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+    // Kept outside the module directory, where every file counts as a change to the module for checkReleaseVersions.
+    baseline = rootProject.layout.projectDirectory.file("config/detekt/${project.name}-baseline.xml")
 }
 
 tasks.validatePlugins {

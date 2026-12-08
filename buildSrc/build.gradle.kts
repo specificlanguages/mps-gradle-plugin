@@ -32,4 +32,5 @@ dependencies {
     implementation(plugin("org.jetbrains.kotlinx.binary-compatibility-validator", "0.17.0"))
     implementation(plugin("com.gradleup.shadow", "9.6.1"))
     implementation(plugin("net.ltgt.errorprone", "5.2.0"))
+    implementation(plugin("dev.detekt", "2.0.0-alpha.7"))
 }
