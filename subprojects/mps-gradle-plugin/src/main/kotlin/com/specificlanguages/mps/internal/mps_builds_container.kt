@@ -50,7 +50,8 @@ private class TestBuildFactory(
         val assembleAndCheckTask = tasks.register("check${capitalize(name)}", RunAnt::class.java)
 
         val antGenerateTask = tasks.register("antGenerate${capitalize(name)}", RunAnt::class.java)
-        val build = objects.newInstance(TestBuild::class.java, name, generateTask, antGenerateTask, assembleAndCheckTask)
+        val build =
+            objects.newInstance(TestBuild::class.java, name, generateTask, antGenerateTask, assembleAndCheckTask)
 
         configureGenerateTasks(build)
         configureAssembleAndCheckTask(build)

@@ -13,3 +13,8 @@ gradlePlugin {
         }
     }
 }
+
+// Deprecated and frozen: its findings stay in a baseline instead of being fixed.
+detekt {
+    baseline = rootProject.layout.projectDirectory.file("config/detekt/artifact-transforms-baseline.xml")
+}
