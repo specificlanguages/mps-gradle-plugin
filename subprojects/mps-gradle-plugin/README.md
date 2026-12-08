@@ -222,19 +222,21 @@ mpsDefaults {
 }
 ```
 
-Call `makeModulesSeparately()` after describing all MPS builds of the project. The `generate` step of each main build
-then no longer runs the Ant `generate` target. Instead, the plugin registers a `make_<module>` task for each module of
-the main builds, or a `make_<module>_cycle` task for each group of modules that depend on each other cyclically. Each of
-these make tasks generates and compiles its modules into the directories that their module descriptors set (by default
-`source_gen`, `classes_gen`, …) in the make worker that also generates the build scripts, and depends on the make tasks
-of the modules that it needs. Make tasks run one at a time. The `assemble<Name>` task packages the results with Ant as
-before.
+Call `makeModulesSeparately()` after describing all MPS builds of the project. The `generate` step of each main and test
+build then no longer runs the Ant `generate` target. Instead, the plugin registers a `make_<module>` task for each
+module of the builds, or a `make_<module>_cycle` task for each group of modules that depend on each other cyclically.
+Each of these make tasks generates and compiles its modules into the directories that their module descriptors set (by
+default `source_gen`, `classes_gen`, …) in the make worker that also generates the build scripts, and depends on the
+make tasks of the modules that it needs, also when those belong to another build of the project. Make tasks run one at a
+time. The `assemble<Name>` and `check<Name>` tasks package and test the results with Ant as before.
 
 The plugin reads the modules of each build, folder macros, generator options and the Java level from the build models of
-the build solution, and module dependencies from the module descriptors, when the project is configured. Build models
-must use XML persistence (`.mps` files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their
-default paths in the build model. Configuration fails if a module of a build is not a module of the MPS project (listed
-in `.mps/modules.xml`), or if its module descriptor refers to a module of the MPS project that no build lists.
+the build solution, and module dependencies from the module descriptors, when the project is configured. A module is
+made with the generator options and Java level of the build that lists it. Build models must use XML persistence (`.mps`
+files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their default paths in the build model.
+Configuration fails if a module belongs to more than one build, if a module of a build is not a module of the MPS
+project (listed in `.mps/modules.xml`), or if its module descriptor refers to a module of the MPS project that no build
+lists.
 
 Devkits, modules whose Java facet compiles them externally (`ext`), and modules that have no facet that MPS generates
 into (Java, plain text, documentation or tests), not even in their generators, get no make tasks either. Make tasks that
@@ -245,7 +247,7 @@ Build solutions get no `make_<module>` tasks, even if a build lists them: `gener
 make tasks of modules that need a build solution.
 
 The `make_<module>` tasks load modules of external libraries from the extracted libraries, but not modules of other
-Gradle projects. Test builds keep using the Ant `generate` target.
+Gradle projects.
 
 The `make_<module>` tasks are cacheable. Their inputs are:
 

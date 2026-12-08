@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
-import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
@@ -33,7 +32,7 @@ internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
 /**
  * Registers the make tasks of the Gradle project: `generateBuildScripts`, which makes the build solutions of
  * [mpsBuilds] and so generates the Ant build scripts that their Ant tasks run, and, once the Gradle project opts in
- * with [MpsDefaultsExtension.makeModulesSeparately], the module cycle make tasks of the main builds, which
+ * with [MpsDefaultsExtension.makeModulesSeparately], the module cycle make tasks of the MPS builds, which
  * `generate<Name>` then depends on instead of `antGenerate<Name>`. Every make task loads the external [libraries] and
  * uses the MPS of [mpsDefaults], which [mpsDistribution] identifies.
  */
@@ -123,7 +122,7 @@ private fun Project.registerGenerateBuildScriptsTask(
 }
 
 /**
- * Registers the module cycle make tasks of the main builds once the Gradle project opts in with
+ * Registers the module cycle make tasks of the MPS builds once the Gradle project opts in with
  * [MpsDefaultsExtension.makeModulesSeparately], declares the Ant build scripts and source inputs of
  * `generateBuildScripts` that come from the modules of the Gradle project, and makes `generate<Name>` depend on the
  * make tasks instead of on `antGenerate<Name>`.
@@ -143,7 +142,7 @@ private fun Project.configureModuleCycleMakeTasks(
                 "MPS build $name cannot be created after mpsDefaults.makeModulesSeparately() was called."
             )
         }
-        val builds = mpsBuilds.withType(MainBuild::class.java).map { build ->
+        val builds = mpsBuilds.map { build ->
             PlannedBuild(build.name, build.buildSolutionDescriptor.get().asFile, build.buildFile.get().asFile)
         }
         val buildSolutions = buildSolutionDescriptors(mpsBuilds)
@@ -161,7 +160,7 @@ private fun Project.configureModuleCycleMakeTasks(
         val build = this
         generateTask.configure {
             dependsOn(Callable {
-                if (optIn.requested && build is MainBuild) {
+                if (optIn.requested) {
                     // The build solutions are made by generateBuildScripts.
                     makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask
                 } else {

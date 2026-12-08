@@ -5,6 +5,7 @@ import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.TestFactory
 import java.io.File
@@ -33,6 +34,17 @@ class MakeTaskCacheScenariosTest {
             expect { rerun("make_l", "make_a"); upToDate("make_b", "generateBuildScripts") }
             edit { moduleFile("l", "icons/concept.svg").write("<svg/>") }
             expect { upToDate("make_l", "make_a", "make_b", "generateBuildScripts") }
+        },
+        cacheScenario("a test build makes its modules after those of the build it uses") {
+            mpsProject { language("l"); solution("a"); testSolution("t", dependsOn = "l") }
+            build("generateTests") { rerun("make_l", "make_t", "generateBuildScripts") }
+            clean()
+            expect { fromCache("make_l", "make_t", "generateBuildScripts") }
+            verify { projectDir -> assertTrue(projectDir.resolve("solutions/t/test_gen/GeneratedTest.java").isFile) }
+            edit { model("l").touch() }
+            expect { rerun("make_l", "make_t"); upToDate("generateBuildScripts") }
+            edit { model("t").touch() }
+            expect { rerun("make_t"); upToDate("make_l", "generateBuildScripts") }
         },
     )
 

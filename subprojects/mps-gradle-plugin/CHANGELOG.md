@@ -17,8 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   later).
 - `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
   `artifacts.<directory name>` property. Only their paths are task inputs.
-- `mpsDefaults.makeModulesSeparately()` (experimental): makes the modules of the main builds in separate, cacheable
-  tasks instead of running the Ant `generate` step. Test builds keep using Ant.
+- `mpsDefaults.makeModulesSeparately()` (experimental): makes the modules of the main and test builds in separate,
+  cacheable tasks instead of running the Ant `generate` step. A module can then belong to one build only.
 - `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
   by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
 
