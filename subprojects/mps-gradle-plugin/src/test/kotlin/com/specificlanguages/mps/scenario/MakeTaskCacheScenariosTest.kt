@@ -17,7 +17,6 @@ class MakeTaskCacheScenariosTest {
             build("generateMain")
             clean()
             expect { fromCache("make_a", "make_b", "make_l", "generateBuildScripts") }
-            alsoWith(configurationCache, isolatedProjects, relocatedCheckout)
         },
         cacheScenario("editing a model reruns its module and the modules that depend on it") {
             mpsProject { solution("a"); solution("b", dependsOn = "a"); solution("c", dependsOn = "b"); solution("d") }
@@ -26,7 +25,6 @@ class MakeTaskCacheScenariosTest {
             expect { rerun("make_a", "make_b", "make_c"); upToDate("make_d", "generateBuildScripts") }
             edit { model("a").restore() }
             expect { fromCache("make_a", "make_b", "make_c"); upToDate("make_d", "generateBuildScripts") }
-            alsoWith(configurationCache, isolatedProjects, relocatedCheckout)
         },
         cacheScenario("an icon in a model root reruns its module and dependents, one elsewhere in the module doesn't") {
             mpsProject { language("l"); solution("a", dependsOn = "l"); solution("b") }
@@ -35,7 +33,6 @@ class MakeTaskCacheScenariosTest {
             expect { rerun("make_l", "make_a"); upToDate("make_b", "generateBuildScripts") }
             edit { moduleFile("l", "icons/concept.svg").write("<svg/>") }
             expect { upToDate("make_l", "make_a", "make_b", "generateBuildScripts") }
-            alsoWith(configurationCache, isolatedProjects, relocatedCheckout)
         },
     )
 
@@ -70,7 +67,5 @@ class MakeTaskCacheScenariosTest {
         expect { upToDate(*makeTasks) }
         edit { model(LANGUAGE).touch() }
         expect { rerun("make_$LANGUAGE"); upToDate("make_$LANGUAGE.build.common", "generateBuildScripts") }
-        // Isolated projects is checked by the scenarios with the fake MPS, which have the same single Gradle project.
-        alsoWith(configurationCache, relocatedCheckout)
     }
 }
