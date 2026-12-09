@@ -12,6 +12,11 @@ import org.jspecify.annotations.Nullable;
  * IDs.
  *
  * @param file the descriptor file; for a generator, the descriptor of its language
+ * @param dependencies IDs of the modules from {@code dependencies}, whatever their scope
+ * @param designDependencies IDs of the {@link #dependencies} with scope {@code design}, which MPS uses only to order
+ *     generators and leaves off the class path
+ * @param generateIntoDependencies IDs of the {@link #dependencies} with scope {@code generate-into}: for a language,
+ *     languages it generates into, whose runtimes the code generated from it needs
  * @param usedLanguages IDs of the languages from {@code languageVersions}
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
@@ -32,6 +37,8 @@ public record ModuleDescriptor(
         String id,
         Path file,
         List<String> dependencies,
+        List<String> designDependencies,
+        List<String> generateIntoDependencies,
         List<String> usedLanguages,
         List<String> extendedLanguages,
         List<String> runtimes,
@@ -53,6 +60,8 @@ public record ModuleDescriptor(
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(file, "file");
         dependencies = List.copyOf(dependencies);
+        designDependencies = List.copyOf(designDependencies);
+        generateIntoDependencies = List.copyOf(generateIntoDependencies);
         usedLanguages = List.copyOf(usedLanguages);
         extendedLanguages = List.copyOf(extendedLanguages);
         runtimes = List.copyOf(runtimes);

@@ -18,7 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
   `artifacts.<directory name>` property. Only their paths are task inputs.
 - `mpsDefaults.makeModulesSeparately()` (experimental): makes the modules of the main and test builds in separate,
-  cacheable tasks instead of running the Ant `generate` step. A module can then belong to one build only.
+  cacheable tasks instead of running the Ant `generate` step. A module can then belong to one build only. The modules
+  need not be project modules of the MPS project.
 - `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
   by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
 
@@ -26,10 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - **Breaking:** `generateBuildScripts` makes the build solutions in an MPS worker process that Gradle keeps running,
   instead of starting `execute-generators` for each MPS project. Build solutions of other projects are loaded from their
-  sources, so the other projects no longer need to be built first. Of the build solutions' own MPS project, only the
-  build solutions and the modules that they depend on are loaded, instead of the whole project. The
-  `GenerateBuildScripts` task type and the `executeGenerators` configuration are removed; the `mpsMakeWorker`
-  configuration provides the project-loader that the worker uses. See
+  sources, so the other projects no longer need to be built first. Of the modules of the build solutions' own Gradle
+  project, only the build solutions and the modules that generating them needs are loaded, instead of the whole MPS
+  project. The `GenerateBuildScripts` task type and the `executeGenerators` configuration are removed; the
+  `mpsMakeWorker` configuration provides the project-loader that the worker uses. See
   [Generating build scripts](README.md#generating-build-scripts).
 - **Breaking:** `generate<Name>` is now a lifecycle task, and `MpsBuild.generateTask` is a `TaskProvider<Task>`. The Ant
   `generate` target runs in the new `antGenerate<Name>` task, which `generate<Name>` depends on unless the build makes

@@ -5,6 +5,7 @@ import com.specificlanguages.mps.scenario.MpsJsonFixture
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
 import com.specificlanguages.mps.scenario.MpsProjectBuilder.MpsBuildProject
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipFile
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -112,21 +113,7 @@ class MakeTaskTest {
             }
             .writeTo(workDir, workDir.resolve("build-cache"))
         val project = pluginProject(workDir)
-        val mpsBuilds = mpsBuilds(project)
-        // The MPS builds that MpsProjectBuilder declares in the build script that pluginProject deletes.
-        val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
-        val main =
-            mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
-                buildSolutionDescriptor.set(buildSolution)
-                buildFile.set(workDir.resolve(MpsBuildProject.MAIN.buildFile))
-                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
-            }
-        mpsBuilds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
-            dependsOn(main)
-            buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve(MpsBuildProject.TESTS.buildFile))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
-        }
+        createScenarioBuilds(project, workDir)
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
@@ -142,6 +129,100 @@ class MakeTaskTest {
         assertEquals(GeneratorOptions.DEFAULTS.parallelThreads, mainMakeTask.generatorOptions.parallelThreads.get())
         assertEquals(true, mainMakeTask.generatorOptions.createStaticRefs.get())
         assertNull(mainMakeTask.javaLevel.orNull)
+    }
+
+    @Test
+    fun `makes the modules that the builds list also if the MPS project doesn't contain them`(@TempDir workDir: File) {
+        MpsProjectBuilder(listsOnlyBuildSolution = true)
+            .apply {
+                language("l")
+                solution("a", dependsOn = "l")
+                testSolution("t", dependsOn = "a")
+            }
+            .writeTo(workDir, workDir.resolve("build-cache"))
+        val project = pluginProject(workDir)
+        createScenarioBuilds(project, workDir)
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        assertEquals(
+            listOf("make_a", "make_l", "make_t"),
+            project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted(),
+        )
+        assertThat(dependencyNames(project, "make_t"), hasItem("make_a"))
+    }
+
+    @Test
+    fun `generateBuildScripts loads the generation closure of the build solution, the published variant its runtime closure`(
+        @TempDir workDir: File
+    ) {
+        MpsProjectBuilder(listsOnlyBuildSolution = true)
+            .apply {
+                language("l")
+                solution("a")
+            }
+            .writeTo(workDir, workDir.resolve("build-cache"))
+        // The build solution depends on solution a and uses language l.
+        val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
+        val a = UUID.nameUUIDFromBytes("a".toByteArray())
+        val l = UUID.nameUUIDFromBytes("l".toByteArray())
+        buildSolution.writeText(
+            buildSolution
+                .readText()
+                .replace("<dependencies>", """<dependencies><dependency reexport="false">$a(a)</dependency>""")
+                .replace(
+                    "</solution>",
+                    """<languageVersions><language slang="l:$l:l" version="0" /></languageVersions></solution>""",
+                )
+        )
+        val project = pluginProject(workDir)
+        createScenarioBuilds(project, workDir)
+        (project as ProjectInternal).evaluate()
+
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        assertThat(
+            generateBuildScripts.modulesToLoad.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
+            containsInAnyOrder("languages/l/l.mpl", "solutions/a/a.msd"),
+        )
+        val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
+        val published = variant.artifacts.files.files.map { it.relativeTo(workDir).invariantSeparatorsPath }
+        // Loading the build solution also needs language l, which the variant doesn't publish yet: see
+        // registerBuildSolutionsVariant.
+        assertThat(published, hasItems(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR, "solutions/a/a.msd"))
+    }
+
+    @Test
+    fun `fails when the descriptor of a module that a build lists doesn't exist`(@TempDir workDir: File) {
+        MpsProjectBuilder().apply { solution("a") }.writeTo(workDir, workDir.resolve("build-cache"))
+        workDir.resolve("solutions/a/a.msd").delete()
+        val project = pluginProject(workDir)
+        createScenarioBuilds(project, workDir)
+        val mpsDefaults = project.extensions.getByType(MpsDefaultsExtension::class.java)
+
+        val e = assertThrows<GradleException> { mpsDefaults.makeModulesSeparately() }
+
+        assertThat(
+            generateSequence<Throwable>(e) { it.cause }.map { it.message.orEmpty() }.toList(),
+            hasItem(containsString("Module a of build main not found")),
+        )
+    }
+
+    /** The MPS builds that [MpsProjectBuilder] declares in the build script that [pluginProject] deletes. */
+    private fun createScenarioBuilds(project: Project, workDir: File) {
+        val mpsBuilds = mpsBuilds(project)
+        val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
+        val main =
+            mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
+                buildSolutionDescriptor.set(buildSolution)
+                buildFile.set(workDir.resolve(MpsBuildProject.MAIN.buildFile))
+                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            }
+        mpsBuilds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
+            dependsOn(main)
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve(MpsBuildProject.TESTS.buildFile))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
+        }
     }
 
     private fun dependencyNames(project: Project, task: String) =

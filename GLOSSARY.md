@@ -101,6 +101,16 @@ meant), module UUID, module reference.
 
 **Project module**: A module that an **MPS project** contains. _Avoid_: internal module
 
+**Listed module**: A module that the **MPS build project** of one of the **MPS builds** of a **Gradle project** lists.
+It need not be a **project module** of the MPS project of the MPS build. _Avoid_: build module
+
+**Own module**: A **listed module** or a **build solution** of a **Gradle project**. The plugin makes the own modules of
+a Gradle project: listed modules in **make tasks**, build solutions in the **build solution make task**.
+
+**External module**: A module that an **own module** refers to by **module ID** and that is no own module of the same
+**Gradle project**, such as a module of another **Gradle project**, of an **external library** or of MPS. _Avoid_:
+unlisted module, foreign module
+
 **Project library contributor**: What adds the modules found under the **project library entries** of an **MPS project**
 to the **repository**, both **source modules** and **packaged modules**.
 

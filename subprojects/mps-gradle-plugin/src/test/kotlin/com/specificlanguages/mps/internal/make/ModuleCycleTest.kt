@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
-class ModuleCyclesTest {
+class ModuleCycleTest {
     private fun module(
         name: String,
         kind: ModuleKind = ModuleKind.SOLUTION,
@@ -31,6 +31,8 @@ class ModuleCyclesTest {
             /* id = */ "id-$name",
             /* file = */ Path.of("/p/$name/$name.msd"),
             /* dependencies = */ dependencies.map { "id-$it" },
+            /* designDependencies = */ emptyList(),
+            /* generateIntoDependencies = */ emptyList(),
             /* usedLanguages = */ usedLanguages.map { "id-$it" },
             /* extendedLanguages = */ emptyList(),
             /* runtimes = */ emptyList(),
@@ -45,6 +47,17 @@ class ModuleCyclesTest {
             /* exportedSolutions = */ exportedSolutions.map { "id-$it" },
             /* extendedDevKits = */ emptyList(),
             /* outputRoot = */ null,
+        )
+
+    /** Plans the module cycles of [modulesByBuild] in a graph of those modules. */
+    private fun planModuleCycles(
+        modulesByBuild: Map<String, List<ModuleDescriptor>>,
+        madeElsewhere: Set<String> = emptySet(),
+    ) =
+        com.specificlanguages.mps.internal.make.planModuleCycles(
+            ModuleGraph(modulesByBuild.values.flatten()),
+            modulesByBuild,
+            madeElsewhere,
         )
 
     private fun List<ModuleCycle>.cycle(taskName: String) = single { makeTaskName(it) == taskName }
@@ -161,19 +174,7 @@ class ModuleCyclesTest {
     }
 
     @Test
-    fun `fails when a module of a build needs a module of the MPS project that no build lists`() {
-        val e =
-            assertThrows<GradleException> {
-                planModuleCycles(
-                    mapOf("main" to listOf(module("lang", kind = ModuleKind.LANGUAGE, dependencies = listOf("util")))),
-                    projectModules = listOf(module("util")),
-                )
-            }
-        assertThat(e.message, containsString("Module lang of build main needs util"))
-    }
-
-    @Test
-    fun `modules of a build may use languages of devkits of the MPS project that no build lists`() {
+    fun `make tasks load the devkits that export a language that their modules use`() {
         val cycles =
             planModuleCycles(
                 mapOf(
@@ -181,22 +182,19 @@ class ModuleCyclesTest {
                         listOf(
                             module("lang", kind = ModuleKind.LANGUAGE),
                             module("user", usedLanguages = listOf("lang")),
+                            module(
+                                "kit",
+                                kind = ModuleKind.DEVKIT,
+                                javaCompile = null,
+                                exportedLanguages = listOf("lang"),
+                                exportedSolutions = listOf("plan"),
+                            ),
+                            module("plan"),
                         )
-                ),
-                projectModules =
-                    listOf(
-                        module(
-                            "kit",
-                            kind = ModuleKind.DEVKIT,
-                            javaCompile = null,
-                            exportedLanguages = listOf("lang"),
-                            exportedSolutions = listOf("plan"),
-                        ),
-                        module("plan"),
-                    ),
+                )
             )
 
-        assertEquals(listOf("make_lang", "make_user"), cycles.taskNames().sorted())
+        assertEquals(listOf("make_lang", "make_plan", "make_user"), cycles.taskNames().sorted())
         assertEquals(setOf("lang", "kit", "plan"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
     }
 

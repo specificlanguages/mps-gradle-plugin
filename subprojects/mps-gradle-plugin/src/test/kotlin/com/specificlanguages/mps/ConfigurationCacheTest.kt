@@ -191,23 +191,15 @@ class ConfigurationCacheTest {
                     .trimIndent()
             )
         val producerRuntime = rootDir.resolve("producer/solutions/runtime/runtime.msd")
-        writeSolution(rootDir.resolve("producer/solutions/build/build.msd"), "producer-build", "runtime")
+        writeSolution(
+            rootDir.resolve("producer/solutions/build/build.msd"),
+            "producer-build",
+            "runtime",
+            withModels = true,
+        )
         writeSolution(producerRuntime, "runtime")
-        rootDir
-            .resolve("producer/.mps/modules.xml")
-            .writeText(
-                """
-                <project version="4">
-                  <component name="MPSProject">
-                    <projectModules>
-                      <modulePath path="${'$'}PROJECT_DIR${'$'}/solutions/build/build.msd" />
-                      <modulePath path="${'$'}PROJECT_DIR${'$'}/solutions/runtime/runtime.msd" />
-                    </projectModules>
-                  </component>
-                </project>
-                """
-                    .trimIndent()
-            )
+        // The build project in the build model lists the runtime solution, so the producer publishes it.
+        writeBuildModel(rootDir.resolve("producer/solutions/build/models/build.mps"), "solutions/runtime/runtime.msd")
         writeSolution(rootDir.resolve("consumer/solutions/build/build.msd"), "consumer-build", "producer-build")
 
         runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
@@ -272,16 +264,88 @@ class ConfigurationCacheTest {
     }
 
     /** Writes a solution descriptor whose module ID is its [name], with module dependencies on [dependencies]. */
-    private fun writeSolution(descriptor: File, name: String, vararg dependencies: String) {
+    /** Writes a solution; with [withModels], its models are in its `models` directory. */
+    private fun writeSolution(
+        descriptor: File,
+        name: String,
+        vararg dependencies: String,
+        withModels: Boolean = false,
+    ) {
         descriptor.parentFile.mkdirs()
+        val models =
+            if (!withModels) ""
+            else
+                """<models><modelRoot contentPath="${'$'}{module}" type="default">""" +
+                    """<sourceRoot location="models" /></modelRoot></models>"""
         descriptor.writeText(
             """
             <?xml version="1.0" encoding="UTF-8"?>
             <solution name="$name" uuid="$name">
+              $models
               <dependencies>
                 ${dependencies.joinToString("") { "<dependency>$it($it)</dependency>" }}
               </dependencies>
             </solution>
+            """
+                .trimIndent()
+        )
+    }
+
+    /**
+     * Writes a build model at [model], in the `models` directory of a build solution two directories below the project
+     * directory, with an MPS build project that generates `build.xml` and lists the solution [descriptor], a path
+     * relative to the project directory.
+     */
+    private fun writeBuildModel(model: File, descriptor: String) {
+        val path =
+            descriptor.split('/').withIndex().reversed().fold("") { tail, (index, segment) ->
+                val role = if (index == 0) "e" else "g"
+                """<node concept="c" id="p$index" role="$role"><property role="f" value="$segment" />$tail</node>"""
+            }
+        model.parentFile.mkdirs()
+        model.writeText(
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <model ref="r:00000000-0000-0000-0000-000000000001(build)">
+              <persistence version="9" />
+              <registry>
+                <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">
+                  <concept id="5617550519002745363" name="BuildProject" index="p">
+                    <property id="5204048710541015587" name="internalBaseDirectory" index="ib" />
+                    <property id="4915877860348071612" name="fileName" index="fn" />
+                    <child id="7389400916848080626" name="parts" index="pa" />
+                  </concept>
+                  <concept id="5481553824944787378" name="BuildSourceProjectRelativePath" index="b" />
+                  <concept id="7321017245476976379" name="BuildRelativePath" index="rp">
+                    <child id="7321017245477039051" name="compositePart" index="e" />
+                  </concept>
+                  <concept id="8618885170173601777" name="BuildCompositePath" index="c">
+                    <property id="8618885170173601779" name="head" index="f" />
+                    <child id="8618885170173601778" name="tail" index="g" />
+                  </concept>
+                </language>
+                <language id="ceab5195-25ea-4f22-9b92-103b95ca8c0c" name="jetbrains.mps.lang.core">
+                  <concept id="1169194658468" name="INamedConcept" index="n">
+                    <property id="1169194664001" name="name" index="nn" />
+                  </concept>
+                </language>
+                <language id="0cf935df-4699-4e9c-a132-fa109541cba3" name="jetbrains.mps.build.mps">
+                  <concept id="322010710375871467" name="BuildMps_AbstractModule" index="am">
+                    <child id="322010710375956261" name="path" index="ap" />
+                  </concept>
+                  <concept id="3189788309731840247" name="BuildMps_Solution" index="s" />
+                </language>
+              </registry>
+              <node concept="p" id="n1">
+                <property role="nn" value="build" />
+                <property role="ib" value="../.." />
+                <property role="fn" value="build.xml" />
+                <node concept="s" id="n2" role="pa">
+                  <property role="nn" value="${descriptor.substringAfterLast('/').substringBefore('.')}" />
+                  <node concept="b" id="n3" role="ap">$path</node>
+                </node>
+              </node>
+            </model>
             """
                 .trimIndent()
         )
