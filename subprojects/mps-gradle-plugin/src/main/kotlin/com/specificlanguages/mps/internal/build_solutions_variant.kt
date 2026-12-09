@@ -29,10 +29,10 @@ internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_
 
 /**
  * Adds a secondary variant to [apiElements] that exposes the sources of the build solutions of published main builds
- * and of the project modules that they depend on, for other projects that depend on this one and load these modules as
- * source modules. The project modules come from [moduleGraph]. The artifacts are built by the tasks that resolve
- * [bundledDependencies], because the MPS build projects in the build solutions refer to their files. The variant must
- * not be published because its artifacts are files of the project's sources.
+ * and of the modules of the Gradle project that loading them needs, for other projects that depend on this one and load
+ * these modules as source modules. These modules come from [moduleGraph]. The artifacts are built by the tasks that
+ * resolve [bundledDependencies], because the MPS build projects in the build solutions refer to their files. The
+ * variant must not be published because its artifacts are files of the project's sources.
  */
 internal fun registerBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
@@ -50,14 +50,22 @@ internal fun registerBuildSolutionsVariant(
                             mpsBuilds.withType(MainBuild::class.java).filter { it.published.get() }
                         )
                     // A missing build solution is published too, and fails the make task that loads it.
-                    val descriptors = buildSolutions + graph.dependencies(buildSolutions)
+                    //
+                    // Known to be incomplete: loading a module as a source module also needs the languages that its
+                    // models use, with their compiled classes and runtimes, as in the design-time closure of the MPS
+                    // build language (MPSModulesClosure.designtimeClosure). The runtime closure leaves these
+                    // languages out, so a consumer can't load a published module that uses a language of this Gradle
+                    // project. Publishing them needs the classes that the make tasks of this project build.
+                    val descriptors = buildSolutions + graph.runtimeClosure(graph.modulesOf(buildSolutions)).files
                     val sources =
                         descriptors
+                            .asSequence()
                             .mapNotNull(graph::module)
                             .flatMap { it.allModules() }
                             .flatMap { it.modelRootsAndLibraries() }
                             .distinct()
                             .map { it.toFile() }
+                            .toList()
                     (descriptors + sources).map { SourceArtifact(it, bundledDependencies) }
                 }
             )

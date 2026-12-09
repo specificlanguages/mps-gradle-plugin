@@ -10,9 +10,11 @@ import java.util.UUID
  * have the tests facet.
  *
  * Module `x` lives in `solutions/x` or `languages/x`, with its model `x.m1` in `models/`. Its make task is `make_x`.
+ *
+ * The MPS project lists all modules in `.mps/modules.xml`, or only the build solution if [listsOnlyBuildSolution].
  */
 @ScenarioDsl
-internal class MpsProjectBuilder : ScenarioMpsProject {
+internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = false) : ScenarioMpsProject {
     private class Module(
         val name: String,
         val kind: Kind,
@@ -69,7 +71,8 @@ internal class MpsProjectBuilder : ScenarioMpsProject {
         check(buildSolution.descriptor == BUILD_SOLUTION_DESCRIPTOR)
         projectDir.resolve(buildSolution.descriptor).write(descriptor(buildSolution))
         projectDir.resolve("${buildSolution.directory}/models/$BUILD_SOLUTION.mps").write(buildModel())
-        projectDir.resolve(".mps/modules.xml").write(moduleList(modules + buildSolution))
+        val projectModules = if (listsOnlyBuildSolution) listOf(buildSolution) else modules + buildSolution
+        projectDir.resolve(".mps/modules.xml").write(moduleList(projectModules))
         projectDir
             .resolve("settings.gradle.kts")
             .write(

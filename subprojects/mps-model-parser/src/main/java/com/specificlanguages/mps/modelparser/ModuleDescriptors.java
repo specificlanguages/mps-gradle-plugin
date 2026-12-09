@@ -55,6 +55,8 @@ public final class ModuleDescriptors {
                     List.of(),
                     List.of(),
                     List.of(),
+                    List.of(),
+                    List.of(),
                     null,
                     null,
                     null,
@@ -192,6 +194,8 @@ public final class ModuleDescriptors {
                 element.getAttribute("uuid"),
                 file,
                 moduleIds(element, "dependencies", "dependency"),
+                dependencyIds(element, "design"),
+                dependencyIds(element, "generate-into"),
                 Xml.grandchildElements(element, "languageVersions", "language").stream()
                         .map(language -> languageId(language.getAttribute("slang")))
                         .filter(Objects::nonNull)
@@ -259,6 +263,14 @@ public final class ModuleDescriptors {
     private static List<String> moduleIds(Element element, String parentTagName, String tagName) {
         return Xml.grandchildElements(element, parentTagName, tagName).stream()
                 .map(reference -> moduleId(reference.getTextContent()))
+                .collect(Collectors.toList());
+    }
+
+    /** The module IDs of the dependencies of {@code element} with scope {@code scope}. */
+    private static List<String> dependencyIds(Element element, String scope) {
+        return Xml.grandchildElements(element, "dependencies", "dependency").stream()
+                .filter(dependency -> dependency.getAttribute("scope").equals(scope))
+                .map(dependency -> moduleId(dependency.getTextContent()))
                 .collect(Collectors.toList());
     }
 

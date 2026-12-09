@@ -234,9 +234,9 @@ The plugin reads the modules of each build, folder macros, generator options and
 the build solution, and module dependencies from the module descriptors, when the project is configured. A module is
 made with the generator options and Java level of the build that lists it. Build models must use XML persistence (`.mps`
 files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their default paths in the build model.
-Configuration fails if a module belongs to more than one build, if a module of a build is not a module of the MPS
-project (listed in `.mps/modules.xml`), or if its module descriptor refers to a module of the MPS project that no build
-lists.
+A module of an MPS build need not be a project module of the MPS project (listed in `.mps/modules.xml`). Configuration
+fails if a module belongs to more than one MPS build or if the module descriptor of a module of an MPS build doesn't
+exist.
 
 Devkits, modules whose Java facet compiles them externally (`ext`), and modules that have no facet that MPS generates
 into (Java, plain text, documentation or tests), not even in their generators, get no make tasks either. Make tasks that
@@ -292,14 +292,18 @@ tasks.withType<MakeTask>().configureEach {
 solutions. MPS makes them in a make worker: MPS in a worker process that Gradle keeps running until the end of the
 build.
 
-Of the MPS project of the build solutions, `generateBuildScripts` loads the build solutions and the modules that they
-depend on, directly or through other modules, as source modules. Only module dependencies count, not used languages, and
-the modules are not built. A language that a build solution uses must therefore not come from the same MPS project.
+`generateBuildScripts` loads the build solutions as source modules, together with those modules listed by the builds of
+the Gradle project that generating the build solutions needs: the modules that they depend on, the runtimes of the
+languages that they use, and those languages with their generators, each with the modules that it needs in turn, as MPS
+computes it from the module descriptors. The modules are not built. A language that a build solution uses must therefore
+not come from the same Gradle project.
 
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
-projects, together with the modules of those projects that they depend on. Nothing in those projects is built for this,
-only their bundled dependencies are resolved. Build solutions of external libraries are loaded in packaged form from the
-extracted libraries.
+projects, together with the modules of those projects that loading them needs: the modules that they depend on, the
+runtimes of the languages that they use, and the solutions of the devkits that export those languages. Nothing in those
+projects is built for this, only their bundled dependencies are resolved. The languages that those modules use are not
+loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are loaded
+in packaged form from the extracted libraries.
 
 Before making the build solutions, `generateBuildScripts` deletes the `source_gen`, `source_gen.caches` and
 `classes_gen` directories of the build solutions.
