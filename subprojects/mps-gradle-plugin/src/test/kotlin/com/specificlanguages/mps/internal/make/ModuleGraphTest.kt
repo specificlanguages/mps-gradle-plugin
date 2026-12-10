@@ -210,6 +210,26 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `a module is made after the runtimes of the languages it uses, a language only after those of its generators`() {
+        val user = modules.solution("user", "user", usedLanguages = listOf("lang"))
+        val lang =
+            modules.language("lang", "lang", generator = false, runtimes = listOf("rt"), extended = listOf("base"))
+        val base = modules.language("base", "base", generator = false, runtimes = listOf("base-rt"))
+        // A runtime written in its own language, which makes no cycle with a language without generators.
+        val rt = modules.solution("rt", "rt", usedLanguages = listOf("lang"))
+        val baseRt = modules.solution("base-rt", "base-rt")
+        // MPS counts the runtimes of a language as dependencies of its generators.
+        val generated = modules.language("generated", "generated", runtimes = listOf("generated-rt"))
+        val generatedRt = modules.solution("generated-rt", "generated-rt")
+        val graph = graph(user, lang, base, rt, baseRt, generated, generatedRt)
+
+        assertEquals(setOf("lang", "base", "rt", "base-rt"), graph.reachableFrom(listOf("user")))
+        assertEquals(setOf("base"), graph.reachableFrom(listOf("lang")))
+        assertEquals(setOf("lang", "base", "base-rt"), graph.reachableFrom(listOf("rt")))
+        assertEquals(setOf("generated-rt"), graph.reachableFrom(listOf("generated")))
+    }
+
+    @Test
     fun `a module is made after its dependencies of every scope and the generators whose templates it uses`() {
         val lang =
             modules.language(

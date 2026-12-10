@@ -128,6 +128,23 @@ class MakeTaskPlanTest {
     }
 
     @Test
+    fun `a language with generators is made after its runtimes, a language without them is not`() {
+        // Runtimes written in their own languages.
+        val plan =
+            plan(
+                modules.language("lang", runtimes = listOf("rt")),
+                modules.solution("rt", usedLanguages = listOf("lang")),
+                modules.language("plain", generator = false, runtimes = listOf("plain-rt")),
+                modules.solution("plain-rt", usedLanguages = listOf("plain")),
+            )
+
+        assertEquals(listOf("make_lang_cycle", "make_plain", "make_plain-rt"), plan.taskNames().sorted())
+        assertEquals(listOf("lang", "rt"), plan.task("make_lang_cycle").moduleNames)
+        assertEquals(listOf("make_plain"), plan.task("make_plain-rt").predecessors)
+        assertEquals(emptyList<File>(), plan.task("make_plain").files.modulesToLoad)
+    }
+
+    @Test
     fun `build solutions are made by the build solution make task, which tasks that load them run after`() {
         val lang = modules.language("lang")
         val user = modules.solution("user", dependencies = listOf("build"))

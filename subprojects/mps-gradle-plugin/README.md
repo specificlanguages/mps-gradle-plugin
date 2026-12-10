@@ -248,9 +248,10 @@ devkits and `ext` modules, get no make task, and build solutions are made by `ge
 [Generating build scripts](#generating-build-scripts)). A module is made with the generator options and Java level of
 its MPS build.
 
-A make task depends on the make tasks of the modules that its modules need, and loads those modules and the modules that
-generating its own needs. Modules of external libraries are loaded from the extracted libraries, modules of other Gradle
-projects aren't loaded. Make tasks run one at a time.
+Modules are made in the order in which MPS makes them, as far as the module descriptors of the Gradle project show it. A
+make task depends on the make tasks of the modules that are made before its own, and loads those modules and the modules
+that generating its own needs. Modules of external libraries are loaded from the extracted libraries, modules of other
+Gradle projects aren't loaded. Make tasks run one at a time.
 
 #### Caching
 
