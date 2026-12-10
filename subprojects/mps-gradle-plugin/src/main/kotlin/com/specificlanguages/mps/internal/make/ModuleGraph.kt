@@ -183,19 +183,47 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
         componentsDependenciesFirst(modules.map { it.id() }, makeOrderEdges)
 
     /**
-     * The edges of the make order from [module]: the modules of the graph that its descriptor (or those of its
-     * generators) refers to, whatever the kind of reference.
+     * The edges of the make order from [module], as MPS orders the modules that it makes (`ModulesCluster.fillEdges`),
+     * for [module] and each of its generators:
+     * - the languages it extends;
+     * - the languages it uses, with the languages that these extend, and their generators;
+     * - its dependencies of every scope and the generators whose templates it uses;
+     * - for a generator, its language and the runtimes of its language, which MPS counts as dependencies of a
+     *   generator;
+     * - the runtimes of the languages it uses, including those of the languages they extend and generate into;
+     * - for a devkit, the solutions it exports and the devkits it extends.
+     *
+     * Edges lead only to modules of the graph, so the dependencies of a dependency come in through the edges of the
+     * dependency, and the languages that a language extends only if the graph has the language. As in MPS, the
+     * languages that the generators of a used language use are no edges of [module]: they come in through the edges of
+     * the used language, which has its generators' edges. A language without generators is not made after its own
+     * runtimes. MPS also takes the solutions exported by the devkits that a module's models import, which module
+     * descriptors don't record.
      */
     private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<String> {
+        fun usedLanguagesAndTheirExtended(part: ModuleDescriptor): Set<String> {
+            val languages = linkedSetOf<String>()
+            val pending = ArrayDeque(part.usedLanguages())
+            while (pending.isNotEmpty()) {
+                val next = pending.removeFirst()
+                if (languages.add(next)) module(next)?.let { pending.addAll(it.extendedLanguages()) }
+            }
+            return languages
+        }
+
+        val ignored = mutableSetOf<String>()
         val referenced = buildList {
             for (part in module.allModules()) {
-                addAll(part.dependencies())
-                addAll(part.usedLanguages())
                 addAll(part.extendedLanguages())
-                addAll(part.runtimes())
+                addAll(part.dependencies())
                 addAll(part.externalTemplateGenerators())
                 addAll(part.exportedSolutions())
                 addAll(part.extendedDevKits())
+                languageOfGenerator[part]?.let { addAll(it.runtimes()) }
+                for (language in usedLanguagesAndTheirExtended(part)) {
+                    add(language)
+                    runtimesOf(language, ignored).mapTo(this) { it.id() }
+                }
             }
         }
         return referenced.mapNotNull { module(it) }.map { it.id() }.filter { it != module.id() }.toSet()
