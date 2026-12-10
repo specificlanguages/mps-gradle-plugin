@@ -2,63 +2,145 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
-import com.specificlanguages.mps.modelparser.ModelXmlParser
+import com.specificlanguages.mps.modelparser.JavaCompile
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
+import com.specificlanguages.mps.modelparser.ModuleKind
+import com.specificlanguages.mps.modelparser.build.BuildGeneratorOptions
 import com.specificlanguages.mps.modelparser.build.BuildProject
-import com.specificlanguages.mps.modelparser.build.BuildProjects
 import java.io.File
+import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
+import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ProviderFactory
 
-/**
- * An **MPS build** with the values of its properties that planning the make tasks uses: its name, build solution
- * descriptor and `buildFile`.
- */
-internal class ResolvedMpsBuild(val name: String, val buildSolutionDescriptor: File, val buildFile: File)
+/** An **MPS build** with the values of its properties that planning the make tasks uses. */
+internal class ResolvedMpsBuild(
+    val name: String,
+    val buildSolutionDescriptor: File,
+    /** The `buildFile` of the MPS build, if set. Without it, the modules of the MPS build can't be planned. */
+    val buildFile: File?,
+)
 
-/** The **MPS builds** [mpsBuilds] with the values of their properties. Fails if a property has no value. */
+/** The **MPS builds** [mpsBuilds] with the values of their properties. */
 internal fun resolvedMpsBuilds(mpsBuilds: Collection<MpsBuild>): List<ResolvedMpsBuild> = mpsBuilds.map { build ->
-    ResolvedMpsBuild(build.name, build.buildSolutionDescriptor.get().asFile, build.buildFile.get().asFile)
+    ResolvedMpsBuild(
+        build.name,
+        build.buildSolutionDescriptor.get().asFile,
+        build.buildFile.orNull?.asFile,
+    )
 }
 
 /**
- * The **MPS build projects** in the models of build solutions. The models of each build solution are read through
- * [read] and parsed once. Folder macros of the MPS build projects take their values from [pathVariables], or else from
- * their default paths. The module graph reads module descriptors through [read] as well, so that the build projects and
- * the graph share one reader.
+ * The make tasks of a Gradle project, planned by [planMakeTasks]: the build solution make task, and the module cycle
+ * make tasks of the modules that the MPS builds list.
  */
-internal class MpsBuildProjects(private val pathVariables: () -> Map<String, File>, val read: FileReader) {
-    private val buildProjects = mutableMapOf<File, List<BuildProject>>()
+internal class MakeTaskPlan(
+    /** The build solution make task, `generateBuildScripts`. */
+    val buildSolutionMakeTask: BuildSolutionMakeTaskPlan,
+    moduleCycleMakeTasks: () -> List<ModuleCycleMakeTaskPlan>,
+) {
+    /**
+     * The module cycle make tasks, dependencies first. Planned when first queried, because planning them fails on MPS
+     * builds that Gradle projects without `makeModulesSeparately()` may have, such as one without a `buildFile`.
+     */
+    val moduleCycleMakeTasks: List<ModuleCycleMakeTaskPlan> by lazy(moduleCycleMakeTasks)
+}
 
-    /** The MPS build projects in the models of [buildSolution]. */
-    fun of(buildSolution: ModuleDescriptor): List<BuildProject> =
-        buildProjects.getOrPut(buildSolution.file().toFile().canonicalFile) { readBuildProjects(buildSolution) }
+/**
+ * The build solution make task: what it makes, loads, reads and writes ([files]), and the files that the Gradle project
+ * exports ([exports]).
+ */
+internal class BuildSolutionMakeTaskPlan(
+    /**
+     * The files of the task. It makes the build solutions of all MPS builds, also those whose descriptor doesn't exist,
+     * so that the task fails on them; loads the generation closure of the build solutions; doesn't read the outputs of
+     * the modules it loads; and writes the Ant build scripts besides directories.
+     */
+    val files: MakeTaskFiles,
+    private val graph: ModuleGraph,
+) {
+    /**
+     * The files that the Gradle project exports for other Gradle projects to load the build solutions [published] as
+     * source modules: the descriptors of [published] and of their runtime closure, with the source files of these
+     * modules. The descriptors of build solutions that don't exist are exported too. [published] are the build solution
+     * descriptors of the published main builds, which are read when the exports are queried.
+     */
+    fun exports(published: Collection<File>): List<File> {
+        val descriptors = published.distinct()
+        val publishedModules = graph.modulesOf(descriptors)
+        val closure = graph.runtimeClosure(publishedModules)
+        return descriptors +
+            closure.files +
+            (publishedModules + closure.modules).flatMap { sourcesOf(it).locations }.distinct()
+    }
+}
 
-    private fun readBuildProjects(buildSolution: ModuleDescriptor): List<BuildProject> {
-        val macros = pathVariables().mapValues { it.value.toPath() }
-        return buildSolution
-            .modelRootDirectories()
-            .flatMap { modelFiles(it.toFile()) }
-            .distinct()
-            .flatMap { modelFile ->
-                val content = read(modelFile) ?: return@flatMap emptyList()
-                val model = ModelXmlParser.parse(content, modelFile.path)
-                BuildProjects.read(model, modelFile.path, buildSolution.moduleDirectory(), macros)
-            }
+/** A module cycle make task: makes one module, or the modules of one module cycle. */
+internal class ModuleCycleMakeTaskPlan(
+    /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
+    val name: String,
+    /** The name of the MPS build that lists the modules. */
+    val buildName: String,
+    /** The names of the modules to make, sorted. */
+    val moduleNames: List<String>,
+    val files: MakeTaskFiles,
+    /** The generator options of the MPS build. */
+    val generatorOptions: GeneratorOptions,
+    /** The Java level of the MPS build, if it sets one. */
+    val javaLevel: String?,
+    /** The names of the module cycle make tasks that make modules that this one loads, which run before it. */
+    val predecessors: List<String>,
+    /** Whether the task loads a build solution, which the build solution make task makes and must run before it. */
+    val runsAfterBuildSolutionMakeTask: Boolean,
+    private val moduleDirectories: List<File>,
+) {
+    /** Whether [directory] is in the directory of a module that the task makes or loads. */
+    fun hasModuleDirectoryContaining(directory: File): Boolean = moduleDirectories.any(directory::startsWith)
+}
+
+/**
+ * Plans the make tasks of a Gradle project with the MPS builds [builds]. Build project macros take their values from
+ * [pathVariables], or else from their default paths. Reads the build models and module descriptors through [read], each
+ * file once.
+ *
+ * Without a `buildFile`, an MPS build contributes only its build solution: no MPS build project of the build solution
+ * can be matched to it.
+ */
+internal fun planMakeTasks(
+    builds: List<ResolvedMpsBuild>,
+    pathVariables: Map<String, File>,
+    read: FileReader = readFromDisk,
+): MakeTaskPlan {
+    val mpsBuildProjects = MpsBuildProjects(pathVariables, read)
+    val graph = readModuleGraph(builds, mpsBuildProjects)
+    val buildSolutions = graph.modulesOf(builds.map { it.buildSolutionDescriptor })
+    return MakeTaskPlan(planBuildSolutionMakeTask(builds, buildSolutions, graph, mpsBuildProjects)) {
+        planModuleCycleMakeTasks(builds, buildSolutions, graph, mpsBuildProjects)
     }
 }
 
 /**
- * The module graph of the **own modules** of a Gradle project: the build solutions with the descriptor files
- * [buildSolutions], and the modules listed in the MPS build projects of [builds], the **listed modules**. No modules
- * are taken from an MPS build whose build solution doesn't exist or has no MPS build project that generates the
- * `buildFile` of the MPS build; planning the make tasks fails for such an MPS build.
+ * The make task plan of the Gradle project with [mpsBuilds] (see [planMakeTasks]), made the first time it is queried.
+ * Files are read through [read], which has to read through Gradle providers, so that the configuration cache sees them.
  */
-internal fun readModuleGraph(
-    buildSolutions: Collection<File>,
-    builds: List<ResolvedMpsBuild>,
-    mpsBuildProjects: MpsBuildProjects,
-): ModuleGraph {
-    val buildSolutionGraph = ModuleGraph.read(buildSolutions, mpsBuildProjects.read)
+internal fun projectMakeTaskPlan(
+    mpsBuilds: DomainObjectCollection<MpsBuild>,
+    pathVariables: Provider<Map<String, File>>,
+    providers: ProviderFactory,
+    read: FileReader,
+): Provider<MakeTaskPlan> {
+    val plan by lazy { planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), read) }
+    return providers.provider { plan }
+}
+
+/**
+ * The module graph of the **own modules** of a Gradle project: the build solutions of [builds], and the modules listed
+ * in their MPS build projects, the **listed modules**. No modules are taken from an MPS build whose build solution
+ * doesn't exist or has no MPS build project whose Ant build script is the `buildFile` of the MPS build; planning the
+ * module cycle make tasks fails for such an MPS build.
+ */
+private fun readModuleGraph(builds: List<ResolvedMpsBuild>, mpsBuildProjects: MpsBuildProjects): ModuleGraph {
+    val buildSolutionGraph = ModuleGraph.read(builds.map { it.buildSolutionDescriptor }, mpsBuildProjects.read)
     val listedModules =
         builds
             .flatMap { build ->
@@ -70,137 +152,148 @@ internal fun readModuleGraph(
     return ModuleGraph(buildSolutionGraph.modules + ModuleGraph.read(listedModules, mpsBuildProjects.read).modules)
 }
 
-/** A module cycle make task to register: the cycle and how to make it. */
-internal class PlannedModuleCycleMakeTask(
-    val cycle: ModuleCycle,
-    val generatorOptions: GeneratorOptions,
-    val javaLevel: String?,
-)
-
 /**
- * Plans the module cycle make tasks of the modules that the MPS build projects of [builds] list, from those MPS build
- * projects and from [graph]. [buildSolutions] are the descriptors of the build solutions of all MPS builds, which
- * belong to no module cycle. The MPS build projects come from [mpsBuildProjects].
+ * Plans the build solution make task, which makes [buildSolutions], the build solutions of [builds] that [graph] has.
+ * Only the build models of MPS builds with a `buildFile` are read, as for the module graph.
  */
-internal fun planModuleCycleMakeTasks(
+private fun planBuildSolutionMakeTask(
     builds: List<ResolvedMpsBuild>,
-    buildSolutions: Collection<File>,
+    buildSolutions: List<ModuleDescriptor>,
     graph: ModuleGraph,
     mpsBuildProjects: MpsBuildProjects,
-): List<PlannedModuleCycleMakeTask> {
-    val buildProjects = builds.sortedBy { it.name }.associate { it.name to buildProject(it, graph, mpsBuildProjects) }
-    val modulesByBuild = buildProjects.mapValues { (buildName, buildProject) ->
-        buildProject.modules().map { module ->
-            graph.module(module.descriptor().toFile())
-                ?: throw GradleException(
-                    "Module ${module.name()} of build $buildName not found: ${module.descriptor()} doesn't exist."
-                )
-        }
-    }
-    val buildSolutionIds = graph.modulesOf(buildSolutions).map(ModuleDescriptor::id).toSet()
-    return planModuleCycles(graph, modulesByBuild, buildSolutionIds).map { cycle ->
-        val buildProject = buildProjects.getValue(cycle.buildName)
-        val options =
-            buildProject.generatorOptions()?.let {
-                GeneratorOptions(
-                    it.strict(),
-                    it.parallelThreads(),
-                    it.inplace(),
-                    it.hideWarnings(),
-                    it.createStaticRefs(),
-                )
-            }
-        PlannedModuleCycleMakeTask(cycle, options ?: GeneratorOptions.DEFAULTS, buildProject.javaLevel())
-    }
-}
-
-/**
- * The MPS build project in the models of the build solution of [build] that generates the `buildFile` of [build]. Fails
- * if [graph] doesn't have the build solution or none of its MPS build projects generates that file.
- */
-private fun buildProject(
-    build: ResolvedMpsBuild,
-    graph: ModuleGraph,
-    mpsBuildProjects: MpsBuildProjects,
-): BuildProject {
-    mpsBuildProjects.buildProjectOrNull(build, graph)?.let {
-        return it
-    }
-    val buildSolution =
-        graph.module(build.buildSolutionDescriptor)
-            ?: throw GradleException(
-                "Build solution of build ${build.name} not found: ${build.buildSolutionDescriptor}"
+): BuildSolutionMakeTaskPlan {
+    val descriptors = builds.map { it.buildSolutionDescriptor }.distinct()
+    val buildProjects =
+        graph
+            .modulesOf(builds.filter { it.buildFile != null }.map { it.buildSolutionDescriptor })
+            .flatMap(mpsBuildProjects::of)
+    val files =
+        makeTaskFiles(buildSolutions, graph.generationClosure(buildSolutions).modules)
+            .copy(
+                moduleDescriptors = descriptors,
+                dependencyOutputs = emptyList(),
+                buildModuleDescriptors =
+                    buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
+                antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
             )
-    throw GradleException(
-        "None of the MPS build projects in the models of ${build.buildSolutionDescriptor} generates " +
-            "${build.buildFile.canonicalFile}, the buildFile of MPS build ${build.name}. MPS build projects found: " +
-            mpsBuildProjects.of(buildSolution).joinToString { "${it.name()} (${it.buildFile()})" }.ifEmpty { "none" }
-    )
+    return BuildSolutionMakeTaskPlan(files, graph)
 }
 
-/**
- * The MPS build project in the models of the build solution of [build] that generates the `buildFile` of [build], or
- * null if [graph] doesn't have the build solution or none of its MPS build projects generates that file.
- */
-private fun MpsBuildProjects.buildProjectOrNull(build: ResolvedMpsBuild, graph: ModuleGraph): BuildProject? =
-    graph.module(build.buildSolutionDescriptor)?.let { of(it).generating(build.buildFile) }
-
-/**
- * The build solution make task to register: makes [buildSolutions], loading [dependencies], the modules that generating
- * them needs, and writes [antBuildScripts]. [buildModuleDescriptors] are the descriptors of the modules that the build
- * projects list.
- */
-internal class PlannedBuildSolutionMakeTask(
-    val buildSolutions: List<ModuleDescriptor>,
-    val dependencies: List<ModuleDescriptor>,
-    val antBuildScripts: List<File>,
-    val buildModuleDescriptors: List<File>,
-)
-
-/**
- * Plans the build solution make task, which makes [buildSolutions], the descriptors of the build solutions of all MPS
- * builds, from the MPS build projects in their models and from [graph]. Build solutions that [graph] doesn't have are
- * left out. The MPS build projects come from [mpsBuildProjects].
- */
-internal fun planBuildSolutionMakeTask(
-    buildSolutions: Collection<File>,
+private fun planModuleCycleMakeTasks(
+    builds: List<ResolvedMpsBuild>,
+    buildSolutions: List<ModuleDescriptor>,
     graph: ModuleGraph,
     mpsBuildProjects: MpsBuildProjects,
-): PlannedBuildSolutionMakeTask {
-    val modules = graph.modulesOf(buildSolutions)
-    val buildProjects = modules.flatMap(mpsBuildProjects::of)
-    return PlannedBuildSolutionMakeTask(
-        buildSolutions = modules,
-        dependencies = graph.generationClosure(modules).modules,
-        antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
-        buildModuleDescriptors = buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
-    )
-}
+): List<ModuleCycleMakeTaskPlan> {
+    val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
+    val buildOf = mpsBuildsOfListedModules(buildProjects, graph)
+    val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
+    val modulesById = graph.modules.associateBy { it.id() }
+    val madeIds = buildOf.keys.filter { it !in buildSolutionIds && modulesById.getValue(it).isMade() }.toSet()
+    checkOutputsOutsideSources(graph.modules, buildSolutions + madeIds.map(modulesById::getValue))
 
-/** The MPS build project of these that generates [buildFile], if any. */
-private fun List<BuildProject>.generating(buildFile: File): BuildProject? = firstOrNull {
-    it.buildFile().toFile().canonicalFile == buildFile.canonicalFile
-}
-
-/**
- * The model files in [directory]. Lists directories with `File.listFiles`, which the configuration cache records as an
- * input.
- */
-private fun modelFiles(directory: File): List<File> {
-    val result = mutableListOf<File>()
-    for (child in directory.listFiles().orEmpty().sortedBy { it.name }) {
-        when {
-            child.isDirectory && child.resolve(".model").isFile ->
-                throw GradleException(
-                    "$child is a model in file-per-root persistence, which is not supported for build models."
-                )
-            child.isDirectory -> result += modelFiles(child)
-            child.name.endsWith(".mpb") ->
-                throw GradleException(
-                    "$child is a model in binary persistence, which is not supported for build models."
-                )
-            child.name.endsWith(".mps") -> result += child
+    val taskByModule = mutableMapOf<String, ModuleCycleMakeTaskPlan>()
+    val result = mutableListOf<ModuleCycleMakeTaskPlan>()
+    for (component in graph.stronglyConnectedComponents()) {
+        val targets = component.filter(madeIds::contains).map(modulesById::getValue).sortedBy { it.name() }
+        if (targets.isEmpty()) continue
+        val buildNames = targets.map { buildOf.getValue(it.id()) }.toSet()
+        if (buildNames.size > 1) {
+            throw GradleException(
+                "Modules ${targets.joinToString { it.name() }} depend on each other cyclically but belong to " +
+                    "different MPS builds (${buildNames.joinToString()})."
+            )
         }
+        val buildName = buildNames.single()
+        // Components come dependencies first, so the make tasks of the modules that this one is made after exist.
+        // The generation closure needs nothing that MPS makes later: its modules are all reachable in the make order.
+        val madeBefore = graph.reachableFrom(targets.map { it.id() }).map(modulesById::getValue)
+        val loaded = (graph.generationClosure(targets).modules + madeBefore).distinct().filter { it !in targets }
+        val predecessors =
+            loaded
+                .filter { it.id() in madeIds }
+                .map { checkNotNull(taskByModule[it.id()]) { "${it.name()} is made after the modules that need it." } }
+                .distinct()
+        val buildProject = buildProjects.getValue(buildName)
+        val plan =
+            ModuleCycleMakeTaskPlan(
+                name = makeTaskName(targets),
+                buildName = buildName,
+                moduleNames = targets.map { it.name() },
+                files = makeTaskFiles(targets, loaded),
+                generatorOptions = buildProject.generatorOptions()?.toProtocol() ?: GeneratorOptions.DEFAULTS,
+                javaLevel = buildProject.javaLevel(),
+                predecessors = predecessors.map { it.name },
+                runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
+                moduleDirectories = (targets + loaded).map { it.moduleDirectory().toFile() },
+            )
+        result.add(plan)
+        targets.forEach { taskByModule[it.id()] = plan }
     }
     return result
 }
+
+/**
+ * The names of the MPS builds whose MPS build projects ([buildProjects], by MPS build name) list the modules of
+ * [graph], by module ID. Fails if a listed module doesn't exist or two MPS builds list the same module.
+ */
+private fun mpsBuildsOfListedModules(
+    buildProjects: Map<String, BuildProject>,
+    graph: ModuleGraph,
+): Map<String, String> {
+    val buildOf = linkedMapOf<String, String>()
+    for ((buildName, buildProject) in buildProjects) {
+        for (listed in buildProject.modules()) {
+            val module =
+                graph.module(listed.descriptor().toFile())
+                    ?: throw GradleException(
+                        "Module ${listed.name()} of MPS build $buildName not found: ${listed.descriptor()} doesn't " +
+                            "exist."
+                    )
+            val existing = buildOf.putIfAbsent(module.id(), buildName)
+            if (existing != null && existing != buildName) {
+                throw GradleException(
+                    "Module ${module.name()} is part of MPS builds $existing and $buildName. A module can be made by " +
+                        "one MPS build only."
+                )
+            }
+        }
+    }
+    return buildOf
+}
+
+/** `make_<module>`, or `make_<first module>_cycle` for several [modules], sorted by name. */
+private fun makeTaskName(modules: List<ModuleDescriptor>): String =
+    if (modules.size == 1) "make_${modules[0].name()}" else "make_${modules[0].name()}_cycle"
+
+/**
+ * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
+ * and modules without a facet that MPS generates into are only loaded.
+ */
+private fun ModuleDescriptor.isMade() =
+    kind() != ModuleKind.DEVKIT &&
+        javaFacet()?.compile() != JavaCompile.EXT &&
+        allModules().any { it.hasGenerationTarget() }
+
+/**
+ * Fails if MPS writes a directory for one of [made], the modules that make tasks make, inside a source location of one
+ * of [modules], or at it. Make tasks read the source locations of the modules they make and load whole, so such a
+ * directory would be read by make tasks that don't write it.
+ */
+private fun checkOutputsOutsideSources(modules: List<ModuleDescriptor>, made: List<ModuleDescriptor>) {
+    val outputs = made.flatMap { module -> outputDirectoriesOf(listOf(module)).map { it.canonicalFile to module } }
+    for (module in modules) {
+        for (location in sourcesOf(module).locations) {
+            val canonicalLocation = location.canonicalFile
+            val (output, writer) = outputs.firstOrNull { it.first.startsWith(canonicalLocation) } ?: continue
+            throw GradleException(
+                "$location, a model root or Java library of module ${module.name()}, contains $output, which MPS " +
+                    "writes for module ${writer.name()}. Make tasks can't make modules whose sources contain " +
+                    "generated files; move the model root or the output directory."
+            )
+        }
+    }
+}
+
+private fun BuildGeneratorOptions.toProtocol() =
+    GeneratorOptions(strict(), parallelThreads(), inplace(), hideWarnings(), createStaticRefs())

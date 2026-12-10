@@ -222,53 +222,48 @@ mpsDefaults {
 }
 ```
 
-Call `makeModulesSeparately()` after describing all MPS builds of the project. The `generate` step of each main and test
-build then no longer runs the Ant `generate` target. Instead, the plugin registers a `make_<module>` task for each
-module of the builds, or a `make_<module>_cycle` task for each group of modules that depend on each other cyclically.
-Each of these make tasks generates and compiles its modules into the directories that their module descriptors set (by
-default `source_gen`, `classes_gen`, …) in the make worker that also generates the build scripts, and depends on the
-make tasks of the modules that it needs, also when those belong to another build of the project. Make tasks run one at a
-time. The `assemble<Name>` and `check<Name>` tasks package and test the results with Ant as before.
+With `makeModulesSeparately()`, the `generate` step of each main and test build no longer runs the Ant `generate`
+target. Instead, the plugin makes each module in a cacheable make task of its own, in the make worker that also
+generates the Ant build scripts. The `assemble<Name>` and `check<Name>` tasks package and test the results with Ant as
+before. Call `makeModulesSeparately()` after describing all MPS builds of the Gradle project.
 
-The plugin reads the modules of each build, folder macros, generator options and the Java level from the build models of
-the build solution, and module dependencies from the module descriptors, when the project is configured. A module is
-made with the generator options and Java level of the build that lists it. Build models must use XML persistence (`.mps`
-files). Folder macros are resolved from `mpsDefaults.pathVariables` or else from their default paths in the build model.
-A module of an MPS build need not be a project module of the MPS project (listed in `.mps/modules.xml`). Configuration
-fails if a module belongs to more than one MPS build or if the module descriptor of a module of an MPS build doesn't
-exist.
+#### Requirements
 
-Devkits, modules whose Java facet compiles them externally (`ext`), and modules that have no facet that MPS generates
-into (Java, plain text, documentation or tests), not even in their generators, get no make tasks either. Make tasks that
-need them load them.
+Making modules separately needs a stricter MPS project layout than the Ant build. Configuration fails unless:
 
-Build solutions get no `make_<module>` tasks, even if a build lists them: `generateBuildScripts` makes them, see
-[Generating build scripts](#generating-build-scripts). `generate<Name>` depends on `generateBuildScripts`, and so do the
-make tasks of modules that need a build solution.
+- the build models use XML persistence (`.mps` files);
+- each module is listed by one MPS build project only.
 
-The `make_<module>` tasks load modules of external libraries from the extracted libraries, but not modules of other
-Gradle projects.
+A module of an MPS build need not be a project module of the MPS project (listed in `.mps/modules.xml`).
 
-The `make_<module>` tasks are cacheable. Their inputs are:
+#### Make tasks
 
-- the descriptors, model roots and Java libraries of their modules and of the modules they load, without the directories
-  that MPS writes;
-- the directories that the make tasks of the loaded modules write;
-- the extracted external libraries;
-- the MPS distribution: the archive it was extracted from, or the `lib`, `plugins` and `languages` directories of an
-  `mpsDefaults.mpsHome` set by the build;
-- the JDK and the worker code;
-- the generator options and the Java level of the build.
+When the Gradle project is configured, the plugin reads the MPS build project of each MPS build (the one that MPS
+generates its `buildFile` from) and the module descriptors, to find the modules to make and the order to make them in.
+Build project macros take their values from `mpsDefaults.pathVariables`.
 
-File inputs are compared by their paths relative to their roots, so a checkout at another location can take make tasks
-from the build cache. Values of path variables are not inputs. Files outside model roots that models refer to, such as
-icons, are not inputs either: make tasks assume that generating a module doesn't read them. A make task deletes the
-directories it writes before it runs, and caches each of them as a whole. They are where the module descriptors put
-them: the output root of each module and generator with a Java facet (`generatorOutputPath`, by default `source_gen`, or
-`generator/source_gen` for a generator) with its `.caches` sibling, the classes directory of the Java facet, the output
-directory of the plain text facet (its `root`, or else the output root) with its `.caches` sibling, the output directory
-of the documentation facet (by default `doc_gen`), and `test_gen` and `test_gen.caches` for modules with the tests
-facet.
+Each module gets a `make_<module>` task, and each group of modules that depend on each other cyclically a
+`make_<module>_cycle` task. A language is made together with its generators. Modules that MPS doesn't generate, such as
+devkits and `ext` modules, get no make task, and build solutions are made by `generateBuildScripts` (see
+[Generating build scripts](#generating-build-scripts)). A module is made with the generator options and Java level of
+its MPS build.
+
+A make task depends on the make tasks of the modules that its modules need, and loads those modules and the modules that
+generating its own needs. Modules of external libraries are loaded from the extracted libraries, modules of other Gradle
+projects aren't loaded. Make tasks run one at a time.
+
+#### Caching
+
+The make tasks are cacheable. Their inputs are the sources of the modules they make and load, the outputs of the make
+tasks they depend on, the extracted external libraries, the MPS distribution, the JDK and the worker code, and the
+generator options and Java level. Files are compared by their paths relative to their roots, so a checkout at another
+location can take make tasks from the build cache. Files outside model roots that models refer to, such as icons and
+other resources, are not inputs.
+
+Each make task caches the directories that MPS writes for its modules, where the module descriptors put them
+(`source_gen`, `classes_gen`, `test_gen`, …, with their `.caches` siblings), and deletes them before it runs.
+
+#### Task types
 
 The make tasks are of type `MakeModuleCycle` (the `make_<module>` and `make_<module>_cycle` tasks) and
 `MakeBuildSolutions` (`generateBuildScripts`), both subtypes of `MakeTask`. Like `makeModulesSeparately()`, these types

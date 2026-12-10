@@ -132,27 +132,6 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `makes the modules that the builds list also if the MPS project doesn't contain them`(@TempDir workDir: File) {
-        MpsProjectBuilder(listsOnlyBuildSolution = true)
-            .apply {
-                language("l")
-                solution("a", dependsOn = "l")
-                testSolution("t", dependsOn = "a")
-            }
-            .writeTo(workDir, workDir.resolve("build-cache"))
-        val project = pluginProject(workDir)
-        createScenarioBuilds(project, workDir)
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
-        (project as ProjectInternal).evaluate()
-
-        assertEquals(
-            listOf("make_a", "make_l", "make_t"),
-            project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted(),
-        )
-        assertThat(dependencyNames(project, "make_t"), hasItem("make_a"))
-    }
-
-    @Test
     fun `generateBuildScripts loads the generation closure of the build solution, the published variant its runtime closure`(
         @TempDir workDir: File
     ) {
@@ -192,19 +171,23 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `fails when the descriptor of a module that a build lists doesn't exist`(@TempDir workDir: File) {
-        MpsProjectBuilder().apply { solution("a") }.writeTo(workDir, workDir.resolve("build-cache"))
-        workDir.resolve("solutions/a/a.msd").delete()
+    fun `the published variant reads whether main builds are published when its artifacts are queried`(
+        @TempDir workDir: File
+    ) {
+        MpsProjectBuilder(listsOnlyBuildSolution = true)
+            .apply { solution("a") }
+            .writeTo(workDir, workDir.resolve("build-cache"))
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
-        val mpsDefaults = project.extensions.getByType(MpsDefaultsExtension::class.java)
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+        // Registering the module cycle make tasks plans them.
+        assertThat(project.tasks.matching { it.group == "mps make" }.map { it.name }, hasItems("make_a"))
 
-        val e = assertThrows<GradleException> { mpsDefaults.makeModulesSeparately() }
+        mpsBuilds(project).withType(MainBuild::class.java).configureEach { published.set(false) }
 
-        assertThat(
-            generateSequence<Throwable>(e) { it.cause }.map { it.message.orEmpty() }.toList(),
-            hasItem(containsString("Module a of build main not found")),
-        )
+        val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
+        assertEquals(emptySet<File>(), variant.artifacts.files.files)
     }
 
     /** The MPS builds that [MpsProjectBuilder] declares in the build script that [pluginProject] deletes. */

@@ -1,13 +1,9 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.MpsBuild
-import com.specificlanguages.mps.internal.buildSolutionDescriptors
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import java.io.File
-import org.gradle.api.DomainObjectCollection
 import org.gradle.api.model.ObjectFactory
-import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 
 /** Reads the content of a file, or returns `null` if there is no such file. */
@@ -232,26 +228,6 @@ internal class ModuleClosure(val modules: List<ModuleDescriptor>, val external: 
     /** The descriptor files of [modules]. */
     val files: List<File>
         get() = modules.map { it.file().toFile() }
-}
-
-/**
- * The module graph of the Gradle project with [mpsBuilds] (see [readModuleGraph]), read through [mpsBuildProjects] the
- * first time it is queried. Files have to be read through Gradle providers, so that the configuration cache sees them.
- */
-internal fun projectModuleGraph(
-    mpsBuilds: DomainObjectCollection<MpsBuild>,
-    mpsBuildProjects: MpsBuildProjects,
-    providers: ProviderFactory,
-): Provider<ModuleGraph> {
-    val graph by lazy {
-        // Without a buildFile, no build project in the build solution can be matched to the build.
-        readModuleGraph(
-            buildSolutionDescriptors(mpsBuilds),
-            resolvedMpsBuilds(mpsBuilds.filter { it.buildFile.isPresent }),
-            mpsBuildProjects,
-        )
-    }
-    return providers.provider { graph }
 }
 
 /** Tarjan's algorithm; components come out in reverse topological order (dependencies first). */
