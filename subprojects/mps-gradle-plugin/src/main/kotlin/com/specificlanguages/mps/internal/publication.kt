@@ -3,7 +3,7 @@ package com.specificlanguages.mps.internal
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
-import com.specificlanguages.mps.internal.make.ModuleGraph
+import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
@@ -28,7 +28,7 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 internal fun Project.configurePublication(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     api: Provider<out Configuration>,
-    moduleGraph: Provider<ModuleGraph>,
+    plan: Provider<MakeTaskPlan>,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
     softwareComponentFactory: SoftwareComponentFactory,
 ) {
@@ -44,7 +44,7 @@ internal fun Project.configurePublication(
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
         }
     registerArtifactDirectoriesVariant(apiElements, mpsBuilds, providers)
-    registerBuildSolutionsVariant(apiElements, mpsBuilds, moduleGraph, bundledDependencies)
+    registerBuildSolutionsVariant(apiElements, mpsBuilds, plan, bundledDependencies)
 
     configurations[Dependency.DEFAULT_CONFIGURATION].apply {
         extendsFrom(apiElements.get())

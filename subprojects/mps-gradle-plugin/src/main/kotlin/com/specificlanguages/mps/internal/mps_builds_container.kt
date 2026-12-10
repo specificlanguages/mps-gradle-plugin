@@ -4,7 +4,6 @@ import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.RunAnt
 import com.specificlanguages.mps.TestBuild
-import java.io.File
 import org.gradle.api.NamedDomainObjectFactory
 import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.model.ObjectFactory
@@ -101,9 +100,4 @@ private fun configureAssembleAndCheckTask(build: TestBuild) {
 
         pathProperties.put("build.layout", build.buildArtifactsDirectory.asFile)
     }
-}
-
-/** The descriptors of the build solutions of [mpsBuilds]. */
-internal fun buildSolutionDescriptors(mpsBuilds: Collection<MpsBuild>): List<File> = mpsBuilds.map {
-    it.buildSolutionDescriptor.get().asFile
 }

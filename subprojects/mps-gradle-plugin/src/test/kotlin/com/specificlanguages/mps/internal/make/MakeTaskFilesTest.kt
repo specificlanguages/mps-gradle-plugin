@@ -2,10 +2,8 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
-import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
-import java.io.File
 import java.nio.file.Path
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.PathSensitive
@@ -56,13 +54,15 @@ class MakeTaskFilesTest {
         )
     private val languageDirectory = projectDirectory.resolve("languages/l")
 
-    /** A solution whose model root is its module directory, which holds the directories that MPS writes too. */
+    /** A solution with models in `models`. */
     private val solution =
         parse(
             "solutions/s/s.msd",
             """
         <solution name="s" uuid="33333333-3333-3333-3333-333333333333">
-          <models><modelRoot contentPath="${'$'}{module}" type="default" /></models>
+          <models>
+            <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
+          </models>
           <facets>
             <facet type="java" compile="mps"><classes generated="true" path="${'$'}{module}/classes_gen" /></facet>
           </facets>
@@ -71,24 +71,9 @@ class MakeTaskFilesTest {
         )
     private val solutionDirectory = projectDirectory.resolve("solutions/s")
 
-    /** A solution whose model root is the `solutions` directory, which holds the directories that MPS writes for s. */
-    private val solutions =
-        parse(
-            "solutions/all/all.msd",
-            """
-        <solution name="all" uuid="44444444-4444-4444-4444-444444444444">
-          <models>
-            <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location=".." /></modelRoot>
-          </models>
-        </solution>
-        """,
-        )
-
-    private val context = MakeTaskContext(listOf(language, solution, solutions))
-
     @Test
     fun `the descriptors of the modules to make and of the modules to load are inputs`() {
-        val files = makeTaskFiles(listOf(solution), listOf(language, language), context)
+        val files = makeTaskFiles(listOf(solution), listOf(language, language))
 
         assertEquals(listOf(solutionDirectory.resolve("s.msd")), files.moduleDescriptors)
         assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.modulesToLoad)
@@ -96,16 +81,16 @@ class MakeTaskFilesTest {
 
     @Test
     fun `the model roots and Java libraries of a module and its generators are its sources`() {
-        val files = makeTaskFiles(listOf(language), emptyList(), context)
+        val files = makeTaskFiles(listOf(language), emptyList())
 
         assertEquals(
             listOf(
                 ModuleSourceFiles(
                     "11111111-1111-1111-1111-111111111111",
                     listOf(
-                        SourceDirectory(languageDirectory.resolve("models"), emptyList()),
-                        SourceJar(languageDirectory.resolve("lib/library.jar")),
-                        SourceDirectory(languageDirectory.resolve("generator/templates"), emptyList()),
+                        languageDirectory.resolve("models"),
+                        languageDirectory.resolve("lib/library.jar"),
+                        languageDirectory.resolve("generator/templates"),
                     ),
                 )
             ),
@@ -115,47 +100,17 @@ class MakeTaskFilesTest {
 
     @Test
     fun `other files in the module directory, such as icons, are not inputs`() {
-        val files = makeTaskFiles(listOf(language), emptyList(), context)
+        val files = makeTaskFiles(listOf(language), emptyList())
 
         val icon = languageDirectory.resolve("icons/concept.png")
         val locations = files.moduleSources.single().locations
         assertTrue(locations.isNotEmpty())
-        assertFalse(locations.any { icon.startsWith(it.file) })
-    }
-
-    @Test
-    fun `the directories that MPS writes are left out of a model root that contains them`() {
-        val files = makeTaskFiles(listOf(solution), emptyList(), context)
-
-        assertEquals(
-            listOf(
-                SourceDirectory(
-                    solutionDirectory,
-                    listOf("source_gen/**", "source_gen.caches/**", "classes_gen/**"),
-                )
-            ),
-            files.moduleSources.single().locations,
-        )
-    }
-
-    @Test
-    fun `the directories that MPS writes for other modules are left out of a model root too`() {
-        val files = makeTaskFiles(listOf(solutions), emptyList(), context)
-
-        assertEquals(
-            listOf(
-                SourceDirectory(
-                    projectDirectory.resolve("solutions"),
-                    listOf("s/source_gen/**", "s/source_gen.caches/**", "s/classes_gen/**"),
-                )
-            ),
-            files.moduleSources.single().locations,
-        )
+        assertFalse(locations.any { icon.startsWith(it) })
     }
 
     @Test
     fun `the directories that MPS writes for a language and its generators are outputs`() {
-        val files = makeTaskFiles(listOf(language), emptyList(), context)
+        val files = makeTaskFiles(listOf(language), emptyList())
 
         assertEquals(
             listOf(
@@ -172,7 +127,7 @@ class MakeTaskFilesTest {
 
     @Test
     fun `the modules to load contribute sources and outputs as inputs, and only the modules to make have outputs`() {
-        val files = makeTaskFiles(listOf(solution), listOf(language), context)
+        val files = makeTaskFiles(listOf(solution), listOf(language))
 
         assertEquals(listOf("11111111-1111-1111-1111-111111111111"), files.dependencySources.map { it.moduleId })
         assertEquals(
@@ -194,37 +149,6 @@ class MakeTaskFilesTest {
             ),
             files.outputDirectories,
         )
-    }
-
-    @Test
-    fun `a module cycle make task makes the modules of its cycle and loads their dependencies`() {
-        val cycle = ModuleCycle(listOf(solution), "main", listOf(language), emptyList(), false)
-
-        val makeTask = PlannedModuleCycleMakeTask(cycle, GeneratorOptions.DEFAULTS, null)
-
-        val files = makeTaskFiles(makeTask, context)
-
-        assertEquals(makeTaskFiles(listOf(solution), listOf(language), context), files)
-    }
-
-    @Test
-    fun `the build solution make task doesn't read the outputs of the modules it loads and writes the build scripts`() {
-        val buildScript = projectDirectory.resolve("build.xml")
-        val makeTask =
-            PlannedBuildSolutionMakeTask(
-                buildSolutions = listOf(solution),
-                dependencies = listOf(language),
-                antBuildScripts = listOf(buildScript),
-                buildModuleDescriptors = listOf(languageDirectory.resolve("l.mpl")),
-            )
-
-        val files = makeTaskFiles(makeTask, context)
-
-        assertEquals(makeTaskFiles(listOf(solution), emptyList(), context).moduleSources, files.moduleSources)
-        assertEquals(listOf("11111111-1111-1111-1111-111111111111"), files.dependencySources.map { it.moduleId })
-        assertEquals(emptyList<File>(), files.dependencyOutputs)
-        assertEquals(listOf(buildScript), files.antBuildScripts)
-        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.buildModuleDescriptors)
     }
 
     @Test

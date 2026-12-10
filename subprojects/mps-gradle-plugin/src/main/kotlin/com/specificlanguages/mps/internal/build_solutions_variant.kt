@@ -3,7 +3,7 @@ package com.specificlanguages.mps.internal
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
-import com.specificlanguages.mps.internal.make.ModuleGraph
+import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
 import java.util.Date
 import org.gradle.api.DomainObjectCollection
@@ -30,48 +30,40 @@ internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_
 /**
  * Adds a secondary variant to [apiElements] that exposes the sources of the build solutions of published main builds
  * and of the modules of the Gradle project that loading them needs, for other projects that depend on this one and load
- * these modules as source modules. These modules come from [moduleGraph]. The artifacts are built by the tasks that
- * resolve [bundledDependencies], because the MPS build projects in the build solutions refer to their files. The
- * variant must not be published because its artifacts are files of the project's sources.
+ * these modules as source modules. The files are the exports of the build solution make task of [plan] for the
+ * published main builds among [mpsBuilds]. The artifacts are built by the tasks that resolve [bundledDependencies],
+ * because the MPS build projects in the build solutions refer to their files. The variant must not be published because
+ * its artifacts are files of the project's sources.
+ *
+ * Known to be incomplete: loading a module as a source module also needs the languages that its models use, with their
+ * compiled classes and runtimes, as in the design-time closure of the MPS build language
+ * (MPSModulesClosure.designtimeClosure). These languages are not among the exports, so a consumer can't load a
+ * published module that uses a language of this Gradle project. Publishing them needs the classes that the make tasks
+ * of this project build.
  */
 internal fun registerBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
-    mpsBuilds: DomainObjectCollection<MpsBuild>,
-    moduleGraph: Provider<ModuleGraph>,
+    mpsBuilds: Collection<MpsBuild>,
+    plan: Provider<MakeTaskPlan>,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) {
     apiElements.configure {
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_BUILD_SOLUTIONS)
             artifacts.addAllLater(
-                moduleGraph.map { graph ->
-                    val buildSolutions =
-                        buildSolutionDescriptors(
-                            mpsBuilds.withType(MainBuild::class.java).filter { it.published.get() }
-                        )
-                    // A missing build solution is published too, and fails the make task that loads it.
-                    //
-                    // Known to be incomplete: loading a module as a source module also needs the languages that its
-                    // models use, with their compiled classes and runtimes, as in the design-time closure of the MPS
-                    // build language (MPSModulesClosure.designtimeClosure). The runtime closure leaves these
-                    // languages out, so a consumer can't load a published module that uses a language of this Gradle
-                    // project. Publishing them needs the classes that the make tasks of this project build.
-                    val descriptors = buildSolutions + graph.runtimeClosure(graph.modulesOf(buildSolutions)).files
-                    val sources =
-                        descriptors
-                            .asSequence()
-                            .mapNotNull(graph::module)
-                            .flatMap { it.allModules() }
-                            .flatMap { it.modelRootsAndLibraries() }
-                            .distinct()
-                            .map { it.toFile() }
-                            .toList()
-                    (descriptors + sources).map { SourceArtifact(it, bundledDependencies) }
+                plan.map { plan ->
+                    plan.buildSolutionMakeTask.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
+                        SourceArtifact(file, bundledDependencies)
+                    }
                 }
             )
         }
     }
 }
+
+/** The build solution descriptors of the published main builds among [mpsBuilds]. */
+private fun publishedBuildSolutionDescriptors(mpsBuilds: Collection<MpsBuild>): List<File> =
+    mpsBuilds.filter { it is MainBuild && it.published.get() }.map { it.buildSolutionDescriptor.get().asFile }
 
 /** A file or directory of the project's sources. Added lazily for the same reason as [BuildArtifactsDirectory]. */
 private class SourceArtifact(

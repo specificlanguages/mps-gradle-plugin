@@ -8,10 +8,9 @@ import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configurePublication
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
-import com.specificlanguages.mps.internal.make.MpsBuildProjects
 import com.specificlanguages.mps.internal.make.configureMakeTasks
 import com.specificlanguages.mps.internal.make.gradleFileReader
-import com.specificlanguages.mps.internal.make.projectModuleGraph
+import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
 import com.specificlanguages.mps.internal.registerMpsLibraries
@@ -83,16 +82,19 @@ constructor(
             val mpsBuilds = createMpsBuildsContainer(objects, tasks)
             extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
-            val mpsBuildProjects =
-                MpsBuildProjects({ mpsDefaults.pathVariables.get() }, gradleFileReader(providers, objects))
-            val moduleGraph = projectModuleGraph(mpsBuilds, mpsBuildProjects, providers)
+            val makeTaskPlan =
+                projectMakeTaskPlan(
+                    mpsBuilds,
+                    mpsDefaults.pathVariables,
+                    providers,
+                    gradleFileReader(providers, objects),
+                )
 
             configureMbeddrIntegration(project, mpsDefaults)
 
             configureMakeTasks(
                 mpsBuilds,
-                moduleGraph,
-                mpsBuildProjects,
+                makeTaskPlan,
                 mpsDefaults,
                 makeModulesSeparatelyOptIn,
                 libraries,
@@ -100,7 +102,7 @@ constructor(
                 mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
             )
             registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
-            configurePublication(mpsBuilds, libraries.api, moduleGraph, bundledDependencies, softwareComponentFactory)
+            configurePublication(mpsBuilds, libraries.api, makeTaskPlan, bundledDependencies, softwareComponentFactory)
             registerTestTask(tasks, mpsBuilds)
         }
     }

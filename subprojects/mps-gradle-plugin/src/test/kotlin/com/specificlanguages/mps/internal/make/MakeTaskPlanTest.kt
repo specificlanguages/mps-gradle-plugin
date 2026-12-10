@@ -1,13 +1,40 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
 import com.specificlanguages.mps.scenario.MpsProjectBuilder.MpsBuildProject
 import java.io.File
+import org.gradle.api.GradleException
+import org.hamcrest.MatcherAssert.assertThat
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 
 class MakeTaskPlanTest {
+    @TempDir lateinit var dir: File
+
+    private val modules by lazy { TestModules(dir) }
+
+    /** Plans the make tasks of the MPS build `main`, whose MPS build project lists [listed]. */
+    private fun plan(vararg listed: File, buildSolutionDependencies: List<String> = emptyList()): MakeTaskPlan {
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listed.toList()),
+                dependencies = buildSolutionDependencies,
+            )
+        return planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
+    }
+
+    private fun MakeTaskPlan.task(name: String) = moduleCycleMakeTasks.single { it.name == name }
+
+    private fun MakeTaskPlan.taskNames() = moduleCycleMakeTasks.map { it.name }
+
+    private fun List<File>.names() = map { it.nameWithoutExtension }
+
     @Test
     fun `reading the module graph and planning the make tasks read each file once`(@TempDir projectDir: File) {
         MpsProjectBuilder()
@@ -28,22 +55,315 @@ class MakeTaskPlanTest {
             MpsBuildProject.entries.map {
                 ResolvedMpsBuild(it.buildName, buildSolution, projectDir.resolve(it.buildFile))
             }
-        val buildSolutions = builds.map { it.buildSolutionDescriptor }
-        val mpsBuildProjects = MpsBuildProjects({ emptyMap() }, read)
 
-        val graph = readModuleGraph(buildSolutions, builds, mpsBuildProjects)
-        val makeTasks = planModuleCycleMakeTasks(builds, buildSolutions, graph, mpsBuildProjects)
-        val buildSolutionMakeTask = planBuildSolutionMakeTask(buildSolutions, graph, mpsBuildProjects)
+        val plan = planMakeTasks(builds, emptyMap(), read)
 
-        assertEquals(
-            listOf("languages/l/l.mpl", "solutions/a/a.msd", "solutions/build/build.msd", "solutions/t/t.msd"),
-            graph.modules.map { it.file().toFile().relativeTo(projectDir).invariantSeparatorsPath }.sorted(),
-        )
-        assertEquals(listOf("make_a", "make_l", "make_t"), makeTasks.map { makeTaskName(it.cycle) }.sorted())
+        assertEquals(listOf("make_l", "make_a", "make_t"), plan.taskNames())
         assertEquals(
             listOf("build.xml", "tests.xml"),
-            buildSolutionMakeTask.antBuildScripts.map { it.relativeTo(projectDir).path }.sorted(),
+            plan.buildSolutionMakeTask.files.antBuildScripts.map { it.relativeTo(projectDir).path }.sorted(),
         )
         assertEquals(emptyMap<File, Int>(), reads.filterValues { it > 1 })
     }
+
+    @Test
+    fun `module cycles become one make task named after the first module, made after the tasks they need`() {
+        val plan =
+            plan(
+                modules.solution("c", dependencies = listOf("b")),
+                modules.solution("b", dependencies = listOf("a")),
+                modules.solution("a", dependencies = listOf("b", "x")),
+                modules.solution("x"),
+            )
+
+        assertEquals(listOf("make_x", "make_a_cycle", "make_c"), plan.taskNames())
+        assertEquals(listOf("a", "b"), plan.task("make_a_cycle").moduleNames)
+        assertEquals(listOf("a", "b"), plan.task("make_a_cycle").files.moduleDescriptors.names())
+        assertEquals(listOf("make_x"), plan.task("make_a_cycle").predecessors)
+        assertEquals(setOf("make_a_cycle", "make_x"), plan.task("make_c").predecessors.toSet())
+        assertEquals(setOf("a", "b", "x"), plan.task("make_c").files.modulesToLoad.names().toSet())
+        assertEquals("main", plan.task("make_c").buildName)
+    }
+
+    @Test
+    fun `devkits and ext modules get no make task but are loaded`() {
+        val plan =
+            plan(
+                modules.solution("lib", compile = "ext"),
+                modules.language("lang"),
+                modules.devkit("kit", exportedLanguages = listOf("lang")),
+                // The devkit is loaded because the descriptor of user refers to it.
+                modules.solution("user", dependencies = listOf("lib", "kit"), usedLanguages = listOf("lang")),
+            )
+
+        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertEquals(setOf("lib", "lang", "kit"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+    }
+
+    @Test
+    fun `modules without a facet that MPS generates into get no make task unless one of their generators has one`() {
+        val plan =
+            plan(
+                modules.solution("plain", compile = null),
+                modules.language("lang", compile = null),
+                modules.solution("user", dependencies = listOf("plain"), usedLanguages = listOf("lang")),
+            )
+
+        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertEquals(setOf("plain", "lang"), plan.task("make_user").files.modulesToLoad.names().toSet())
+    }
+
+    @Test
+    fun `generators belong to the make task of their language`() {
+        val plan =
+            plan(
+                modules.solution("runtime"),
+                modules.language("lang", generatorDependencies = listOf("runtime")),
+                modules.solution("user", usedLanguages = listOf("lang")),
+            )
+
+        assertEquals(listOf("make_runtime"), plan.task("make_lang").predecessors)
+        assertEquals(setOf("make_lang", "make_runtime"), plan.task("make_user").predecessors.toSet())
+    }
+
+    @Test
+    fun `build solutions are made by the build solution make task, which tasks that load them run after`() {
+        val lang = modules.language("lang")
+        val user = modules.solution("user", dependencies = listOf("build"))
+        val plan = plan(lang, user, buildSolutionDependencies = listOf("lang"))
+
+        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertFalse(plan.task("make_lang").runsAfterBuildSolutionMakeTask)
+        assertTrue(plan.task("make_user").runsAfterBuildSolutionMakeTask)
+
+        val files = plan.buildSolutionMakeTask.files
+        assertEquals(listOf("build"), files.moduleDescriptors.names())
+        assertEquals(listOf("lang"), files.modulesToLoad.names())
+        assertEquals(listOf("lang"), files.dependencySources.map { it.moduleId })
+        assertEquals(emptyList<File>(), files.dependencyOutputs)
+        assertEquals(listOf(dir.resolve("main.xml")), files.antBuildScripts)
+        assertEquals(listOf(lang, user), files.buildModuleDescriptors)
+    }
+
+    @Test
+    fun `the build solutions of published main builds are exported with their runtime closure and sources`() {
+        val a = modules.solution("a", usedLanguages = listOf("lang"))
+        val lang = modules.language("lang")
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listOf(a, lang), "tests" to emptyList()),
+                dependencies = listOf("a"),
+            )
+        val builds = modules.builds(buildSolution, "main", "tests")
+
+        val exports = planMakeTasks(builds, emptyMap()).buildSolutionMakeTask.exports(listOf(buildSolution))
+
+        assertEquals(
+            listOf("build/build.msd", "a/a.msd", "build/models", "a/models"),
+            exports.map { it.relativeTo(dir).invariantSeparatorsPath },
+        )
+    }
+
+    @Test
+    fun `nothing is exported without published main builds`() {
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to emptyList()))
+
+        assertEquals(
+            emptyList<File>(),
+            planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()).buildSolutionMakeTask.exports(emptyList()),
+        )
+    }
+
+    @Test
+    fun `make tasks take the generator options and Java level of their MPS build project`() {
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects =
+                    mapOf("main" to listOf(modules.solution("a")), "tests" to listOf(modules.solution("t"))),
+                settings = mapOf("tests" to TestModules.BuildSettings(parallelThreads = 3, javaLevel = "17")),
+            )
+
+        val plan = planMakeTasks(modules.builds(buildSolution, "main", "tests"), emptyMap())
+
+        assertEquals(GeneratorOptions.DEFAULTS, plan.task("make_a").generatorOptions)
+        assertEquals(null, plan.task("make_a").javaLevel)
+        assertEquals(3, plan.task("make_t").generatorOptions.parallelThreads())
+        assertEquals("17", plan.task("make_t").javaLevel)
+    }
+
+    @Test
+    fun `a make task uses the files in the directories of the modules it makes and loads`() {
+        val plan = plan(modules.solution("a", dependencies = listOf("b")), modules.solution("b"))
+
+        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("a/lib")))
+        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("b/lib")))
+        assertFalse(plan.task("make_b").hasModuleDirectoryContaining(dir.resolve("a/lib")))
+        assertFalse(plan.task("make_b").hasModuleDirectoryContaining(dir))
+    }
+
+    @Test
+    fun `fails on a module in two MPS builds`() {
+        val a = modules.solution("a")
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("one" to listOf(a), "two" to listOf(a)))
+
+        val e = assertPlanningFails(modules.builds(buildSolution, "one", "two"))
+
+        assertThat(e.message, containsString("Module a is part of MPS builds one and two"))
+    }
+
+    @Test
+    fun `fails on a cycle across MPS builds`() {
+        val a = modules.solution("a", dependencies = listOf("b"))
+        val b = modules.solution("b", dependencies = listOf("a"))
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("one" to listOf(a), "two" to listOf(b)))
+
+        val e = assertPlanningFails(modules.builds(buildSolution, "one", "two"))
+
+        assertThat(e.message, containsString("Modules a, b depend on each other cyclically but belong to different"))
+    }
+
+    @Test
+    fun `fails when the descriptor of a listed module doesn't exist`() {
+        val e = assertPlanningFails(plan(dir.resolve("missing/missing.msd")))
+
+        assertThat(e.message, containsString("Module missing of MPS build main not found"))
+    }
+
+    @Test
+    fun `fails when the build solution doesn't exist, but not for the build solution make task`() {
+        val builds = listOf(ResolvedMpsBuild("main", dir.resolve("build/build.msd"), dir.resolve("main.xml")))
+
+        val plan = planMakeTasks(builds, emptyMap())
+
+        assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionMakeTask.files.moduleDescriptors)
+        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        assertThat(e.message, containsString("Build solution of MPS build main not found"))
+    }
+
+    @Test
+    fun `fails when no MPS build project has the buildFile as its Ant build script`() {
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to emptyList()))
+        val builds = listOf(ResolvedMpsBuild("other", buildSolution, dir.resolve("other.xml")))
+
+        val e = assertPlanningFails(builds)
+
+        assertThat(
+            e.message,
+            containsString("the buildFile of MPS build other, as its Ant build script. MPS build projects found: main"),
+        )
+    }
+
+    @Test
+    fun `fails without a buildFile, but neither reads build models nor fails for the build solution make task`() {
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("a"))))
+        dir.resolve("build/models/binary.mpb").writeText("")
+
+        val plan = planMakeTasks(listOf(ResolvedMpsBuild("main", buildSolution, null)), emptyMap())
+
+        assertEquals(listOf(buildSolution), plan.buildSolutionMakeTask.files.moduleDescriptors)
+        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        assertThat(e.message, containsString("MPS build main has no buildFile"))
+    }
+
+    @Test
+    fun `fails on build models in binary or file-per-root persistence`() {
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to emptyList()))
+        val binary = dir.resolve("build/models/binary.mpb").apply { writeText("") }
+
+        val binaryError =
+            assertThrows<GradleException> { planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()) }
+        assertThat(binaryError.message, containsString("$binary is a model in binary persistence"))
+
+        binary.delete()
+        val perRoot = dir.resolve("build/models/perRoot").apply { mkdirs() }
+        perRoot.resolve(".model").writeText("")
+        val perRootError =
+            assertThrows<GradleException> { planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()) }
+        assertThat(perRootError.message, containsString("$perRoot is a model in file-per-root persistence"))
+    }
+
+    @Test
+    fun `fails when a model root contains a directory that MPS writes`() {
+        val plan = plan(modules.solution("a", modelRoot = "."))
+
+        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+
+        assertThat(e.message, containsString("a model root or Java library of module a, contains"))
+        assertThat(e.message, containsString("which MPS writes for module a"))
+    }
+
+    @Test
+    fun `make tasks don't load devkits that export a language that their modules use`() {
+        val plan =
+            plan(
+                modules.language("lang"),
+                modules.solution("user", usedLanguages = listOf("lang")),
+                modules.devkit("kit", exportedLanguages = listOf("lang"), exportedSolutions = listOf("plan")),
+                modules.solution("plan"),
+            )
+
+        assertEquals(listOf("make_lang", "make_plan", "make_user"), plan.taskNames().sorted())
+        assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+        assertEquals(
+            listOf("lang/lang.mpl"),
+            plan.task("make_user").files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
+        )
+    }
+
+    @Test
+    fun `a make task loads and reads the outputs of the modules made before its own outside their generation closure`() {
+        // Generating a needs no design dependency, but MPS makes the dependency first.
+        val plan = plan(modules.solution("a", design = listOf("b")), modules.solution("b"))
+
+        val makeA = plan.task("make_a")
+        assertEquals(listOf("make_b"), makeA.predecessors)
+        assertEquals(
+            listOf("b/b.msd"),
+            makeA.files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
+        )
+        assertEquals(
+            listOf("b/source_gen", "b/source_gen.caches", "b/classes_gen"),
+            makeA.files.dependencyOutputs.map { it.relativeTo(dir).invariantSeparatorsPath },
+        )
+    }
+
+    @Test
+    fun `fails when a Java library or model root contains a directory that MPS writes for another module`() {
+        val a = modules.solution("a")
+        val library =
+            assertThrows<GradleException> {
+                plan(a, modules.solution("b", javaLibraries = listOf("../a"))).moduleCycleMakeTasks
+            }
+        assertThat(library.message, containsString("a model root or Java library of module b, contains"))
+        assertThat(library.message, containsString("which MPS writes for module a"))
+
+        val modelRoot =
+            assertThrows<GradleException> {
+                plan(a, modules.solution("c", modelRoot = "../a")).moduleCycleMakeTasks
+            }
+        assertThat(modelRoot.message, containsString("of module c, contains"))
+    }
+
+    @Test
+    fun `modules that make tasks don't make may have the directories that MPS would write in their sources`() {
+        val plan = plan(modules.solution("e", compile = "ext", modelRoot = "."))
+
+        assertEquals(emptyList<String>(), plan.taskNames())
+    }
+
+    @Test
+    fun `fails when a model root is a directory that MPS writes`() {
+        val plan = plan(modules.solution("a", modelRoot = "source_gen"))
+
+        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+
+        assertThat(e.message, containsString("which MPS writes for module a"))
+    }
+
+    private fun assertPlanningFails(builds: List<ResolvedMpsBuild>): GradleException =
+        assertThrows<GradleException> { planMakeTasks(builds, emptyMap()).moduleCycleMakeTasks }
+
+    private fun assertPlanningFails(plan: MakeTaskPlan): GradleException =
+        assertThrows<GradleException> { plan.moduleCycleMakeTasks }
 }
