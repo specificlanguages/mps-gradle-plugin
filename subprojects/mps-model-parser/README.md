@@ -20,14 +20,19 @@ for (ModelNode root : model.roots()) {
 }
 ```
 
-Other persistence versions and the binary and file-per-root formats are not supported.
+`ModelXmlParser.parse` doesn't support other persistence versions or the binary and file-per-root formats.
+
+`ModelXmlParser.readLanguages` reads only the header of a model file, a `.mps` file or the `.model` header file of the
+file-per-root format, and returns the languages and devkits that the model uses as `ModelLanguages`. It stops reading at
+the end of the header.
 
 ## Module descriptors
 
 `ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a
 `ModuleDescriptor`, with the generators of a language. Module references are kept as module IDs, and `${module}` is
-expanded in paths. Model roots and Java libraries under other path macros are left out. The output root
-(`generatorOutputPath`) and the classes directory get the defaults of MPS when the descriptor doesn't set them.
+expanded in paths. Model roots and Java libraries under other path macros are left out, except model roots of the
+`default` type, the only ones that hold models: parsing fails on those. The output root (`generatorOutputPath`) and the
+classes directory get the defaults of MPS when the descriptor doesn't set them.
 `ModuleDescriptors.readProjectModulePaths` reads the module descriptor paths listed in a project's `.mps/modules.xml`,
 resolved against the project directory, the parent of `.mps`.
 

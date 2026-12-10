@@ -102,6 +102,16 @@ class MakeTaskPlanTest {
     }
 
     @Test
+    fun `a module whose models use a devkit loads it and is made after the solutions it exports`() {
+        val user = modules.solution("user")
+        modules.model(user, "user.main", devKits = listOf("kit"))
+        val plan = plan(user, modules.devkit("kit", exportedSolutions = listOf("plan")), modules.solution("plan"))
+
+        assertEquals(setOf("kit", "plan"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(listOf("make_plan"), plan.task("make_user").predecessors)
+    }
+
+    @Test
     fun `modules without a facet that MPS generates into get no make task unless one of their generators has one`() {
         val plan =
             plan(
@@ -274,7 +284,9 @@ class MakeTaskPlanTest {
     @Test
     fun `fails without a buildFile, but neither reads build models nor fails for the build solution make task`() {
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("a"))))
-        dir.resolve("build/models/binary.mpb").writeText("")
+        // Its header can be read, but it isn't well-formed XML after the header.
+        dir.resolve("build/models/broken.mps")
+            .writeText("""<model ref="r:broken(broken)"><persistence version="9" /><languages /><broken></model>""")
 
         val plan = planMakeTasks(listOf(ResolvedMpsBuild("main", buildSolution, null)), emptyMap())
 

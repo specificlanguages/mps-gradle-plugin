@@ -1,0 +1,77 @@
+package com.specificlanguages.mps.internal.make
+
+import com.specificlanguages.mps.modelparser.ModelLanguages
+import com.specificlanguages.mps.modelparser.ModelXmlParser
+import com.specificlanguages.mps.modelparser.ModuleDescriptor
+import java.io.File
+import org.gradle.api.GradleException
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.ProviderFactory
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
+
+/** Reads the languages and devkits that the models of modules and their generators use, by module ID. */
+internal typealias ModelLanguagesReader = (Collection<ModuleDescriptor>) -> Map<String, ModelLanguages>
+
+/** Reads the model files directly. */
+internal val readModelLanguagesFromDisk: ModelLanguagesReader = { modules ->
+    readModelLanguages(modelRootsById(modules))
+}
+
+/**
+ * Reads the model files in a [ModelLanguagesSource] of [providers]. Gradle doesn't record files that a value source
+ * reads as inputs of the configuration cache. It obtains the value again when it checks whether it can reuse a cached
+ * configuration, and reuses it if the value is the same: editing a model invalidates the configuration cache only if
+ * the edit changes the languages or devkits that the model uses.
+ */
+internal fun gradleModelLanguagesReader(providers: ProviderFactory): ModelLanguagesReader = { modules ->
+    providers.of(ModelLanguagesSource::class.java) { parameters.modelRoots.set(modelRootsById(modules)) }.get()
+}
+
+/** The directories of the model roots that hold models, of [modules] and their generators, as paths, by module ID. */
+private fun modelRootsById(modules: Collection<ModuleDescriptor>): Map<String, List<String>> =
+    modules.flatMap { it.allModules() }.associate { part -> part.id() to part.modelDirectories().map { it.toString() } }
+
+/**
+ * The languages and devkits that the models in the model roots of each module use, by module ID. Modules whose models
+ * use none are left out.
+ */
+private fun readModelLanguages(modelRoots: Map<String, List<String>>): Map<String, ModelLanguages> =
+    modelRoots
+        .mapValues { (_, roots) ->
+            val languages = sortedSetOf<String>()
+            val devKits = sortedSetOf<String>()
+            for (file in roots.asSequence().flatMap { modelFiles(File(it)) }) {
+                val used = ModelXmlParser.readLanguages(file.toPath())
+                languages.addAll(used.languages())
+                devKits.addAll(used.devKits())
+            }
+            ModelLanguages.of(languages, devKits)
+        }
+        .filterValues { it != ModelLanguages.NONE }
+
+/**
+ * The files below [root] with model headers: `.mps` files and the `.model` header files of the file-per-root
+ * persistence. Fails on binary models (`.mpb`).
+ */
+private fun modelFiles(root: File): Sequence<File> =
+    root
+        .walkTopDown()
+        .filter { it.isFile }
+        .onEach {
+            if (it.name.endsWith(".mpb")) {
+                throw GradleException("$it is a model in binary persistence, which is not supported.")
+            }
+        }
+        .filter { it.name.endsWith(".mps") || it.name == ".model" }
+
+/** The languages and devkits that the models of modules use, by module ID; see [gradleModelLanguagesReader]. */
+internal abstract class ModelLanguagesSource :
+    ValueSource<Map<String, ModelLanguages>, ModelLanguagesSource.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        /** The model root directories of each module, by module ID. */
+        val modelRoots: MapProperty<String, List<String>>
+    }
+
+    override fun obtain(): Map<String, ModelLanguages> = readModelLanguages(parameters.modelRoots.get())
+}

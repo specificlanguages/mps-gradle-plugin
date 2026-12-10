@@ -70,10 +70,6 @@ class ModuleDescriptorsTest {
                     <dependency reexport="false"> 55555555-5555-5555-5555-555555555555(JDK) </dependency>
                     <dependency reexport="false" scope="generate-into">99999999-9999-9999-9999-999999999999(target)</dependency>
                   </dependencies>
-                  <languageVersions>
-                    <language slang="l:f3061a53-9226-4cc5-a443-f952ceaf5816:jetbrains.mps.baseLanguage" version="12" />
-                    <language slang="not a language reference" version="0" />
-                  </languageVersions>
                   <runtime>
                     <dependency reexport="false">66666666-6666-6666-6666-666666666666(runtime)</dependency>
                   </runtime>
@@ -94,7 +90,6 @@ class ModuleDescriptorsTest {
                 language.dependencies());
         assertEquals(List.of("99999999-9999-9999-9999-999999999999"), language.generateIntoDependencies());
         assertEquals(List.of(), language.designDependencies());
-        assertEquals(List.of("f3061a53-9226-4cc5-a443-f952ceaf5816"), language.usedLanguages());
         assertEquals(List.of("66666666-6666-6666-6666-666666666666"), language.runtimes());
         assertEquals(List.of("77777777-7777-7777-7777-777777777777"), language.extendedLanguages());
         assertEquals(
@@ -102,6 +97,7 @@ class ModuleDescriptorsTest {
         assertEquals(
                 List.of(file.getParent().resolve("models"), file.getParent().resolve("more")),
                 language.modelRootDirectories());
+        assertEquals(language.modelRootDirectories(), language.modelDirectories());
         assertNull(language.testsFacet());
 
         ModuleDescriptor generator = language.generators().get(0);
@@ -111,6 +107,7 @@ class ModuleDescriptorsTest {
         assertEquals(file, generator.file());
         assertEquals(new JavaFacet(JavaCompile.OFF, null, List.of()), generator.javaFacet());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
+        assertEquals(List.of(file.getParent().resolve("generator")), generator.modelDirectories());
         assertEquals(List.of("33333333-3333-3333-3333-333333333333"), generator.externalTemplateGenerators());
         assertEquals(
                 List.of("44444444-4444-4444-4444-444444444444", "88888888-8888-8888-8888-888888888888"),
@@ -278,10 +275,34 @@ class ModuleDescriptorsTest {
         Path directory = file.getParent();
         assertEquals(
                 List.of(directory.resolve("models"), directory.resolve("lib/a.jar")), solution.modelRootDirectories());
+        assertEquals(List.of(directory.resolve("models")), solution.modelDirectories());
         assertEquals(List.of(directory.resolve("lib/a.jar")), Objects.requireNonNull(solution.javaFacet()).libraries());
         assertEquals(
                 List.of(directory.resolve("models"), directory.resolve("lib/a.jar"), directory.resolve("lib/a.jar")),
                 solution.modelRootsAndLibraries());
+    }
+
+    @Test
+    void failsOnAModelRootWithModelsUnderAnotherPathMacro() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+
+        MpsFileFormatException contentPath = assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <models>
+                    <modelRoot contentPath="${other}/s" type="default"><sourceRoot location="models" /></modelRoot>
+                  </models>
+                </solution>
+                """));
+        assertEquals(
+                "A model root of s in " + file + " is under a path variable other than ${module}, which is not supported.",
+                contentPath.getMessage());
+        assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <models>
+                    <modelRoot contentPath="${module}" type="default"><sourceRoot path="${other}/models" /></modelRoot>
+                  </models>
+                </solution>
+                """));
     }
 
     @Test

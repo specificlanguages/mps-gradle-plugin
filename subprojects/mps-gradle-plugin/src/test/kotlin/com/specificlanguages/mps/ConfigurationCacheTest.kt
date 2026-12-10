@@ -215,6 +215,46 @@ class ConfigurationCacheTest {
     fun `editing a build model invalidates the configuration cache of a project that makes modules separately`(
         @TempDir projectDir: File
     ) {
+        writeMpsJsonProjectThatMakesModulesSeparately(projectDir)
+
+        runner(projectDir, "generateMain", "--dry-run").build()
+        val reused = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(reused.output, containsString("Reusing configuration cache."))
+
+        val buildModel =
+            projectDir.resolve("solutions/com.specificlanguages.json.build/models/com.specificlanguages.json.build.mps")
+        buildModel.appendText("\n")
+        val edited = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(edited.output, containsString("com.specificlanguages.json.build.mps' has changed"))
+    }
+
+    @Test
+    fun `editing a model keeps the configuration cache unless the edit changes the languages or devkits that the model uses`(
+        @TempDir projectDir: File
+    ) {
+        writeMpsJsonProjectThatMakesModulesSeparately(projectDir)
+        runner(projectDir, "generateMain", "--dry-run").build()
+
+        val model =
+            projectDir.resolve("languages/com.specificlanguages.json/models/com.specificlanguages.json.editor.mps")
+        model.appendText("\n")
+        val bodyEdited = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(bodyEdited.output, containsString("Reusing configuration cache."))
+
+        model.writeText(
+            model
+                .readText()
+                .replaceFirst(
+                    "<languages>",
+                    """<languages><use id="00000000-0000-0000-0000-000000000001" name="other" version="0" />""",
+                )
+        )
+        val importAdded = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(importAdded.output, containsString("'ModelLanguagesSource' has changed"))
+    }
+
+    /** Copies the `mps-json` test project into [projectDir] with a build script that makes its modules separately. */
+    private fun writeMpsJsonProjectThatMakesModulesSeparately(projectDir: File) {
         File("etc/test-projects/mps-json").copyRecursively(projectDir)
         projectDir.resolve("settings.gradle.kts").writeText("")
         projectDir
@@ -251,16 +291,6 @@ class ConfigurationCacheTest {
                 """
                     .trimIndent()
             )
-
-        runner(projectDir, "generateMain", "--dry-run").build()
-        val reused = runner(projectDir, "generateMain", "--dry-run").build()
-        assertThat(reused.output, containsString("Reusing configuration cache."))
-
-        val buildModel =
-            projectDir.resolve("solutions/com.specificlanguages.json.build/models/com.specificlanguages.json.build.mps")
-        buildModel.appendText("\n")
-        val edited = runner(projectDir, "generateMain", "--dry-run").build()
-        assertThat(edited.output, containsString("com.specificlanguages.json.build.mps' has changed"))
     }
 
     /** Writes a solution descriptor whose module ID is its [name], with module dependencies on [dependencies]. */

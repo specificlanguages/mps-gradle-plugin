@@ -231,7 +231,7 @@ before. Call `makeModulesSeparately()` after describing all MPS builds of the Gr
 
 Making modules separately needs a stricter MPS project layout than the Ant build. Configuration fails unless:
 
-- the build models use XML persistence (`.mps` files);
+- models use XML persistence, and build models in `.mps` files;
 - each module is listed by one MPS build project only.
 
 A module of an MPS build need not be a project module of the MPS project (listed in `.mps/modules.xml`).
@@ -239,8 +239,10 @@ A module of an MPS build need not be a project module of the MPS project (listed
 #### Make tasks
 
 When the Gradle project is configured, the plugin reads the MPS build project of each MPS build (the one that MPS
-generates its `buildFile` from) and the module descriptors, to find the modules to make and the order to make them in.
-Build project macros take their values from `mpsDefaults.pathVariables`.
+generates its `buildFile` from), the module descriptors, and the languages and devkits that models use, from their
+headers, to find the modules to make and the order to make them in. Build project macros take their values from
+`mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit changes the languages
+or devkits that the model uses.
 
 Each module gets a `make_<module>` task, and each group of modules that depend on each other cyclically a
 `make_<module>_cycle` task. A language is made together with its generators. Modules that MPS doesn't generate, such as
@@ -248,10 +250,10 @@ devkits and `ext` modules, get no make task, and build solutions are made by `ge
 [Generating build scripts](#generating-build-scripts)). A module is made with the generator options and Java level of
 its MPS build.
 
-Modules are made in the order in which MPS makes them, as far as the module descriptors of the Gradle project show it. A
-make task depends on the make tasks of the modules that are made before its own, and loads those modules and the modules
-that generating its own needs. Modules of external libraries are loaded from the extracted libraries, modules of other
-Gradle projects aren't loaded. Make tasks run one at a time.
+Modules are made in the order in which MPS makes them, as far as the module descriptors and models of the Gradle project
+show it. A make task depends on the make tasks of the modules that are made before its own, and loads those modules and
+the modules that generating its own needs. Modules of external libraries are loaded from the extracted libraries,
+modules of other Gradle projects aren't loaded. Make tasks run one at a time.
 
 #### Caching
 
@@ -297,9 +299,9 @@ not come from the same Gradle project.
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
 projects, together with the modules of those projects that loading them needs: the modules that they depend on and the
 runtimes of the languages that they use. Of the solutions that devkits export, only those of devkits that a module
-descriptor refers to are loaded, because the devkits that models import aren't recorded in module descriptors. Nothing
-in those projects is built for this, only their bundled dependencies are resolved. The languages that those modules use
-are not loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are
+descriptor refers to are loaded, because the devkits that models use aren't recorded in module descriptors. Nothing in
+those projects is built for this, only their bundled dependencies are resolved. The languages that those modules use are
+not loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are
 loaded in packaged form from the extracted libraries.
 
 Before making the build solutions, `generateBuildScripts` deletes the `source_gen`, `source_gen.caches` and

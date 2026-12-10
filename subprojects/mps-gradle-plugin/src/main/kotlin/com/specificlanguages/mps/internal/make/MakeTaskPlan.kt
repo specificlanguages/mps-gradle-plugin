@@ -101,7 +101,7 @@ internal class ModuleCycleMakeTaskPlan(
 /**
  * Plans the make tasks of a Gradle project with the MPS builds [builds]. Build project macros take their values from
  * [pathVariables], or else from their default paths. Reads the build models and module descriptors through [read], each
- * file once.
+ * file once, and the languages and devkits that the models of the modules use through [modelLanguages].
  *
  * Without a `buildFile`, an MPS build contributes only its build solution: no MPS build project of the build solution
  * can be matched to it.
@@ -110,9 +110,10 @@ internal fun planMakeTasks(
     builds: List<ResolvedMpsBuild>,
     pathVariables: Map<String, File>,
     read: FileReader = readFromDisk,
+    modelLanguages: ModelLanguagesReader = readModelLanguagesFromDisk,
 ): MakeTaskPlan {
     val mpsBuildProjects = MpsBuildProjects(pathVariables, read)
-    val graph = readModuleGraph(builds, mpsBuildProjects)
+    val graph = readModuleGraph(builds, mpsBuildProjects, modelLanguages)
     val buildSolutions = graph.modulesOf(builds.map { it.buildSolutionDescriptor })
     return MakeTaskPlan(planBuildSolutionMakeTask(builds, buildSolutions, graph, mpsBuildProjects)) {
         planModuleCycleMakeTasks(builds, buildSolutions, graph, mpsBuildProjects)
@@ -121,15 +122,17 @@ internal fun planMakeTasks(
 
 /**
  * The make task plan of the Gradle project with [mpsBuilds] (see [planMakeTasks]), made the first time it is queried.
- * Files are read through [read], which has to read through Gradle providers, so that the configuration cache sees them.
+ * Files are read through [read], which has to read through Gradle providers, so that the configuration cache sees them,
+ * and the languages and devkits that models use through [modelLanguages].
  */
 internal fun projectMakeTaskPlan(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     pathVariables: Provider<Map<String, File>>,
     providers: ProviderFactory,
     read: FileReader,
+    modelLanguages: ModelLanguagesReader,
 ): Provider<MakeTaskPlan> {
-    val plan by lazy { planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), read) }
+    val plan by lazy { planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), read, modelLanguages) }
     return providers.provider { plan }
 }
 
@@ -139,7 +142,11 @@ internal fun projectMakeTaskPlan(
  * doesn't exist or has no MPS build project whose Ant build script is the `buildFile` of the MPS build; planning the
  * module cycle make tasks fails for such an MPS build.
  */
-private fun readModuleGraph(builds: List<ResolvedMpsBuild>, mpsBuildProjects: MpsBuildProjects): ModuleGraph {
+private fun readModuleGraph(
+    builds: List<ResolvedMpsBuild>,
+    mpsBuildProjects: MpsBuildProjects,
+    modelLanguages: ModelLanguagesReader,
+): ModuleGraph {
     val buildSolutionGraph = ModuleGraph.read(builds.map { it.buildSolutionDescriptor }, mpsBuildProjects.read)
     val listedModules =
         builds
@@ -149,7 +156,8 @@ private fun readModuleGraph(builds: List<ResolvedMpsBuild>, mpsBuildProjects: Mp
                 }
             }
             .filter { buildSolutionGraph.module(it) == null }
-    return ModuleGraph(buildSolutionGraph.modules + ModuleGraph.read(listedModules, mpsBuildProjects.read).modules)
+    val modules = buildSolutionGraph.modules + ModuleGraph.read(listedModules, mpsBuildProjects.read).modules
+    return ModuleGraph(modules, modelLanguages(modules))
 }
 
 /**

@@ -22,7 +22,7 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
     private fun readBuildProjects(buildSolution: ModuleDescriptor): List<BuildProject> {
         val macros = pathVariables.mapValues { it.value.toPath() }
         return buildSolution
-            .modelRootDirectories()
+            .modelDirectories()
             .flatMap { modelFiles(it.toFile()) }
             .distinct()
             .flatMap { modelFile ->
