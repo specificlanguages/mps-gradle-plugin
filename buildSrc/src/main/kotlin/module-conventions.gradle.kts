@@ -25,9 +25,6 @@ tasks.withType<Test>().configureEach {
         showCauses = true
         showStackTraces = true
     }
-    // TestKit builds use their own Gradle User Home, by default in the system temp directory. CI sets TESTKIT_DIR to
-    // a fixed directory so that it can cache the dependencies these builds download.
-    providers.environmentVariable("TESTKIT_DIR").orNull?.let { systemProperty("org.gradle.testkit.dir", it) }
 }
 
 dependencyLocking {

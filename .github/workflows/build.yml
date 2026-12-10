@@ -24,38 +24,11 @@ jobs:
           java-version: 17
       # Caches the Gradle User Home, including downloaded dependencies, between runs. Without it every job downloads all
       # dependencies again and Maven Central rate-limits the shared runners (HTTP 429). Nested TestKit builds in tests
-      # use their own Gradle User Home, whose downloaded dependencies the steps below cache.
+      # use their own Gradle User Home, which isn't cached: they download few files from Maven Central, and the MPS
+      # distributions and JBRs they download from the itemis repository take over 3 GB of the 10 GB Actions cache.
       - uses: gradle/actions/setup-gradle@v6
-      # The tests run nested TestKit builds in their own Gradle User Home, at TESTKIT_DIR. Only its downloaded
-      # dependencies are cached, without the lock files. Like setup-gradle, only pushes to the default branch write the
-      # cache and pull requests only read it. The key changes with the files that declare dependencies of the nested
-      # builds. publish.yml restores the same key.
-      - name: Set TestKit directory
-        shell: bash
-        run: echo "TESTKIT_DIR=$RUNNER_TEMP/testkit" >> "$GITHUB_ENV"
-      - name: Restore TestKit dependencies
-        id: testkit-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ${{ env.TESTKIT_DIR }}/caches/modules-2
-            !${{ env.TESTKIT_DIR }}/caches/modules-2/modules-2.lock
-            !${{ env.TESTKIT_DIR }}/caches/modules-2/gc.properties
-          key: testkit-modules-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/gradle.lockfile', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'subprojects/*/src/test/**/*.kt') }}
-          restore-keys: testkit-modules-${{ runner.os }}-
       - name: Build
         run: ./gradlew build
-      # Saves only after a successful build: a build that failed may have missed dependencies, and a cache entry is
-      # never updated once its key exists.
-      - name: Save TestKit dependencies
-        if: github.event_name == 'push' && steps.testkit-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ${{ env.TESTKIT_DIR }}/caches/modules-2
-            !${{ env.TESTKIT_DIR }}/caches/modules-2/modules-2.lock
-            !${{ env.TESTKIT_DIR }}/caches/modules-2/gc.properties
-          key: ${{ steps.testkit-cache.outputs.cache-primary-key }}
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7

@@ -63,7 +63,7 @@ jobs:
           java-version: 17
       # Caches the Gradle User Home, including downloaded dependencies, between runs. Without it every job downloads all
       # dependencies again and Maven Central rate-limits the shared runners (HTTP 429). This job runs no nested TestKit
-      # builds: the build logic tests use ProjectBuilder. The Build workflow caches the dependencies of TestKit builds.
+      # builds: the build logic tests use ProjectBuilder.
       - uses: gradle/actions/setup-gradle@v6
       - name: Check release versions
         run: ./gradlew :buildSrc:test checkReleaseVersions
