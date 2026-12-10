@@ -193,120 +193,37 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
     }
 
     /** The build model with the MPS build projects of [MpsBuildProject], which list the modules that belong to them. */
-    private fun buildModel(): String {
-        lastId = 0
-        return """
-            |<?xml version="1.0" encoding="UTF-8"?>
-            |<model ref="r:00000000-0000-0000-0000-000000000001($BUILD_SOLUTION)">
-            |  <persistence version="9" />
-            |  <registry>
-            |    <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">
-            |      <concept id="5617550519002745363" name="BuildProject" index="p">
-            |        <property id="5204048710541015587" name="internalBaseDirectory" index="ib" />
-            |        <property id="4915877860348071612" name="fileName" index="fn" />
-            |        <child id="6647099934206700656" name="plugins" index="pl" />
-            |        <child id="7389400916848080626" name="parts" index="pa" />
-            |      </concept>
-            |      <concept id="5481553824944787378" name="BuildSourceProjectRelativePath" index="b" />
-            |      <concept id="7321017245476976379" name="BuildRelativePath" index="rp">
-            |        <child id="7321017245477039051" name="compositePart" index="e" />
-            |      </concept>
-            |      <concept id="8618885170173601777" name="BuildCompositePath" index="c">
-            |        <property id="8618885170173601779" name="head" index="f" />
-            |        <child id="8618885170173601778" name="tail" index="g" />
-            |      </concept>
-            |      <concept id="927724900262033858" name="BuildSource_JavaOptions" index="jo">
-            |        <property id="6998860900671147996" name="javaLevel" index="jl" />
-            |      </concept>
-            |    </language>
-            |    <language id="ceab5195-25ea-4f22-9b92-103b95ca8c0c" name="jetbrains.mps.lang.core">
-            |      <concept id="1169194658468" name="INamedConcept" index="n">
-            |        <property id="1169194664001" name="name" index="nn" />
-            |      </concept>
-            |    </language>
-            |    <language id="0cf935df-4699-4e9c-a132-fa109541cba3" name="jetbrains.mps.build.mps">
-            |      <concept id="1500819558095907805" name="BuildMps_Group" index="gr">
-            |        <child id="1500819558095907806" name="modules" index="gm" />
-            |      </concept>
-            |      <concept id="322010710375871467" name="BuildMps_AbstractModule" index="am">
-            |        <child id="322010710375956261" name="path" index="ap" />
-            |      </concept>
-            |      <concept id="3189788309731840247" name="BuildMps_Solution" index="s" />
-            |      <concept id="3189788309731840248" name="BuildMps_Language" index="l" />
-            |      <concept id="4297162197620964123" name="BuildMps_GeneratorOptions" index="go">
-            |        <property id="4297162197620978190" name="parallel" index="g2" />
-            |        <property id="4297162197620978193" name="parallelThreads" index="g3" />
-            |      </concept>
-            |    </language>
-            |    <language id="3600cb0a-44dd-4a5b-9968-22924406419e" name="jetbrains.mps.build.mps.tests">
-            |      <concept id="4005526075820600484" name="BuildModuleTestsPlugin" index="tp" />
-            |    </language>
-            |  </registry>
-            |${MpsBuildProject.entries.joinToString("\n") { mpsBuildProject(it) }}
-            |</model>
-            |"""
-            .trimMargin()
-    }
+    private fun buildModel(): String =
+        """<?xml version="1.0" encoding="UTF-8"?>""" +
+            "\n" +
+            buildModelXml(
+                BUILD_SOLUTION,
+                MpsBuildProject.entries.map { mpsBuildProject ->
+                    val tests = mpsBuildProject == MpsBuildProject.TESTS
+                    BuildModelXml.MpsBuildProject(
+                        name = mpsBuildProject.buildName,
+                        baseDirectory = "../..",
+                        buildFile = mpsBuildProject.buildFile,
+                        modules =
+                            modules
+                                .filter { it.mpsBuildProject == mpsBuildProject }
+                                .map { module ->
+                                    val kind =
+                                        if (module.kind == Module.Kind.LANGUAGE)
+                                            BuildModelXml.ListedModule.Kind.LANGUAGE
+                                        else BuildModelXml.ListedModule.Kind.SOLUTION
+                                    BuildModelXml.ListedModule(module.name, kind, module.descriptor)
+                                },
+                        parallelThreads = TESTS_PARALLEL_THREADS.takeIf { tests },
+                        javaLevel = TESTS_JAVA_LEVEL.takeIf { tests },
+                        moduleTestsPlugin = tests,
+                    )
+                },
+            )
 
     /**
-     * The MPS build project [project], which lists the modules that belong to it. [MpsBuildProject.TESTS] also applies
-     * the module tests plugin and has generator and Java options.
-     */
-    private fun mpsBuildProject(project: MpsBuildProject): String {
-        val settings =
-            if (project != MpsBuildProject.TESTS) ""
-            else
-                """
-            |
-            |    <node concept="tp" id="${nextId()}" role="pl" />
-            |    <node concept="go" id="${nextId()}" role="pa">
-            |      <property role="g2" value="true" />
-            |      <property role="g3" value="$TESTS_PARALLEL_THREADS" />
-            |    </node>
-            |    <node concept="jo" id="${nextId()}" role="pa">
-            |      <property role="jl" value="$TESTS_JAVA_LEVEL" />
-            |    </node>"""
-                    .trimMargin()
-        val buildModules =
-            modules
-                .filter { it.mpsBuildProject == project }
-                .joinToString("\n") { module ->
-                    val concept = if (module.kind == Module.Kind.LANGUAGE) "l" else "s"
-                    val path = compositePath(module.descriptor.split('/'), role = "e")
-                    """
-            |      <node concept="$concept" id="${nextId()}" role="gm">
-            |        <property role="nn" value="${module.name}" />
-            |        <node concept="b" id="${nextId()}" role="ap">$path</node>
-            |      </node>"""
-                        .trimMargin()
-                }
-        return """
-            |  <node concept="p" id="${nextId()}">
-            |    <property role="nn" value="${project.buildName}" />
-            |    <property role="ib" value="../.." />
-            |    <property role="fn" value="${project.buildFile}" />$settings
-            |    <node concept="gr" id="${nextId()}" role="pa">
-            |      <property role="nn" value="modules" />
-            |$buildModules
-            |    </node>
-            |  </node>"""
-            .trimMargin()
-    }
-
-    /** A `BuildCompositePath` with [segments] in role [role], each further segment the tail of the one before. */
-    private fun compositePath(segments: List<String>, role: String): String {
-        val tail = if (segments.size > 1) compositePath(segments.drop(1), role = "g") else ""
-        val head = """<property role="f" value="${segments[0]}" />"""
-        return """<node concept="c" id="${nextId()}" role="$role">$head$tail</node>"""
-    }
-
-    private var lastId = 0
-
-    private fun nextId() = "n${++lastId}"
-
-    /**
-     * An MPS build project in the build model, which generates [buildFile] in the project directory, and the MPS build
-     * named [buildName] that the Gradle build declares for it.
+     * An MPS build project in the build model, whose Ant build script is [buildFile] in the project directory, and the
+     * MPS build named [buildName] that the Gradle build declares for it.
      */
     enum class MpsBuildProject(val buildName: String, val buildFile: String) {
         MAIN("main", "build.xml"),
