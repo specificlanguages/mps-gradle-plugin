@@ -299,11 +299,12 @@ computes it from the module descriptors. The modules are not built. A language t
 not come from the same Gradle project.
 
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
-projects, together with the modules of those projects that loading them needs: the modules that they depend on, the
-runtimes of the languages that they use, and the solutions of the devkits that export those languages. Nothing in those
-projects is built for this, only their bundled dependencies are resolved. The languages that those modules use are not
-loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are loaded
-in packaged form from the extracted libraries.
+projects, together with the modules of those projects that loading them needs: the modules that they depend on and the
+runtimes of the languages that they use. Of the solutions that devkits export, only those of devkits that a module
+descriptor refers to are loaded, because the devkits that models import aren't recorded in module descriptors. Nothing
+in those projects is built for this, only their bundled dependencies are resolved. The languages that those modules use
+are not loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are
+loaded in packaged form from the extracted libraries.
 
 Before making the build solutions, `generateBuildScripts` deletes the `source_gen`, `source_gen.caches` and
 `classes_gen` directories of the build solutions.

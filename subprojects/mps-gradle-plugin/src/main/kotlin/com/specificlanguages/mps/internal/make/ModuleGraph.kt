@@ -4,7 +4,6 @@ import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.buildSolutionDescriptors
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
-import com.specificlanguages.mps.modelparser.ModuleKind
 import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.model.ObjectFactory
@@ -43,8 +42,6 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     private val languageOfGenerator =
         this.modules.flatMap { language -> language.generators().map { it to language } }.toMap()
 
-    private val devkits = this.modules.filter { it.kind() == ModuleKind.DEVKIT }
-
     private val makeOrderEdges: Map<String, Set<String>> = this.modules.associate { it.id() to makeOrderEdgesOf(it) }
 
     /** The module that [file] describes, if the graph has it. */
@@ -58,8 +55,9 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
 
     /**
      * The modules that loading [roots] needs, transitively: their dependencies (other than those of scope `design` and
-     * `generate-into`), the runtimes of the languages they use, and the devkits that export a language they use, with
-     * the solutions that the devkits export. The runtimes of a language include those of the languages it extends and
+     * `generate-into`) and the runtimes of the languages they use. A devkit needs the solutions it exports and the
+     * devkits it extends. Devkits that the models of a module import aren't recorded in module descriptors, so they and
+     * the solutions they export are left out. The runtimes of a language include those of the languages it extends and
      * generates into. As in MPS, a language depends on the languages it extends but not on its generators, and a
      * generator depends on its language, the runtimes of its language and the generators whose templates it uses. The
      * reexport flag of dependencies doesn't count.
@@ -120,7 +118,6 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
             }
             for (language in next.usedLanguages()) {
                 pending.addAll(runtimesOf(language, external))
-                pending.addAll(devkits.filter { language in it.exportedLanguages() })
             }
         }
         val excludedSet = excluded.toSet()
@@ -191,13 +188,11 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
 
     /**
      * The edges of the make order from [module]: the modules of the graph that its descriptor (or those of its
-     * generators) refers to, whatever the kind of reference, and the devkits that export a language that it uses, since
-     * module descriptors don't record used devkits.
+     * generators) refers to, whatever the kind of reference.
      */
     private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<String> {
-        val parts = module.allModules()
         val referenced = buildList {
-            for (part in parts) {
+            for (part in module.allModules()) {
                 addAll(part.dependencies())
                 addAll(part.usedLanguages())
                 addAll(part.extendedLanguages())
@@ -207,9 +202,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
                 addAll(part.extendedDevKits())
             }
         }
-        val usedLanguages = parts.flatMap { it.usedLanguages() }.toSet()
-        val usedDevkits = devkits.filter { it.exportedLanguages().any(usedLanguages::contains) }
-        return (referenced.mapNotNull { module(it) } + usedDevkits).map { it.id() }.filter { it != module.id() }.toSet()
+        return referenced.mapNotNull { module(it) }.map { it.id() }.filter { it != module.id() }.toSet()
     }
 
     companion object {

@@ -53,14 +53,29 @@ class ModuleGraphTest {
     }
 
     @Test
-    fun `the runtime closure has the devkits that export a used language, with their exported solutions`() {
+    fun `the runtime closure leaves out devkits that export a used language`() {
         val user = solution("user", "1", usedLanguages = listOf("lang"))
         val lang = language("lang", "lang")
         val kit = devkit("kit", "kit", exportedLanguages = listOf("lang"), exportedSolutions = listOf("plan"))
         val plan = solution("plan", "plan")
         val graph = graph(user, lang, kit, plan)
 
-        assertEquals(listOf(kit, plan).sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+    }
+
+    @Test
+    fun `a devkit needs the solutions it exports and the devkits it extends`() {
+        val user = solution("user", "1", dependencies = listOf("kit"))
+        val kit = devkit("kit", "kit", exportedSolutions = listOf("plan"), extended = listOf("base-kit"))
+        val plan = solution("plan", "plan")
+        val baseKit = devkit("base-kit", "base-kit", exportedSolutions = listOf("base-plan"))
+        val basePlan = solution("base-plan", "base-plan")
+        val graph = graph(user, kit, plan, baseKit, basePlan)
+
+        assertEquals(
+            listOf(kit, plan, baseKit, basePlan).sorted(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+        )
     }
 
     @Test
@@ -107,18 +122,6 @@ class ModuleGraphTest {
             listOf(lang, base, runtime, helper, templates, templatesRuntime).sorted(),
             graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
         )
-    }
-
-    @Test
-    fun `the runtime closure leaves out devkits that export no used language`() {
-        val user = solution("user", "1", usedLanguages = listOf("lang"))
-        val lang = language("lang", "lang")
-        val other = language("other", "other")
-        val kit = devkit("kit", "kit", exportedLanguages = listOf("other"), exportedSolutions = listOf("plan"))
-        val plan = solution("plan", "plan")
-        val graph = graph(user, lang, other, kit, plan)
-
-        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
     }
 
     @Test
@@ -273,11 +276,15 @@ class ModuleGraphTest {
         id: String,
         exportedLanguages: List<String> = emptyList(),
         exportedSolutions: List<String> = emptyList(),
+        extended: List<String> = emptyList(),
     ): File =
         write(
             "$name/$name.devkit",
             """
             <dev-kit name="$name" uuid="$id">
+              <extendedDevKits>
+                ${extended.joinToString("") { "<extendedDevKit>$it($it)</extendedDevKit>" }}
+              </extendedDevKits>
               ${exportedLanguages.joinToString("") { """<exported-language name="$it($it)" />""" }}
               <exported-solutions>
                 ${exportedSolutions.joinToString("") { "<exported-solution>$it($it)</exported-solution>" }}

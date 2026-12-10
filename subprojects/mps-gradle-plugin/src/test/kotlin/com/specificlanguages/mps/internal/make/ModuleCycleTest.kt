@@ -100,7 +100,8 @@ class ModuleCycleTest {
                                 javaCompile = null,
                                 exportedLanguages = listOf("lang"),
                             ),
-                            module("user", dependencies = listOf("lib"), usedLanguages = listOf("lang")),
+                            // The devkit is loaded because the descriptor of user refers to it.
+                            module("user", dependencies = listOf("lib", "kit"), usedLanguages = listOf("lang")),
                         )
                 )
             )
@@ -174,7 +175,7 @@ class ModuleCycleTest {
     }
 
     @Test
-    fun `make tasks load the devkits that export a language that their modules use`() {
+    fun `make tasks don't load devkits that export a language that their modules use`() {
         val cycles =
             planModuleCycles(
                 mapOf(
@@ -195,7 +196,7 @@ class ModuleCycleTest {
             )
 
         assertEquals(listOf("make_lang", "make_plan", "make_user"), cycles.taskNames().sorted())
-        assertEquals(setOf("lang", "kit", "plan"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
+        assertEquals(setOf("lang"), cycles.cycle("make_user").dependencies.map { it.name() }.toSet())
     }
 
     @Test
