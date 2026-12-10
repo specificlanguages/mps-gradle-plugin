@@ -17,9 +17,12 @@ internal typealias FileReader = (File) -> ByteArray?
 internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readBytes() else null }
 
 /**
- * The **own modules** of a **Gradle project** and the dependencies between them. A language counts with its generators:
- * a reference to a generator is one to its language. The dependencies of **external modules** are not part of the
- * graph.
+ * The **own modules** of a **Gradle project** and the dependencies between them. The dependencies of **external
+ * modules** are not part of the graph.
+ *
+ * Generators are described in the descriptors of their languages. In the closures, a generator is a module of its own,
+ * as in MPS: a language doesn't need its generators, a generator needs its language. In the results and in the make
+ * order, a generator counts as part of its language.
  *
  * Three queries are available:
  * - [runtimeClosure]: the modules that loading modules needs, like MPS's dependencies of kind `EXECUTE` but without
@@ -33,8 +36,12 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
 
     private val modulesByFile = this.modules.associateBy { key(it.file().toFile()) }
 
-    /** Modules by their ID and the IDs of their generators. */
-    private val modulesById = this.modules.flatMap { module -> module.allModules().map { it.id() to module } }.toMap()
+    /** Modules and generators by their ID. */
+    private val modulesAndGeneratorsById = this.modules.flatMap { it.allModules() }.associateBy { it.id() }
+
+    /** The languages of generators. */
+    private val languageOfGenerator =
+        this.modules.flatMap { language -> language.generators().map { it to language } }.toMap()
 
     private val devkits = this.modules.filter { it.kind() == ModuleKind.DEVKIT }
 
@@ -44,7 +51,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
 
     /** The module with the ID [id], or whose generator has it, if the graph has it. */
-    fun module(id: String): ModuleDescriptor? = modulesById[id]
+    fun module(id: String): ModuleDescriptor? = modulesAndGeneratorsById[id]?.let { languageOfGenerator[it] ?: it }
 
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
     fun modulesOf(files: Collection<File>): List<ModuleDescriptor> = files.mapNotNull(::module).distinct()
@@ -53,35 +60,37 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
      * The modules that loading [roots] needs, transitively: their dependencies (other than those of scope `design` and
      * `generate-into`), the runtimes of the languages they use, and the devkits that export a language they use, with
      * the solutions that the devkits export. The runtimes of a language include those of the languages it extends and
-     * generates into. As in MPS, a language depends on the languages it extends, and its generators on its runtimes and
-     * on the generators whose templates they use. The reexport flag of dependencies doesn't count.
+     * generates into. As in MPS, a language depends on the languages it extends but not on its generators, and a
+     * generator depends on its language, the runtimes of its language and the generators whose templates it uses. The
+     * reexport flag of dependencies doesn't count.
      */
     fun runtimeClosure(roots: Collection<ModuleDescriptor>): ModuleClosure = closure(roots, roots)
 
     /**
-     * The modules that generating [roots] needs besides [roots]: their [runtimeClosure], and the languages they use
-     * with the languages these extend, their generators, and the [runtimeClosure] of those. The languages that the
-     * generators use and the generators whose templates they use are followed the same way.
+     * The modules that generating [roots] needs besides [roots]: the [runtimeClosure] of [roots] and their generators,
+     * and the languages they use with the languages these extend, their generators, and the [runtimeClosure] of those.
+     * The languages that the generators use and the generators whose templates they use are followed the same way.
      *
      * Languages engaged on generation are left out: they are declared in models, not in module descriptors.
      */
     fun generationClosure(roots: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<String>()
-        val languages = linkedSetOf<ModuleDescriptor>()
+        val languagesAndGenerators = linkedSetOf<ModuleDescriptor>()
         val pending = ArrayDeque(roots.flatMap { it.allModules() }.flatMap { it.usedLanguages() })
         val seen = mutableSetOf<String>()
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!seen.add(id)) continue
-            val language = module(id)
-            if (language == null) {
-                external.add(id)
-            } else {
-                languages.add(language)
-                pending.addAll(language.extendedLanguages())
-                for (generator in language.generators()) {
-                    pending.addAll(generator.usedLanguages())
-                    pending.addAll(generator.externalTemplateGenerators())
+            val module = modulesAndGeneratorsById[id]
+            when {
+                module == null -> external.add(id)
+                module in languageOfGenerator -> {
+                    languagesAndGenerators.add(module)
+                    pending.addAll(module.usedLanguages() + module.externalTemplateGenerators())
+                }
+                else -> {
+                    languagesAndGenerators.add(module)
+                    pending.addAll(module.extendedLanguages() + module.generators().map { it.id() })
                 }
             }
         }
@@ -90,11 +99,14 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
         // compiled against the dependencies and the runtimes of the languages that the roots use. The runtime closure
         // of the roots holds more than that, for example the runtimes needed only to run the dependencies, but it is
         // computed anyway for the languages, so the roots are added to its start for simplicity.
-        val closure = closure(roots + languages, roots)
+        val closure = closure(roots.flatMap { it.allModules() } + languagesAndGenerators, roots)
         return ModuleClosure(closure.modules, closure.external + external)
     }
 
-    /** The modules that [start] need at runtime, and [start] itself, without [excluded]. */
+    /**
+     * The modules that [start] (modules and generators) need at runtime, and [start] itself, without [excluded].
+     * Generators are replaced by their languages.
+     */
     private fun closure(start: Collection<ModuleDescriptor>, excluded: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<String>()
         val reached = linkedSetOf<ModuleDescriptor>()
@@ -103,33 +115,37 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
             val next = pending.removeFirst()
             if (!reached.add(next)) continue
             for (id in runtimeNeeds(next)) {
-                val needed = module(id)
+                val needed = modulesAndGeneratorsById[id]
                 if (needed == null) external.add(id) else pending.add(needed)
             }
-            for (language in next.allModules().flatMap { it.usedLanguages() }) {
+            for (language in next.usedLanguages()) {
                 pending.addAll(runtimesOf(language, external))
                 pending.addAll(devkits.filter { language in it.exportedLanguages() })
             }
         }
         val excludedSet = excluded.toSet()
-        return ModuleClosure(reached.filter { it !in excludedSet }.sortedBy { it.file() }, external)
+        val modules = reached.map { languageOfGenerator[it] ?: it }.distinct().filter { it !in excludedSet }
+        return ModuleClosure(modules.sortedBy { it.file() }, external)
     }
 
     /**
-     * The IDs of the modules that [module] (with its generators) refers to and needs at runtime. A language needs the
-     * languages it extends; a generator needs the runtimes of its language and the generators whose templates it uses.
+     * The IDs of the modules that [module] (a module or a generator) refers to and needs at runtime, as MPS declares
+     * them. A language needs the languages it extends, not its generators. A generator needs its language, the runtimes
+     * of its language and the generators whose templates it uses.
      */
     private fun runtimeNeeds(module: ModuleDescriptor): List<String> {
-        val generatorNeeds = module.generators().flatMap { it.externalTemplateGenerators() + module.runtimes() }
+        val language = languageOfGenerator[module]
         return buildList {
             addAll(module.extendedLanguages())
-            addAll(generatorNeeds)
-            for (part in module.allModules()) {
-                val excluded = (part.designDependencies() + part.generateIntoDependencies()).toSet()
-                part.dependencies().filterNotTo(this) { it in excluded }
-                addAll(part.exportedSolutions())
-                addAll(part.extendedDevKits())
+            if (language != null) {
+                add(language.id())
+                addAll(language.runtimes())
+                addAll(module.externalTemplateGenerators())
             }
+            val excluded = (module.designDependencies() + module.generateIntoDependencies()).toSet()
+            module.dependencies().filterNotTo(this) { it in excluded }
+            addAll(module.exportedSolutions())
+            addAll(module.extendedDevKits())
         }
     }
 

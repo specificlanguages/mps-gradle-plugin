@@ -42,13 +42,14 @@ class ModuleGraphTest {
 
     @Test
     fun `the runtime closure leaves out design and generate-into dependencies`() {
+        val user = solution("user", "1", dependencies = listOf("lang-generator"))
         val lang =
             language("lang", "lang", generateInto = listOf("target"), generatorDesign = listOf("other-generator"))
         val target = language("target", "target")
         val other = language("other", "other")
-        val graph = graph(lang, target, other)
+        val graph = graph(user, lang, target, other)
 
-        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(lang))).files())
+        assertEquals(listOf(lang), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
     }
 
     @Test
@@ -63,7 +64,7 @@ class ModuleGraphTest {
     }
 
     @Test
-    fun `a language needs the languages it extends, and its generators its runtimes and external templates`() {
+    fun `a language needs the languages it extends, but not the modules that its generators need`() {
         val user = solution("user", "1", dependencies = listOf("lang"))
         val lang =
             language(
@@ -71,15 +72,39 @@ class ModuleGraphTest {
                 "lang",
                 runtimes = listOf("rt"),
                 extended = listOf("base"),
+                generatorDependencies = listOf("helper"),
                 generatorExternalTemplates = listOf("templates-generator"),
             )
         val base = language("base", "base")
         val runtime = solution("rt", "rt")
+        val helper = solution("helper", "helper")
         val templates = language("templates", "templates")
-        val graph = graph(user, lang, base, runtime, templates)
+        val graph = graph(user, lang, base, runtime, helper, templates)
+
+        assertEquals(listOf(lang, base).sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+    }
+
+    @Test
+    fun `a generator needs its language, the runtimes of the language, its dependencies and external templates`() {
+        val user = solution("user", "1", dependencies = listOf("lang-generator"))
+        val lang =
+            language(
+                "lang",
+                "lang",
+                runtimes = listOf("rt"),
+                extended = listOf("base"),
+                generatorDependencies = listOf("helper"),
+                generatorExternalTemplates = listOf("templates-generator"),
+            )
+        val base = language("base", "base")
+        val runtime = solution("rt", "rt")
+        val helper = solution("helper", "helper")
+        val templates = language("templates", "templates", runtimes = listOf("templates-rt"))
+        val templatesRuntime = solution("templates-rt", "templates-rt")
+        val graph = graph(user, lang, base, runtime, helper, templates, templatesRuntime)
 
         assertEquals(
-            listOf(lang, base, runtime, templates).sorted(),
+            listOf(lang, base, runtime, helper, templates, templatesRuntime).sorted(),
             graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
         )
     }
@@ -156,6 +181,23 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `the generation closure of a language has the modules that its generators need`() {
+        val lang =
+            language(
+                "lang",
+                "lang",
+                generatorDependencies = listOf("helper"),
+                generatorExternalTemplates = listOf("templates-generator"),
+            )
+        val helper = solution("helper", "helper")
+        val templates = language("templates", "templates")
+        val graph = graph(lang, helper, templates)
+
+        assertEquals(listOf(helper, templates).sorted(), graph.generationClosure(graph.modulesOf(listOf(lang))).files())
+        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(lang))).files())
+    }
+
+    @Test
     fun `a closure has each module once and never a root`() {
         val build = solution("build", "1", dependencies = listOf("2", "3"))
         val otherBuild = solution("other-build", "2", dependencies = listOf("1", "3"))
@@ -163,15 +205,6 @@ class ModuleGraphTest {
         val graph = graph(build, otherBuild, runtime)
 
         assertEquals(listOf(runtime), graph.runtimeClosure(graph.modulesOf(listOf(build, otherBuild))).files())
-    }
-
-    @Test
-    fun `a dependency on a generator is one on its language`() {
-        val user = solution("user", "1", dependencies = listOf("lang-generator"))
-        val lang = language("lang", "lang")
-        val graph = graph(user, lang)
-
-        assertEquals(listOf(lang), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
     }
 
     @Test
