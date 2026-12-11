@@ -26,6 +26,6 @@ internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
     return (sources + classes + plainText + documentation + tests).distinct()
 }
 
-/** [outputDirectoriesOf] each of [modules] and their generators, in that order and without duplicates. */
+/** [outputDirectoriesOf] each of [modules], in that order and without duplicates. */
 internal fun outputDirectoriesOf(modules: Collection<ModuleDescriptor>): List<File> =
-    modules.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf).map { it.toFile() }.distinct()
+    modules.flatMap(::outputDirectoriesOf).map { it.toFile() }.distinct()

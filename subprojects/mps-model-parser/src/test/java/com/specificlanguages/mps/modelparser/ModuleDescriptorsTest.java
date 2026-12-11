@@ -83,8 +83,10 @@ class ModuleDescriptorsTest {
                 </language>
                 """;
 
-        ModuleDescriptor language = parse(file, content);
+        List<ModuleDescriptor> modules = parseAll(file, content);
+        ModuleDescriptor language = modules.get(0);
 
+        assertEquals(2, modules.size());
         assertEquals(ModuleKind.LANGUAGE, language.kind());
         assertEquals("sample.lang", language.name());
         assertEquals(new ModuleId("11111111-1111-1111-1111-111111111111"), language.id());
@@ -107,8 +109,12 @@ class ModuleDescriptorsTest {
                 language.modelRootDirectories());
         assertNull(language.testsFacet());
 
-        ModuleDescriptor generator = language.generators().get(0);
-        assertEquals(List.of(language, generator), language.allModules());
+        assertNull(language.sourceLanguage());
+
+        ModuleDescriptor generator = modules.get(1);
+        assertEquals(List.of(generator.id()), language.generators());
+        assertEquals(language.id(), generator.sourceLanguage());
+        assertEquals(List.of(), generator.generators());
         assertEquals(ModuleKind.GENERATOR, generator.kind());
         assertEquals("sample.lang.generator", generator.name());
         assertEquals(file, generator.file());
@@ -150,13 +156,13 @@ class ModuleDescriptorsTest {
                 </language>
                 """;
 
-        ModuleDescriptor language = parse(file, content);
+        List<ModuleDescriptor> modules = parseAll(file, content);
 
         Path directory = file.getParent();
-        ModuleDescriptor g2 = language.generators().get(0);
+        ModuleDescriptor g2 = modules.get(1);
         assertEquals(directory.resolve("gen2/source_gen"), g2.outputRoot());
         assertEquals(directory.resolve("gen2/classes_gen"), Objects.requireNonNull(g2.javaFacet()).classesDirectory());
-        ModuleDescriptor g3 = language.generators().get(1);
+        ModuleDescriptor g3 = modules.get(2);
         assertNull(g3.outputRoot());
         // A Java facet without attributes and children gets the default classes directory of MPS.
         assertEquals(directory.resolve("classes_gen"), Objects.requireNonNull(g3.javaFacet()).classesDirectory());
@@ -364,7 +370,12 @@ class ModuleDescriptorsTest {
                 () -> ModuleDescriptors.readProjectModulePaths(Path.of("modules.xml"), content));
     }
 
+    /** The module that the descriptor {@code content} describes, without the generators of a language. */
     private static ModuleDescriptor parse(Path file, String content) {
+        return parseAll(file, content).get(0);
+    }
+
+    private static List<ModuleDescriptor> parseAll(Path file, String content) {
         return ModuleDescriptors.parse(file, content.getBytes(StandardCharsets.UTF_8));
     }
 }

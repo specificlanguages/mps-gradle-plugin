@@ -18,10 +18,14 @@ import org.junit.jupiter.api.Test
 class MakeTaskFilesTest {
     private val projectDirectory = Path.of("/project").toAbsolutePath().toFile()
 
-    private fun parse(path: String, xml: String): ModuleDescriptor =
+    /** The modules of a descriptor: the module, followed by the generators of a language. */
+    private fun parse(path: String, xml: String): List<ModuleDescriptor> =
         ModuleDescriptors.parse(projectDirectory.resolve(path).toPath(), xml.trimIndent().toByteArray())
 
-    /** A language with models in `models`, a Java library, and a generator with templates in `generator/templates`. */
+    /**
+     * A language with models in `models` and a Java library, followed by its generator with templates in
+     * `generator/templates`.
+     */
     private val language =
         parse(
             "languages/l/l.mpl",
@@ -74,26 +78,26 @@ class MakeTaskFilesTest {
 
     @Test
     fun `the descriptors of the modules to make and of the modules to load are inputs`() {
-        val files = makeTaskFiles(listOf(solution), listOf(language, language))
+        val files = makeTaskFiles(solution, language + language)
 
         assertEquals(listOf(solutionDirectory.resolve("s.msd")), files.moduleDescriptors)
         assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.modulesToLoad)
     }
 
     @Test
-    fun `the model roots and Java libraries of a module and its generators are its sources`() {
-        val files = makeTaskFiles(listOf(language), emptyList())
+    fun `the model roots and Java libraries of a module are its sources`() {
+        val files = makeTaskFiles(language, emptyList())
 
         assertEquals(
             listOf(
                 ModuleSourceFiles(
                     ModuleId("11111111-1111-1111-1111-111111111111"),
-                    listOf(
-                        languageDirectory.resolve("models"),
-                        languageDirectory.resolve("lib/library.jar"),
-                        languageDirectory.resolve("generator/templates"),
-                    ),
-                )
+                    listOf(languageDirectory.resolve("models"), languageDirectory.resolve("lib/library.jar")),
+                ),
+                ModuleSourceFiles(
+                    ModuleId("22222222-2222-2222-2222-222222222222"),
+                    listOf(languageDirectory.resolve("generator/templates")),
+                ),
             ),
             files.moduleSources,
         )
@@ -101,17 +105,17 @@ class MakeTaskFilesTest {
 
     @Test
     fun `other files in the module directory, such as icons, are not inputs`() {
-        val files = makeTaskFiles(listOf(language), emptyList())
+        val files = makeTaskFiles(language, emptyList())
 
         val icon = languageDirectory.resolve("icons/concept.png")
-        val locations = files.moduleSources.single().locations
+        val locations = files.moduleSources.flatMap { it.locations }
         assertTrue(locations.isNotEmpty())
         assertFalse(locations.any { icon.startsWith(it) })
     }
 
     @Test
     fun `the directories that MPS writes for a language and its generators are outputs`() {
-        val files = makeTaskFiles(listOf(language), emptyList())
+        val files = makeTaskFiles(language, emptyList())
 
         assertEquals(
             listOf(
@@ -128,10 +132,10 @@ class MakeTaskFilesTest {
 
     @Test
     fun `the modules to load contribute sources and outputs as inputs, and only the modules to make have outputs`() {
-        val files = makeTaskFiles(listOf(solution), listOf(language))
+        val files = makeTaskFiles(solution, language)
 
         assertEquals(
-            listOf(ModuleId("11111111-1111-1111-1111-111111111111")),
+            listOf(ModuleId("11111111-1111-1111-1111-111111111111"), ModuleId("22222222-2222-2222-2222-222222222222")),
             files.dependencySources.map { it.moduleId },
         )
         assertEquals(

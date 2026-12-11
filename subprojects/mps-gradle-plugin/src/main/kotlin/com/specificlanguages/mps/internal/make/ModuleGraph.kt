@@ -27,17 +27,21 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
  * - [stronglyConnectedComponents] and [reachableFrom]: the order in which modules are made.
  */
 internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
-    /** The modules of the graph, without generators, which are part of their languages. */
-    val modules: List<ModuleDescriptor> = modules.distinct()
+    /** All modules of the graph by their ID, generators included. */
+    private val modulesById = modules.associateBy { it.id() }
+
+    /** The modules of the graph other than generators, which are made with their languages. */
+    val modules: List<ModuleDescriptor> = modules.filter { it.sourceLanguage() == null }.distinct()
 
     private val modulesByFile = this.modules.associateBy { key(it.file().toFile()) }
 
-    /** Modules and generators by their ID. */
-    private val modulesAndGeneratorsById = this.modules.flatMap { it.allModules() }.associateBy { it.id() }
+    /** The generators of the languages of the graph. */
+    val generatorsOfLanguage: Map<ModuleDescriptor, List<ModuleDescriptor>> =
+        this.modules.associateWith { language -> language.generators().mapNotNull(modulesById::get) }
 
     /** The languages of generators. */
     private val languageOfGenerator =
-        this.modules.flatMap { language -> language.generators().map { it to language } }.toMap()
+        generatorsOfLanguage.flatMap { (language, generators) -> generators.map { it to language } }.toMap()
 
     private val makeOrderEdges: Map<ModuleId, Set<ModuleId>> =
         this.modules.associate { it.id() to makeOrderEdgesOf(it) }
@@ -46,7 +50,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
 
     /** The module with the ID [id], or whose generator has it, if the graph has it. */
-    fun module(id: ModuleId): ModuleDescriptor? = modulesAndGeneratorsById[id]?.let { languageOfGenerator[it] ?: it }
+    fun module(id: ModuleId): ModuleDescriptor? = modulesById[id]?.let { languageOfGenerator[it] ?: it }
 
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
     fun modulesOf(files: Collection<File>): List<ModuleDescriptor> = files.mapNotNull(::module).distinct()
@@ -72,12 +76,12 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     fun generationClosure(roots: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<ModuleId>()
         val languagesAndGenerators = linkedSetOf<ModuleDescriptor>()
-        val pending = ArrayDeque(roots.flatMap { it.allModules() }.flatMap { it.usedLanguages() })
+        val pending = ArrayDeque(withGenerators(roots).flatMap { it.usedLanguages() })
         val seen = mutableSetOf<ModuleId>()
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!seen.add(id)) continue
-            val module = modulesAndGeneratorsById[id]
+            val module = modulesById[id]
             when {
                 module == null -> external.add(id)
                 module in languageOfGenerator -> {
@@ -86,7 +90,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
                 }
                 else -> {
                     languagesAndGenerators.add(module)
-                    pending.addAll(module.extendedLanguages() + module.generators().map { it.id() })
+                    pending.addAll(module.extendedLanguages() + module.generators())
                 }
             }
         }
@@ -95,7 +99,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
         // compiled against the dependencies and the runtimes of the languages that the roots use. The runtime closure
         // of the roots holds more than that, for example the runtimes needed only to run the dependencies, but it is
         // computed anyway for the languages, so the roots are added to its start for simplicity.
-        val closure = closure(roots.flatMap { it.allModules() } + languagesAndGenerators, roots)
+        val closure = closure(withGenerators(roots) + languagesAndGenerators, roots)
         return ModuleClosure(closure.modules, closure.external + external)
     }
 
@@ -111,7 +115,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
             val next = pending.removeFirst()
             if (!reached.add(next)) continue
             for (id in runtimeNeeds(next)) {
-                val needed = modulesAndGeneratorsById[id]
+                val needed = modulesById[id]
                 if (needed == null) external.add(id) else pending.add(needed)
             }
             for (language in next.usedLanguages()) {
@@ -215,7 +219,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
 
         val ignored = mutableSetOf<ModuleId>()
         val referenced = buildList {
-            for (part in module.allModules()) {
+            for (part in withGenerators(listOf(module))) {
                 addAll(part.extendedLanguages())
                 addAll(part.dependencies())
                 addAll(part.externalTemplateGenerators())
@@ -241,13 +245,19 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
                 descriptors
                     .map { it.absoluteFile.normalize() }
                     .distinctBy(::key)
-                    .mapNotNull { file -> read(file)?.let { ModuleDescriptors.parse(file.toPath(), it) } }
+                    .flatMap { file -> read(file)?.let { ModuleDescriptors.parse(file.toPath(), it) }.orEmpty() }
             )
 
         /** Identifies the file, also through symbolic links. */
         private fun key(file: File): File = file.canonicalFile
     }
 }
+
+/** [modules], each followed by the generators of a language. */
+internal fun ModuleGraph.withGenerators(modules: Collection<ModuleDescriptor>): List<ModuleDescriptor> =
+    modules.flatMap {
+        listOf(it) + generatorsOfLanguage[it].orEmpty()
+    }
 
 /**
  * The modules in a closure computed by [ModuleGraph]: [modules] are those of the graph, sorted by descriptor file, and

@@ -24,12 +24,13 @@ Other persistence versions and the binary and file-per-root formats are not supp
 
 ## Module descriptors
 
-`ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a
-`ModuleDescriptor`, with the generators of a language. Module references are kept as module IDs, and `${module}` is
-expanded in paths. Model roots and Java libraries under other path macros are left out. The output root
-(`generatorOutputPath`) and the classes directory get the defaults of MPS when the descriptor doesn't set them.
-`ModuleDescriptors.readProjectModulePaths` reads the module descriptor paths listed in a project's `.mps/modules.xml`,
-resolved against the project directory, the parent of `.mps`.
+`ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a list of
+`ModuleDescriptor`s: the module, followed by the generators of a language, each a module of its own. Module references
+are kept as module IDs, also between a language and its generators, and `${module}` is expanded in paths. Model roots
+and Java libraries under other path macros are left out. The output root (`generatorOutputPath`) and the classes
+directory get the defaults of MPS when the descriptor doesn't set them. `ModuleDescriptors.readProjectModulePaths` reads
+the module descriptor paths listed in a project's `.mps/modules.xml`, resolved against the project directory, the parent
+of `.mps`.
 
 ## Build projects
 

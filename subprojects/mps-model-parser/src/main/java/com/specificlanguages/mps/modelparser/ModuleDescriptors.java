@@ -21,11 +21,11 @@ public final class ModuleDescriptors {
     }
 
     /**
-     * Parses the module descriptor at {@code file}.
+     * Parses the module descriptor at {@code file}: the module, followed by the generators of a language.
      *
      * @throws MpsFileFormatException if the file is not an MPS module descriptor
      */
-    public static ModuleDescriptor parse(Path file) {
+    public static List<ModuleDescriptor> parse(Path file) {
         try {
             return parse(file, Files.readAllBytes(file));
         } catch (IOException e) {
@@ -34,17 +34,18 @@ public final class ModuleDescriptors {
     }
 
     /**
-     * Parses {@code content}, the module descriptor at {@code file}. Paths in the descriptor are resolved against the
-     * directory of {@code file}.
+     * Parses {@code content}, the module descriptor at {@code file}: the module, followed by the generators of a
+     * language. Paths in the descriptor are resolved against the directory of {@code file}.
      *
      * @throws MpsFileFormatException if the content is not an MPS module descriptor
      */
-    public static ModuleDescriptor parse(Path file, byte[] content) {
+    public static List<ModuleDescriptor> parse(Path file, byte[] content) {
         Element root = Xml.parse(content, file.toString()).getDocumentElement();
         return switch (root.getTagName()) {
-            case "language" -> readModule(root, file, ModuleKind.LANGUAGE, root.getAttribute("namespace"));
-            case "solution" -> readModule(root, file, ModuleKind.SOLUTION, root.getAttribute("name"));
-            case "dev-kit" -> new ModuleDescriptor(
+            case "language" -> readLanguage(root, file);
+            case "solution" -> List.of(readModule(root, file, ModuleKind.SOLUTION, root.getAttribute("name"), null,
+                    List.of()));
+            case "dev-kit" -> List.of(new ModuleDescriptor(
                     ModuleKind.DEVKIT,
                     root.getAttribute("name"),
                     new ModuleId(root.getAttribute("uuid")),
@@ -67,7 +68,8 @@ public final class ModuleDescriptors {
                             .collect(Collectors.toList()),
                     moduleIds(root, "exported-solutions", "exported-solution"),
                     moduleIds(root, "extendedDevKits", "extendedDevKit"),
-                    null);
+                    null,
+                    null));
             default -> throw new MpsFileFormatException(
                     file + " is not an MPS module descriptor (root element <" + root.getTagName() + ">)");
         };
@@ -116,7 +118,40 @@ public final class ModuleDescriptors {
         return result;
     }
 
-    private static ModuleDescriptor readModule(Element element, Path file, ModuleKind kind, String name) {
+    /** A language and its generators, each a module of its own. */
+    private static List<ModuleDescriptor> readLanguage(Element element, Path file) {
+        ModuleId id = new ModuleId(element.getAttribute("uuid"));
+        List<ModuleDescriptor> generators = Xml.grandchildElements(element, "generators", "generator").stream()
+                .map(generator -> {
+                    String namespace = generator.getAttribute("namespace");
+                    return readModule(
+                            generator,
+                            file,
+                            ModuleKind.GENERATOR,
+                            namespace.isEmpty() ? generator.getAttribute("name") : namespace,
+                            id,
+                            List.of());
+                })
+                .toList();
+        List<ModuleDescriptor> result = new ArrayList<>(1 + generators.size());
+        result.add(readModule(
+                element,
+                file,
+                ModuleKind.LANGUAGE,
+                element.getAttribute("namespace"),
+                null,
+                generators.stream().map(ModuleDescriptor::id).toList()));
+        result.addAll(generators);
+        return result;
+    }
+
+    private static ModuleDescriptor readModule(
+            Element element,
+            Path file,
+            ModuleKind kind,
+            String name,
+            @Nullable ModuleId sourceLanguage,
+            List<ModuleId> generators) {
         Path moduleDirectory = Objects.requireNonNull(file.getParent(), "parent of file");
 
         String outputPath = element.hasAttribute("generatorOutputPath")
@@ -177,17 +212,6 @@ public final class ModuleDescriptors {
             }
         }
 
-        List<ModuleDescriptor> generators = Xml.grandchildElements(element, "generators", "generator").stream()
-                .map(generator -> {
-                    String namespace = generator.getAttribute("namespace");
-                    return readModule(
-                            generator,
-                            file,
-                            ModuleKind.GENERATOR,
-                            namespace.isEmpty() ? generator.getAttribute("name") : namespace);
-                })
-                .collect(Collectors.toList());
-
         return new ModuleDescriptor(
                 kind,
                 name,
@@ -214,7 +238,8 @@ public final class ModuleDescriptors {
                 List.of(),
                 List.of(),
                 List.of(),
-                outputRoot);
+                outputRoot,
+                sourceLanguage);
     }
 
     private static JavaFacet readJavaFacet(Element facet, Path moduleDirectory) {

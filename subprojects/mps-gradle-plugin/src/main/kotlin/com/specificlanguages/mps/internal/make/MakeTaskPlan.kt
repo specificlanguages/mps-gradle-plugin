@@ -73,7 +73,7 @@ internal class BuildSolutionMakeTaskPlan(
         val closure = graph.runtimeClosure(publishedModules)
         return descriptors +
             closure.files +
-            (publishedModules + closure.modules).flatMap { sourcesOf(it).locations }.distinct()
+            graph.withGenerators(publishedModules + closure.modules).flatMap { sourcesOf(it).locations }.distinct()
     }
 }
 
@@ -153,7 +153,10 @@ private fun readModuleGraph(builds: List<ResolvedMpsBuild>, mpsBuildProjects: Mp
                 }
             }
             .filter { buildSolutionGraph.module(it) == null }
-    return ModuleGraph(buildSolutionGraph.modules + ModuleGraph.read(listedModules, mpsBuildProjects.read).modules)
+    val listedGraph = ModuleGraph.read(listedModules, mpsBuildProjects.read)
+    return ModuleGraph(
+        buildSolutionGraph.withGenerators(buildSolutionGraph.modules) + listedGraph.withGenerators(listedGraph.modules)
+    )
 }
 
 /**
@@ -172,7 +175,7 @@ private fun planBuildSolutionMakeTask(
             .modulesOf(builds.filter { it.buildFile != null }.map { it.buildSolutionDescriptor })
             .flatMap(mpsBuildProjects::of)
     val files =
-        makeTaskFiles(buildSolutions, graph.generationClosure(buildSolutions).modules)
+        makeTaskFiles(buildSolutions, graph.withGenerators(graph.generationClosure(buildSolutions).modules))
             .copy(
                 moduleDescriptors = descriptors,
                 dependencyOutputs = emptyList(),
@@ -193,8 +196,8 @@ private fun planModuleCycleMakeTasks(
     val buildOf = mpsBuildsOfListedModules(buildProjects, graph)
     val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
     val modulesById = graph.modules.associateBy { it.id() }
-    val madeIds = buildOf.keys.filter { it !in buildSolutionIds && modulesById.getValue(it).isMade() }.toSet()
-    checkOutputsOutsideSources(graph.modules, buildSolutions + madeIds.map(modulesById::getValue))
+    val madeIds = buildOf.keys.filter { it !in buildSolutionIds && isMade(modulesById.getValue(it), graph) }.toSet()
+    checkOutputsOutsideSources(graph, buildSolutions + madeIds.map(modulesById::getValue))
 
     val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
     val result = mutableListOf<ModuleCycleMakeTaskPlan>()
@@ -224,7 +227,7 @@ private fun planModuleCycleMakeTasks(
                 name = makeTaskName(targets),
                 buildName = buildName,
                 moduleNames = targets.map { it.name() },
-                files = makeTaskFiles(targets, loaded),
+                files = makeTaskFiles(graph.withGenerators(targets), graph.withGenerators(loaded)),
                 generatorOptions = buildProject.generatorOptions()?.toProtocol() ?: GeneratorOptions.DEFAULTS,
                 javaLevel = buildProject.javaLevel(),
                 predecessors = predecessors.map { it.name },
@@ -274,20 +277,22 @@ private fun makeTaskName(modules: List<ModuleDescriptor>): String =
  * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
  * and modules without a facet that MPS generates into are only loaded.
  */
-private fun ModuleDescriptor.isMade() =
-    kind() != ModuleKind.DEVKIT &&
-        javaFacet()?.compile() != JavaCompile.EXT &&
-        allModules().any { it.hasGenerationTarget() }
+private fun isMade(module: ModuleDescriptor, graph: ModuleGraph) =
+    module.kind() != ModuleKind.DEVKIT &&
+        module.javaFacet()?.compile() != JavaCompile.EXT &&
+        graph.withGenerators(listOf(module)).any { it.hasGenerationTarget() }
 
 /**
  * Fails if MPS writes a directory for one of [made], the modules that make tasks make, inside a source location of one
  * of [modules], or at it. Make tasks read the source locations of the modules they make and load whole, so such a
  * directory would be read by make tasks that don't write it.
  */
-private fun checkOutputsOutsideSources(modules: List<ModuleDescriptor>, made: List<ModuleDescriptor>) {
-    val outputs = made.flatMap { module -> outputDirectoriesOf(listOf(module)).map { it.canonicalFile to module } }
-    for (module in modules) {
-        for (location in sourcesOf(module).locations) {
+private fun checkOutputsOutsideSources(graph: ModuleGraph, made: List<ModuleDescriptor>) {
+    val outputs = made.flatMap { module ->
+        outputDirectoriesOf(graph.withGenerators(listOf(module))).map { it.canonicalFile to module }
+    }
+    for (module in graph.modules) {
+        for (location in graph.withGenerators(listOf(module)).flatMap { sourcesOf(it).locations }) {
             val canonicalLocation = location.canonicalFile
             val (output, writer) = outputs.firstOrNull { it.first.startsWith(canonicalLocation) } ?: continue
             throw GradleException(

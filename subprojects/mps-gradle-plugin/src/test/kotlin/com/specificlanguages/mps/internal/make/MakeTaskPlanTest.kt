@@ -158,7 +158,7 @@ class MakeTaskPlanTest {
         val files = plan.buildSolutionMakeTask.files
         assertEquals(listOf("build"), files.moduleDescriptors.names())
         assertEquals(listOf("lang"), files.modulesToLoad.names())
-        assertEquals(listOf(ModuleId("lang")), files.dependencySources.map { it.moduleId })
+        assertEquals(listOf(ModuleId("lang"), ModuleId("lang-generator")), files.dependencySources.map { it.moduleId })
         assertEquals(emptyList<File>(), files.dependencyOutputs)
         assertEquals(listOf(dir.resolve("main.xml")), files.antBuildScripts)
         assertEquals(listOf(lang, user), files.buildModuleDescriptors)

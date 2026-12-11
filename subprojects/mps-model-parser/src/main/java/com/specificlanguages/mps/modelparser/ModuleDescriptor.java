@@ -7,9 +7,9 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The parts of a module descriptor ({@code .mpl}, {@code .msd}, {@code .devkit}, or a generator nested in an
- * {@code .mpl}) that decide which modules a module needs and where it writes. Module references are kept as module
- * IDs.
+ * The parts of a module descriptor ({@code .mpl}, {@code .msd}, {@code .devkit}, or a generator in an {@code .mpl})
+ * that decide which modules a module needs and where it writes. Module references are kept as module IDs, also those
+ * between a language and its generators.
  *
  * @param file the descriptor file; for a generator, the descriptor of its language
  * @param dependencies IDs of the modules from {@code dependencies}, whatever their scope
@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param generateIntoDependencies IDs of the {@link #dependencies} with scope {@code generate-into}: for a language,
  *     languages it generates into, whose runtimes the code generated from it needs
  * @param usedLanguages IDs of the languages from {@code languageVersions}
+ * @param generators for languages: IDs of the generators in the descriptor of the language
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
  * @param javaFacet the Java facet, or null if the module has none
@@ -30,6 +31,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code ${module}} expanded; by default {@code ${module}/generator/source_gen} for a generator and
  *     {@code ${module}/source_gen} for a language or solution. Null for a devkit and if the attribute is blank. MPS
  *     keeps generation caches in a sibling directory with the suffix {@code .caches}.
+ * @param sourceLanguage for generators: the ID of the language in whose descriptor the generator is, null for other
+ *     modules
  */
 public record ModuleDescriptor(
         ModuleKind kind,
@@ -42,7 +45,7 @@ public record ModuleDescriptor(
         List<ModuleId> usedLanguages,
         List<ModuleId> extendedLanguages,
         List<ModuleId> runtimes,
-        List<ModuleDescriptor> generators,
+        List<ModuleId> generators,
         List<ModuleId> externalTemplateGenerators,
         @Nullable JavaFacet javaFacet,
         @Nullable TestsFacet testsFacet,
@@ -52,7 +55,8 @@ public record ModuleDescriptor(
         List<ModuleId> exportedLanguages,
         List<ModuleId> exportedSolutions,
         List<ModuleId> extendedDevKits,
-        @Nullable Path outputRoot) {
+        @Nullable Path outputRoot,
+        @Nullable ModuleId sourceLanguage) {
 
     public ModuleDescriptor {
         Objects.requireNonNull(kind, "kind");
@@ -78,7 +82,7 @@ public record ModuleDescriptor(
         return Objects.requireNonNull(file.getParent(), "parent of file");
     }
 
-    /** The model root directories (or jars) and the Java libraries of this module, without those of its generators. */
+    /** The model root directories (or jars) and the Java libraries of this module. */
     public List<Path> modelRootsAndLibraries() {
         List<Path> result = new ArrayList<>(modelRootDirectories);
         if (javaFacet != null) {
@@ -94,13 +98,5 @@ public record ModuleDescriptor(
      */
     public boolean hasGenerationTarget() {
         return javaFacet != null || plainTextFacet != null || documentationFacet != null || testsFacet != null;
-    }
-
-    /** All modules defined by this descriptor: the module itself and its generators. */
-    public List<ModuleDescriptor> allModules() {
-        List<ModuleDescriptor> result = new ArrayList<>(1 + generators.size());
-        result.add(this);
-        result.addAll(generators);
-        return result;
     }
 }

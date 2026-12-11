@@ -9,7 +9,8 @@ class OutputDirectoriesTest {
     private val file = Path.of("/project/languages/l/l.mpl").toAbsolutePath()
     private val directory = file.parent.toFile()
 
-    private val language =
+    /** A language, followed by its generators. */
+    private val modules =
         ModuleDescriptors.parse(
             file,
             """
@@ -38,6 +39,7 @@ class OutputDirectoriesTest {
                 .trimIndent()
                 .toByteArray(),
         )
+    private val language = modules[0]
 
     @Test
     fun `finds the output directories of a language in its module directory`() {
@@ -61,7 +63,7 @@ class OutputDirectoriesTest {
                 directory.resolve("generator/source_gen.caches"),
                 directory.resolve("generator/classes_gen"),
             ),
-            outputDirectoriesOf(language.generators()[0]).map { it.toFile() },
+            outputDirectoriesOf(modules[1]).map { it.toFile() },
         )
         assertEquals(
             listOf(
@@ -69,7 +71,7 @@ class OutputDirectoriesTest {
                 directory.resolve("gen2/source_gen.caches"),
                 directory.resolve("gen2/classes_gen"),
             ),
-            outputDirectoriesOf(language.generators()[1]).map { it.toFile() },
+            outputDirectoriesOf(modules[2]).map { it.toFile() },
         )
     }
 
@@ -78,18 +80,19 @@ class OutputDirectoriesTest {
         val solutionFile = Path.of("/project/solutions/s/s.msd").toAbsolutePath()
         val solution =
             ModuleDescriptors.parse(
-                solutionFile,
-                """
-                <solution name="s" uuid="44444444-4444-4444-4444-444444444444">
-                  <facets>
-                    <facet type="plaintext" root="${'$'}{module}/text_gen" />
-                    <facet type="documentation" />
-                  </facets>
-                </solution>
-                """
-                    .trimIndent()
-                    .toByteArray(),
-            )
+                    solutionFile,
+                    """
+                    <solution name="s" uuid="44444444-4444-4444-4444-444444444444">
+                      <facets>
+                        <facet type="plaintext" root="${'$'}{module}/text_gen" />
+                        <facet type="documentation" />
+                      </facets>
+                    </solution>
+                    """
+                        .trimIndent()
+                        .toByteArray(),
+                )
+                .single()
         val solutionDirectory = solutionFile.parent.toFile()
 
         assertEquals(
@@ -106,9 +109,10 @@ class OutputDirectoriesTest {
     fun `a module without facets that MPS generates into has no output directories`() {
         val solution =
             ModuleDescriptors.parse(
-                Path.of("/project/solutions/s/s.msd").toAbsolutePath(),
-                """<solution name="s" uuid="44444444-4444-4444-4444-444444444444" />""".toByteArray(),
-            )
+                    Path.of("/project/solutions/s/s.msd").toAbsolutePath(),
+                    """<solution name="s" uuid="44444444-4444-4444-4444-444444444444" />""".toByteArray(),
+                )
+                .single()
 
         assertEquals(emptyList<Path>(), outputDirectoriesOf(solution))
     }
