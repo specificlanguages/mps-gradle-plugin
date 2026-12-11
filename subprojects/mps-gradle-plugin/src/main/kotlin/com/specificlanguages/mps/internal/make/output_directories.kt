@@ -6,8 +6,8 @@ import java.io.File
 import java.nio.file.Path
 
 /**
- * The directories that MPS writes when it makes [module], where MPS puts them, each with a `.caches` sibling unless
- * noted:
+ * The directories that MPS writes when it makes [module], a module or a generator, where MPS puts them, each with a
+ * `.caches` sibling unless noted:
  * - the output root (`source_gen` by default) if the module has a Java facet;
  * - the classes directory, without a sibling, if MPS compiles the module;
  * - the output directory of the plain text facet;
@@ -26,6 +26,9 @@ internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
     return (sources + classes + plainText + documentation + tests).distinct()
 }
 
-/** [outputDirectoriesOf] each of [modules] and their generators, in that order and without duplicates. */
+/**
+ * [outputDirectoriesOf] each of [modules], modules or generators, in that order and without duplicates. The output
+ * directories of the generators of a language are not those of the language.
+ */
 internal fun outputDirectoriesOf(modules: Collection<ModuleDescriptor>): List<File> =
-    modules.flatMap { it.allModules() }.flatMap(::outputDirectoriesOf).map { it.toFile() }.distinct()
+    modules.flatMap(::outputDirectoriesOf).map { it.toFile() }.distinct()

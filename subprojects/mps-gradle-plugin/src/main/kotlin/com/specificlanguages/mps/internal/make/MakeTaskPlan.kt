@@ -76,14 +76,19 @@ internal class BuildSolutionMakeTaskPlan(
     }
 }
 
-/** A module cycle make task: makes one module, or the modules of one module cycle. */
+/**
+ * A module cycle make task: makes one module or generator, or the modules and generators of one module cycle. A
+ * language and its generators are made by separate make tasks, unless they are in one module cycle.
+ */
 internal class ModuleCycleMakeTaskPlan(
     /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
     val name: String,
-    /** The name of the MPS build that lists the modules. */
+    /** The name of the MPS build that lists the modules, or the languages of the generators. */
     val buildName: String,
-    /** The names of the modules to make, sorted. */
+    /** The names of the modules and generators to make, sorted. */
     val moduleNames: List<String>,
+    /** The IDs of the modules and generators to make, in the order of [moduleNames]. */
+    val moduleIds: List<String>,
     val files: MakeTaskFiles,
     /** The generator options of the MPS build. */
     val generatorOptions: GeneratorOptions,
@@ -172,7 +177,9 @@ private fun planBuildSolutionMakeTask(
             .modulesOf(builds.filter { it.buildFile != null }.map { it.buildSolutionDescriptor })
             .flatMap(mpsBuildProjects::of)
     val files =
-        makeTaskFiles(buildSolutions, graph.generationClosure(buildSolutions).modules)
+        graph
+            .generationClosure(buildSolutions)
+            .let { makeTaskFiles(buildSolutions, it.modules + it.generators) }
             .copy(
                 moduleDescriptors = descriptors,
                 dependencyOutputs = emptyList(),
@@ -192,14 +199,15 @@ private fun planModuleCycleMakeTasks(
     val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
     val buildOf = mpsBuildsOfListedModules(buildProjects, graph)
     val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
-    val modulesById = graph.modules.associateBy { it.id() }
-    val madeIds = buildOf.keys.filter { it !in buildSolutionIds && modulesById.getValue(it).isMade() }.toSet()
-    checkOutputsOutsideSources(graph.modules, buildSolutions + madeIds.map(modulesById::getValue))
+    val made = buildOf.keys.filter { it !in buildSolutionIds }.map { graph.module(it)!! }.filter { it.isMade() }
+    val madeIds = made.map { it.id() }.toSet()
+    checkOutputsOutsideSources(graph.modules, buildSolutions + made)
+    checkOutputsDontOverlap(buildSolutions + made)
 
     val taskByModule = mutableMapOf<String, ModuleCycleMakeTaskPlan>()
     val result = mutableListOf<ModuleCycleMakeTaskPlan>()
     for (component in graph.stronglyConnectedComponents()) {
-        val targets = component.filter(madeIds::contains).map(modulesById::getValue).sortedBy { it.name() }
+        val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name() }
         if (targets.isEmpty()) continue
         val buildNames = targets.map { buildOf.getValue(it.id()) }.toSet()
         if (buildNames.size > 1) {
@@ -211,8 +219,9 @@ private fun planModuleCycleMakeTasks(
         val buildName = buildNames.single()
         // Components come dependencies first, so the make tasks of the modules that this one is made after exist.
         // The generation closure needs nothing that MPS makes later: its modules are all reachable in the make order.
-        val madeBefore = graph.reachableFrom(targets.map { it.id() }).map(modulesById::getValue)
-        val loaded = (graph.generationClosure(targets).modules + madeBefore).distinct().filter { it !in targets }
+        val madeBefore = graph.reachableFrom(targets.map { it.id() }).map { graph.module(it)!! }
+        val closure = graph.generationClosure(targets)
+        val loaded = (closure.modules + closure.generators + madeBefore).distinct().filter { it !in targets }
         val predecessors =
             loaded
                 .filter { it.id() in madeIds }
@@ -224,6 +233,7 @@ private fun planModuleCycleMakeTasks(
                 name = makeTaskName(targets),
                 buildName = buildName,
                 moduleNames = targets.map { it.name() },
+                moduleIds = targets.map { it.id() },
                 files = makeTaskFiles(targets, loaded),
                 generatorOptions = buildProject.generatorOptions()?.toProtocol() ?: GeneratorOptions.DEFAULTS,
                 javaLevel = buildProject.javaLevel(),
@@ -239,7 +249,8 @@ private fun planModuleCycleMakeTasks(
 
 /**
  * The names of the MPS builds whose MPS build projects ([buildProjects], by MPS build name) list the modules of
- * [graph], by module ID. Fails if a listed module doesn't exist or two MPS builds list the same module.
+ * [graph], by the IDs of the modules and their generators. Fails if a listed module doesn't exist or two MPS builds
+ * list the same module.
  */
 private fun mpsBuildsOfListedModules(
     buildProjects: Map<String, BuildProject>,
@@ -261,31 +272,50 @@ private fun mpsBuildsOfListedModules(
                         "one MPS build only."
                 )
             }
+            for (generator in module.generators()) buildOf[generator.id()] = buildName
         }
     }
     return buildOf
 }
 
-/** `make_<module>`, or `make_<first module>_cycle` for several [modules], sorted by name. */
+/** `make_<module>`, or `make_<first module>_cycle` for several [modules] (modules and generators), sorted by name. */
 private fun makeTaskName(modules: List<ModuleDescriptor>): String =
     if (modules.size == 1) "make_${modules[0].name()}" else "make_${modules[0].name()}_cycle"
 
 /**
- * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
- * and modules without a facet that MPS generates into are only loaded.
+ * Whether a make task generates and compiles the module or generator. Devkits, modules and generators whose classes
+ * come from elsewhere (`ext`), and modules and generators without a facet that MPS generates into are only loaded.
  */
 private fun ModuleDescriptor.isMade() =
-    kind() != ModuleKind.DEVKIT &&
-        javaFacet()?.compile() != JavaCompile.EXT &&
-        allModules().any { it.hasGenerationTarget() }
+    kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT && hasGenerationTarget()
 
 /**
- * Fails if MPS writes a directory for one of [made], the modules that make tasks make, inside a source location of one
- * of [modules], or at it. Make tasks read the source locations of the modules they make and load whole, so such a
- * directory would be read by make tasks that don't write it.
+ * Fails if MPS writes the same directory for two of [made], the modules and generators that make tasks make, or one
+ * inside the other. Each make task caches the directories it writes, so it can't share them with another make task.
+ */
+private fun checkOutputsDontOverlap(made: List<ModuleDescriptor>) {
+    val outputs = made.flatMap { module -> outputDirectoriesOf(module).map { it.toFile().canonicalFile to module } }
+    for ((index, first) in outputs.withIndex()) {
+        for (second in outputs.subList(index + 1, outputs.size)) {
+            if (first.second == second.second) continue
+            if (first.first.startsWith(second.first) || second.first.startsWith(first.first)) {
+                throw GradleException(
+                    "MPS writes ${first.first} for ${first.second.name()} and ${second.first} for " +
+                        "${second.second.name()}. Make tasks can't make modules or generators whose output " +
+                        "directories overlap; give each its own output directories."
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Fails if MPS writes a directory for one of [made], the modules and generators that make tasks make, inside a source
+ * location of one of [modules], or at it. Make tasks read the source locations of the modules they make and load whole,
+ * so such a directory would be read by make tasks that don't write it.
  */
 private fun checkOutputsOutsideSources(modules: List<ModuleDescriptor>, made: List<ModuleDescriptor>) {
-    val outputs = made.flatMap { module -> outputDirectoriesOf(listOf(module)).map { it.canonicalFile to module } }
+    val outputs = made.flatMap { module -> outputDirectoriesOf(module).map { it.toFile().canonicalFile to module } }
     for (module in modules) {
         for (location in sourcesOf(module).locations) {
             val canonicalLocation = location.canonicalFile

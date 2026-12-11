@@ -35,6 +35,7 @@ public abstract class com/specificlanguages/mps/MakeModuleCycle : com/specificla
 	public abstract fun getGeneratorOptions ()Lcom/specificlanguages/mps/MakeGeneratorOptions;
 	public abstract fun getJavaLevel ()Lorg/gradle/api/provider/Property;
 	public abstract fun getModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getModuleIds ()Lorg/gradle/api/provider/ListProperty;
 	public final fun make ()V
 }
 

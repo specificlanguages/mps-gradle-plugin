@@ -120,10 +120,18 @@ final class MakeRequestRunner {
         }
     }
 
-    /** The modules of the project to make, with the generators of languages to make. Must run in a read action. */
+    /**
+     * The modules and generators of the project to make: those with the IDs of the request, or without IDs in the
+     * request, the modules to make with the generators of the languages among them. Must run in a read action.
+     */
     private List<SModule> modulesToMake(Project project) {
         List<SModule> result = new ArrayList<>();
+        List<String> ids = request.moduleIds();
         for (SModule module : project.getProjectModulesWithGenerators()) {
+            if (ids != null) {
+                if (ids.contains(module.getModuleReference().getModuleId().toString())) result.add(module);
+                continue;
+            }
             SModule owner = module;
             if (module instanceof Generator generator) {
                 var language = generator.sourceLanguage().getSourceModuleReference();

@@ -232,7 +232,8 @@ before. Call `makeModulesSeparately()` after describing all MPS builds of the Gr
 Making modules separately needs a stricter MPS project layout than the Ant build. Configuration fails unless:
 
 - models use XML persistence, and build models in `.mps` files;
-- each module is listed by one MPS build project only.
+- each module is listed by one MPS build project only;
+- no two modules or generators write generated files into the same directories.
 
 A module of an MPS build need not be a project module of the MPS project (listed in `.mps/modules.xml`).
 
@@ -244,11 +245,11 @@ headers, to find the modules to make and the order to make them in. Build projec
 `mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit changes the languages
 or devkits that the model uses.
 
-Each module gets a `make_<module>` task, and each group of modules that depend on each other cyclically a
-`make_<module>_cycle` task. A language is made together with its generators. Modules that MPS doesn't generate, such as
-devkits and `ext` modules, get no make task, and build solutions are made by `generateBuildScripts` (see
-[Generating build scripts](#generating-build-scripts)). A module is made with the generator options and Java level of
-its MPS build.
+Each module and generator gets a `make_<module>` task, and each group of modules and generators that depend on each
+other cyclically a `make_<module>_cycle` task. A language and its generators are made by separate tasks. Modules that
+MPS doesn't generate, such as devkits and `ext` modules, get no make task, and build solutions are made by
+`generateBuildScripts` (see [Generating build scripts](#generating-build-scripts)). A module is made with the generator
+options and Java level of its MPS build.
 
 Modules are made in the order in which MPS makes them, as far as it follows from the module descriptors and model
 headers of the Gradle project. A make task depends on the make tasks of the modules that are made before its own, and

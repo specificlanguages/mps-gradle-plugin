@@ -181,6 +181,7 @@ private fun registerMakeTasks(
                     description = "Generates and compiles ${makeTask.moduleNames.joinToString()}."
 
                     moduleDescriptors.from(makeTask.files.moduleDescriptors)
+                    moduleIds.set(makeTask.moduleIds)
                     modulesToLoad.from(makeTask.files.modulesToLoad)
                     outputDirectories.from(makeTask.files.outputDirectories)
                     declareInputs(makeTask.files, sources)
