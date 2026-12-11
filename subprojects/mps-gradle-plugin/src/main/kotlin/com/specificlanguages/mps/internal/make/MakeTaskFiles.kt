@@ -16,9 +16,9 @@ internal data class MakeTaskFiles(
     val moduleSources: List<ModuleSourceFiles>,
     /**
      * Descriptors of the modules that the task loads without making them, and of the languages of the generators that
-     * it loads, other than [moduleDescriptors].
+     * it loads without making them, other than [moduleDescriptors].
      */
-    val modulesToLoad: List<File>,
+    val dependencyDescriptors: List<File>,
     /** Source files of the modules and generators that the task loads, one entry per module or generator. */
     val dependencySources: List<ModuleSourceFiles>,
     /** The directories that MPS writes for the modules and generators that the task loads, read by the task. */
@@ -54,7 +54,7 @@ internal fun makeTaskFiles(
     return MakeTaskFiles(
         moduleDescriptors = descriptors,
         moduleSources = modules.map(::ownSourcesOf),
-        modulesToLoad = loaded.map { it.file().toFile() }.distinct().filter { it !in descriptors },
+        dependencyDescriptors = loaded.map { it.file().toFile() }.distinct().filter { it !in descriptors },
         dependencySources = loaded.map(::ownSourcesOf),
         dependencyOutputs = outputDirectoriesOf(loaded),
         outputDirectories = outputDirectoriesOf(modules),

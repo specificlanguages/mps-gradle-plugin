@@ -78,7 +78,7 @@ class MakeTaskFilesTest {
         val files = makeTaskFiles(listOf(solution), listOf(language, language))
 
         assertEquals(listOf(solutionDirectory.resolve("s.msd")), files.moduleDescriptors)
-        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.modulesToLoad)
+        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.dependencyDescriptors)
     }
 
     @Test
@@ -106,7 +106,7 @@ class MakeTaskFilesTest {
         val files = makeTaskFiles(listOf(generator), listOf(language))
 
         assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.moduleDescriptors)
-        assertEquals(emptyList<File>(), files.modulesToLoad)
+        assertEquals(emptyList<File>(), files.dependencyDescriptors)
         assertEquals(listOf("11111111-1111-1111-1111-111111111111"), files.dependencySources.map { it.moduleId })
     }
 

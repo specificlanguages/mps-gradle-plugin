@@ -132,8 +132,8 @@ or generator, the modules and generators of one **module cycle**, or the **build
 (as a noun), module generation, generate task (MPS also compiles), single make task (that is the MPS build-language
 option below)
 
-**Make request**: What a **make task** sends to the **make worker**: the modules for MPS to make, the modules to load,
-the generator options and the Java level.
+**Make request**: What a **make task** sends to the **make worker**: the descriptors of the modules to load, the IDs of
+the modules and generators among them for MPS to make, the generator options and the Java level.
 
 **Module cycle**: A set of modules and generators that depend on each other cyclically and therefore go through one
 **make task** together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generation batch, not a cycle)
