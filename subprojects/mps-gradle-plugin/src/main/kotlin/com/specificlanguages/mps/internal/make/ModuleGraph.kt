@@ -16,9 +16,8 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
  * The **own modules** of a **Gradle project** and the dependencies between them. The dependencies of **external
  * modules** are not part of the graph.
  *
- * Generators are described in the descriptors of their languages. In the closures, a generator is a module of its own,
- * as in MPS: a language doesn't need its generators, a generator needs its language. In the results and in the make
- * order, a generator counts as part of its language.
+ * A generator is a module of its own, as in MPS: a language doesn't need its generators, a generator needs its
+ * language. A language and its generators share a descriptor file.
  *
  * Three queries are available:
  * - [runtimeClosure]: the modules that loading modules needs, like MPS's dependencies of kind `EXECUTE` but without
@@ -31,21 +30,12 @@ internal class ModuleGraph(
     /** The languages and devkits that the models of modules use, by module ID. Modules without an entry use none. */
     private val modelLanguageImports: Map<ModuleId, ModelLanguageImports> = emptyMap(),
 ) {
-    /** All modules of the graph by their ID, generators included. */
-    private val modulesById = modules.associateBy { it.id() }
+    /** The modules of the graph. */
+    val modules: List<ModuleDescriptor> = modules.distinct()
 
-    /** The modules of the graph other than generators, which are made with their languages. */
-    val modules: List<ModuleDescriptor> = modules.filter { it.sourceLanguage() == null }.distinct()
+    private val modulesByFile = this.modules.groupBy { key(it.file().toFile()) }
 
-    private val modulesByFile = this.modules.associateBy { key(it.file().toFile()) }
-
-    /** The generators of the languages of the graph. */
-    val generatorsOfLanguage: Map<ModuleDescriptor, List<ModuleDescriptor>> =
-        this.modules.associateWith { language -> language.generators().mapNotNull(modulesById::get) }
-
-    /** The languages of generators. */
-    private val languageOfGenerator =
-        generatorsOfLanguage.flatMap { (language, generators) -> generators.map { it to language } }.toMap()
+    private val modulesById = this.modules.associateBy { it.id() }
 
     /** The devkits that the models of each module use, by module ID. */
     private val modelDevKits: Map<ModuleId, Set<ModuleId>> = modelLanguageImports.mapValues { it.value.devKits() }
@@ -55,17 +45,19 @@ internal class ModuleGraph(
         usedLanguagesOf(modelLanguageImports[id], modulesById)
     }
 
-    private val makeOrderEdges: Map<ModuleId, Set<ModuleId>> =
-        this.modules.associate { it.id() to makeOrderEdgesOf(it) }
+    private val makeOrderEdges: Map<ModuleId, Set<ModuleId>> = modulesById.mapValues { (_, module) ->
+        makeOrderEdgesOf(module)
+    }
 
-    /** The module that [file] describes, if the graph has it. */
-    fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
+    /** The module that [file] describes, other than the generators of a language, if the graph has it. */
+    fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]?.firstOrNull { it.sourceLanguage() == null }
 
-    /** The module with the ID [id], or whose generator has it, if the graph has it. */
-    fun module(id: ModuleId): ModuleDescriptor? = modulesById[id]?.let { languageOfGenerator[it] ?: it }
+    /** The module with the ID [id], if the graph has it. */
+    fun module(id: ModuleId): ModuleDescriptor? = modulesById[id]
 
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
-    fun modulesOf(files: Collection<File>): List<ModuleDescriptor> = files.mapNotNull(::module).distinct()
+    fun modulesOf(files: Collection<File>): List<ModuleDescriptor> =
+        files.flatMap { modulesByFile[key(it)].orEmpty() }.distinct()
 
     /**
      * The modules that loading [roots] needs, transitively: their dependencies (other than those of scope `design` and
@@ -78,16 +70,17 @@ internal class ModuleGraph(
     fun runtimeClosure(roots: Collection<ModuleDescriptor>): ModuleClosure = closure(roots, roots)
 
     /**
-     * The modules that generating [roots] needs besides [roots]: the [runtimeClosure] of [roots] and their generators,
-     * and the languages they use with the languages these extend, their generators, and the [runtimeClosure] of those.
-     * The languages that the generators use and the generators whose templates they use are followed the same way.
+     * The modules that generating [roots] needs besides [roots]: the [runtimeClosure] of [roots], and the languages
+     * they use with the languages these extend, their generators, and the [runtimeClosure] of those. The languages that
+     * the generators use and the generators whose templates they use are followed the same way. Generating a language
+     * doesn't need its generators.
      *
      * Languages engaged on generation (`<engage>` in the headers of models) are left out.
      */
     fun generationClosure(roots: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<ModuleId>()
         val languagesAndGenerators = linkedSetOf<ModuleDescriptor>()
-        val pending = ArrayDeque(withGenerators(roots).flatMap { usedLanguages.getValue(it.id()) })
+        val pending = ArrayDeque(roots.flatMap { usedLanguages.getValue(it.id()) })
         val seen = mutableSetOf<ModuleId>()
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
@@ -95,7 +88,7 @@ internal class ModuleGraph(
             val module = modulesById[id]
             when {
                 module == null -> external.add(id)
-                module in languageOfGenerator -> {
+                module.sourceLanguage() != null -> {
                     languagesAndGenerators.add(module)
                     pending.addAll(usedLanguages.getValue(module.id()) + module.externalTemplateGenerators())
                 }
@@ -110,14 +103,11 @@ internal class ModuleGraph(
         // compiled against the dependencies and the runtimes of the languages that the roots use. The runtime closure
         // of the roots holds more than that, for example the runtimes needed only to run the dependencies, but it is
         // computed anyway for the languages, so the roots are added to its start for simplicity.
-        val closure = closure(withGenerators(roots) + languagesAndGenerators, roots)
+        val closure = closure(roots + languagesAndGenerators, roots)
         return ModuleClosure(closure.modules, closure.external + external)
     }
 
-    /**
-     * The modules that [start] need at runtime, and [start] itself, without [excluded]. Generators are replaced by
-     * their languages.
-     */
+    /** The modules that [start] need at runtime, and [start], without [excluded]. */
     private fun closure(start: Collection<ModuleDescriptor>, excluded: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<ModuleId>()
         val reached = linkedSetOf<ModuleDescriptor>()
@@ -134,22 +124,22 @@ internal class ModuleGraph(
             }
         }
         val excludedSet = excluded.toSet()
-        val modules = reached.map { languageOfGenerator[it] ?: it }.distinct().filter { it !in excludedSet }
-        return ModuleClosure(modules.sortedBy { it.file() }, external)
+        val modules = reached.filter { it !in excludedSet }.sortedWith(compareBy({ it.file() }, { it.id() }))
+        return ModuleClosure(modules, external)
     }
 
     /**
-     * The IDs of the modules that [module] (a module or a generator) refers to and needs at runtime, as MPS declares
-     * them, and the devkits that its models use. A language needs the languages it extends, not its generators. A
-     * generator needs its language, the runtimes of its language and the generators whose templates it uses.
+     * The IDs of the modules that [module] refers to and needs at runtime, as MPS declares them, and the devkits that
+     * its models use. A language needs the languages it extends, not its generators. A generator needs its language,
+     * the runtimes of its language and the generators whose templates it uses.
      */
     private fun runtimeNeeds(module: ModuleDescriptor): List<ModuleId> {
-        val language = languageOfGenerator[module]
+        val language = module.sourceLanguage()
         return buildList {
             addAll(module.extendedLanguages())
             if (language != null) {
-                add(language.id())
-                addAll(language.runtimes())
+                add(language)
+                addAll(module(language)?.runtimes().orEmpty())
                 addAll(module.externalTemplateGenerators())
             }
             val excluded = (module.designDependencies() + module.generateIntoDependencies()).toSet()
@@ -184,7 +174,7 @@ internal class ModuleGraph(
         return runtimes
     }
 
-    /** Modules reachable from [start] (IDs) along the edges of the make order, without [start] itself. */
+    /** Modules reachable from [start] (IDs of modules) along the edges of the make order, without [start] itself. */
     fun reachableFrom(start: Collection<ModuleId>): Set<ModuleId> {
         val reachable = linkedSetOf<ModuleId>()
         val pending = ArrayDeque(start.flatMap(makeOrderEdges::getValue))
@@ -196,13 +186,12 @@ internal class ModuleGraph(
         return reachable
     }
 
-    /** Strongly connected components along the edges of the make order (IDs), dependencies first. */
+    /** Strongly connected components along the edges of the make order (IDs of modules), dependencies first. */
     fun stronglyConnectedComponents(): List<List<ModuleId>> =
-        componentsDependenciesFirst(modules.map { it.id() }, makeOrderEdges)
+        componentsDependenciesFirst(modulesById.keys.toList(), makeOrderEdges)
 
     /**
-     * The edges of the make order from [module], as MPS orders the modules that it makes (`ModulesCluster.fillEdges`),
-     * for [module] and each of its generators:
+     * The edges of the make order from [module], as MPS orders the modules that it makes (`ModulesCluster.fillEdges`):
      * - the languages it extends;
      * - the languages it uses, with the languages that these extend, and their generators;
      * - its dependencies of every scope, the generators whose templates it uses, and the devkits that its models use;
@@ -214,37 +203,35 @@ internal class ModuleGraph(
      * Edges lead only to modules of the graph, so the dependencies of a dependency come in through the edges of the
      * dependency, and the languages that a language extends only if the graph has the language. As in MPS, the
      * languages that the generators of a used language use are no edges of [module]: they come in through the edges of
-     * the used language, which has its generators' edges. A language without generators is not made after its own
-     * runtimes.
+     * those generators. A language is not made after its own runtimes, nor after its generators.
      */
     private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<ModuleId> {
-        fun usedLanguagesAndTheirExtended(part: ModuleDescriptor): Set<ModuleId> {
-            val languages = linkedSetOf<ModuleId>()
-            val pending = ArrayDeque(usedLanguages.getValue(part.id()))
-            while (pending.isNotEmpty()) {
-                val next = pending.removeFirst()
-                if (languages.add(next)) module(next)?.let { pending.addAll(it.extendedLanguages()) }
-            }
-            return languages
+        val languages = linkedSetOf<ModuleId>()
+        val pending = ArrayDeque(usedLanguages.getValue(module.id()))
+        while (pending.isNotEmpty()) {
+            val next = pending.removeFirst()
+            if (languages.add(next)) module(next)?.let { pending.addAll(it.extendedLanguages()) }
         }
 
         val ignored = mutableSetOf<ModuleId>()
         val referenced = buildList {
-            for (part in withGenerators(listOf(module))) {
-                addAll(part.extendedLanguages())
-                addAll(part.dependencies())
-                addAll(part.externalTemplateGenerators())
-                addAll(part.exportedSolutions())
-                addAll(part.extendedDevKits())
-                addAll(modelDevKits[part.id()].orEmpty())
-                languageOfGenerator[part]?.let { addAll(it.runtimes()) }
-                for (language in usedLanguagesAndTheirExtended(part)) {
-                    add(language)
-                    runtimesOf(language, ignored).mapTo(this) { it.id() }
-                }
+            addAll(module.extendedLanguages())
+            addAll(module.dependencies())
+            addAll(module.externalTemplateGenerators())
+            addAll(module.exportedSolutions())
+            addAll(module.extendedDevKits())
+            addAll(modelDevKits[module.id()].orEmpty())
+            module.sourceLanguage()?.let {
+                add(it)
+                addAll(module(it)?.runtimes().orEmpty())
+            }
+            for (language in languages) {
+                add(language)
+                addAll(module(language)?.generators().orEmpty())
+                runtimesOf(language, ignored).mapTo(this) { it.id() }
             }
         }
-        return referenced.mapNotNull { module(it) }.map { it.id() }.filter { it != module.id() }.toSet()
+        return referenced.filter { it in modulesById && it != module.id() }.toSet()
     }
 
     companion object {
@@ -253,21 +240,15 @@ internal class ModuleGraph(
     }
 }
 
-/** [modules], each followed by the generators of a language. */
-internal fun ModuleGraph.withGenerators(modules: Collection<ModuleDescriptor>): List<ModuleDescriptor> =
-    modules.flatMap {
-        listOf(it) + generatorsOfLanguage[it].orEmpty()
-    }
-
 /**
- * The modules in a closure computed by [ModuleGraph]: [modules] are those of the graph, sorted by descriptor file, and
- * [external] are the IDs of the **external modules** and used languages that the graph doesn't have, whose needs are
- * therefore not followed.
+ * The modules in a closure computed by [ModuleGraph]: [modules] are those of the graph, sorted by descriptor file and
+ * ID, and [external] are the IDs of the **external modules** and used languages that the graph doesn't have, whose
+ * needs are therefore not followed.
  */
 internal class ModuleClosure(val modules: List<ModuleDescriptor>, val external: Set<ModuleId>) {
-    /** The descriptor files of [modules]. */
+    /** The descriptor files of [modules], without duplicates: a language and its generators share one. */
     val files: List<File>
-        get() = modules.map { it.file().toFile() }
+        get() = modules.map { it.file().toFile() }.distinct()
 }
 
 /**

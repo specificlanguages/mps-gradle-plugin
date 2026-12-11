@@ -182,6 +182,7 @@ private fun registerMakeTasks(
                     description = "Generates and compiles ${plan.moduleNames.joinToString()}."
 
                     moduleDescriptors.from(plan.files.moduleDescriptors)
+                    moduleIds.set(plan.moduleIds.map { it.value() })
                     modulesToLoad.from(plan.files.modulesToLoad)
                     outputDirectories.from(plan.files.outputDirectories)
                     declareInputs(plan.files, sources)

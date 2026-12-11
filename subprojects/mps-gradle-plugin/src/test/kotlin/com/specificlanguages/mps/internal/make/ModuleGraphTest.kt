@@ -196,7 +196,7 @@ class ModuleGraphTest {
     }
 
     @Test
-    fun `the generation closure of a language has the modules that its generators need`() {
+    fun `the generation closure of a generator has the modules that it needs, that of its language doesn't`() {
         val lang =
             modules.language(
                 "lang",
@@ -208,12 +208,17 @@ class ModuleGraphTest {
         val templates = modules.language("templates", "templates")
         val graph = graph(lang, helper, templates)
 
-        assertEquals(listOf(helper, templates).sorted(), graph.generationClosure(graph.modulesOf(listOf(lang))).files())
-        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(lang))).files())
+        val language = listOfNotNull(graph.module(lang))
+        val generator = listOfNotNull(graph.module(ModuleId("lang-generator")))
+
+        assertEquals(listOf(lang, helper, templates).sorted(), graph.generationClosure(generator).files())
+        assertEquals(listOf(ModuleId("templates-generator")), graph.generationClosure(generator).generators())
+        assertEquals(emptyList<File>(), graph.generationClosure(language).files())
+        assertEquals(emptyList<File>(), graph.runtimeClosure(language).files())
     }
 
     @Test
-    fun `a module is made after the runtimes of the languages it uses, a language only after those of its generators`() {
+    fun `a module is made after the languages it uses, their generators and runtimes, a generator after its language`() {
         val user = modules.solution("user", "user", usedLanguages = listOf("lang"))
         val lang =
             modules.language("lang", "lang", generator = false, runtimes = listOf("rt"), extended = listOf("base"))
@@ -229,11 +234,12 @@ class ModuleGraphTest {
         assertEquals(ids("lang", "base", "rt", "base-rt"), graph.reachableFrom(ids("user")))
         assertEquals(ids("base"), graph.reachableFrom(ids("lang")))
         assertEquals(ids("lang", "base", "base-rt"), graph.reachableFrom(ids("rt")))
-        assertEquals(ids("generated-rt"), graph.reachableFrom(ids("generated")))
+        assertEquals(emptySet<ModuleId>(), graph.reachableFrom(ids("generated")))
+        assertEquals(ids("generated", "generated-rt"), graph.reachableFrom(ids("generated-generator")))
     }
 
     @Test
-    fun `a module is made after its dependencies of every scope and the generators whose templates it uses`() {
+    fun `a generator is made after its dependencies of every scope and the generators whose templates it uses`() {
         val lang =
             modules.language(
                 "lang",
@@ -249,7 +255,11 @@ class ModuleGraphTest {
                 modules.language("templates", generator = true),
             )
 
-        assertEquals(ids("target", "design", "templates"), graph.reachableFrom(ids("lang")))
+        assertEquals(ids("target"), graph.reachableFrom(ids("lang")))
+        assertEquals(
+            ids("lang", "target", "design", "templates", "templates-generator"),
+            graph.reachableFrom(ids("lang-generator")),
+        )
     }
 
     @Test
@@ -390,7 +400,10 @@ class ModuleGraphTest {
 
     private fun reader() = ModuleReader(readFromDisk, readModelLanguageImportsFromDisk)
 
-    private fun ModuleClosure.files() = modules.map { it.file().toFile() }
+    private fun ModuleClosure.files() = files
+
+    /** The IDs of the generators in the closure. */
+    private fun ModuleClosure.generators() = modules.filter { it.sourceLanguage() != null }.map { it.id() }
 
     private fun ids(vararg ids: String) = ids.map(::ModuleId).toSet()
 }

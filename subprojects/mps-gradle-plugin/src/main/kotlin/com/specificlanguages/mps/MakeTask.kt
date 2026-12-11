@@ -13,6 +13,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
@@ -130,8 +131,16 @@ abstract class MakeTask : DefaultTask() {
      */
     @get:Internal abstract val workerDirectory: DirectoryProperty
 
-    /** Makes the modules with descriptor files [modules] after deleting [outputDirectories]. */
-    internal fun make(modules: List<File>, generatorOptions: GeneratorOptions, javaLevel: String?) {
+    /**
+     * Makes the modules with the IDs [moduleIds] among the modules that the descriptor files [modules] describe, or if
+     * [moduleIds] is null, all of them, after deleting [outputDirectories].
+     */
+    internal fun make(
+        modules: List<File>,
+        moduleIds: List<String>?,
+        generatorOptions: GeneratorOptions,
+        javaLevel: String?,
+    ) {
         for (descriptor in modules) check(descriptor.isFile) { "Module descriptor $descriptor does not exist." }
         // MPS skips compiling classes that look newer than their sources.
         fileSystemOperations.delete { delete(outputDirectories) }
@@ -152,6 +161,7 @@ abstract class MakeTask : DefaultTask() {
         val request =
             MakeRequest(
                 /* modules = */ modules.map { it.absolutePath },
+                /* moduleIds = */ moduleIds,
                 /* dependencies = */ modulesToLoad.files.sorted().map { it.absolutePath },
                 /* generatorOptions = */ generatorOptions,
                 /* javaLevel = */ javaLevel,
@@ -198,7 +208,7 @@ abstract class MakeBuildSolutions : MakeTask() {
             return
         }
         fileSystemOperations.delete { delete(antBuildScripts) }
-        make(descriptors, GeneratorOptions.DEFAULTS, javaLevel = null)
+        make(descriptors, moduleIds = null, GeneratorOptions.DEFAULTS, javaLevel = null)
     }
 }
 
@@ -214,10 +224,13 @@ abstract class MakeBuildSolutions : MakeTask() {
 @CacheableTask
 @Incubating
 abstract class MakeModuleCycle : MakeTask() {
-    /** Descriptors of the modules to make. Set by the plugin. */
+    /** Descriptors of the modules to make, and of the languages of the generators to make. Set by the plugin. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val moduleDescriptors: ConfigurableFileCollection
+
+    /** IDs of the modules to make. Set by the plugin. */
+    @get:Input abstract val moduleIds: ListProperty<String>
 
     /** The generator options of the MPS build, read from its MPS build project. Set by the plugin. */
     @get:Nested abstract val generatorOptions: MakeGeneratorOptions
@@ -228,7 +241,9 @@ abstract class MakeModuleCycle : MakeTask() {
      */
     @get:Input @get:Optional abstract val javaLevel: Property<String>
 
-    @TaskAction fun make() = make(moduleDescriptors.files.sorted(), generatorOptions.toProtocol(), javaLevel.orNull)
+    @TaskAction
+    fun make() =
+        make(moduleDescriptors.files.sorted(), moduleIds.get(), generatorOptions.toProtocol(), javaLevel.orNull)
 }
 
 /**

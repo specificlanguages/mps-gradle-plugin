@@ -125,9 +125,9 @@ class MakeTaskPlanTest {
                 modules.solution("user", dependencies = listOf("lib", "kit"), usedLanguages = listOf("lang")),
             )
 
-        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertEquals(listOf("make_lang", "make_lang.generator", "make_user"), plan.taskNames().sorted())
         assertEquals(setOf("lib", "lang", "kit"), plan.task("make_user").files.modulesToLoad.names().toSet())
-        assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+        assertEquals(setOf("make_lang", "make_lang.generator"), plan.task("make_user").predecessors.toSet())
     }
 
     @Test
@@ -141,7 +141,7 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `modules without a facet that MPS generates into get no make task unless one of their generators has one`() {
+    fun `modules without a facet that MPS generates into get no make task`() {
         val plan =
             plan(
                 modules.solution("plain", compile = null),
@@ -149,25 +149,56 @@ class MakeTaskPlanTest {
                 modules.solution("user", dependencies = listOf("plain"), usedLanguages = listOf("lang")),
             )
 
-        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertEquals(listOf("make_lang.generator", "make_user"), plan.taskNames().sorted())
         assertEquals(setOf("plain", "lang"), plan.task("make_user").files.modulesToLoad.names().toSet())
     }
 
     @Test
-    fun `generators belong to the make task of their language`() {
-        val plan =
-            plan(
-                modules.solution("runtime"),
-                modules.language("lang", generatorDependencies = listOf("runtime")),
-                modules.solution("user", usedLanguages = listOf("lang")),
-            )
+    fun `a generator is made by a make task of its own, after its language and the modules it needs`() {
+        val lang = modules.language("lang", generatorDependencies = listOf("runtime"))
+        val plan = plan(modules.solution("runtime"), lang, modules.solution("user", usedLanguages = listOf("lang")))
 
-        assertEquals(listOf("make_runtime"), plan.task("make_lang").predecessors)
-        assertEquals(setOf("make_lang", "make_runtime"), plan.task("make_user").predecessors.toSet())
+        assertEquals(emptyList<String>(), plan.task("make_lang").predecessors)
+        assertEquals(listOf(ModuleId("lang")), plan.task("make_lang").moduleIds)
+        val generator = plan.task("make_lang.generator")
+        assertEquals(listOf(ModuleId("lang-generator")), generator.moduleIds)
+        assertEquals(setOf("make_lang", "make_runtime"), generator.predecessors.toSet())
+        assertEquals(listOf(lang), generator.files.moduleDescriptors)
+        assertEquals(listOf("runtime"), generator.files.modulesToLoad.names())
+        assertEquals(listOf(ModuleId("lang-generator")), generator.files.moduleSources.map { it.moduleId })
+        assertEquals(
+            setOf(ModuleId("lang"), ModuleId("runtime")),
+            generator.files.dependencySources.map { it.moduleId }.toSet(),
+        )
+        assertEquals(
+            setOf("make_lang", "make_lang.generator", "make_runtime"),
+            plan.task("make_user").predecessors.toSet(),
+        )
     }
 
     @Test
-    fun `a language with generators is made after its runtimes, a language without them is not`() {
+    fun `fails when the directories that MPS writes for two modules overlap`() {
+        val lang = modules.language("lang")
+        val original = lang.readText()
+        lang.writeText(original.replace("{module}/generator/classes_gen", "{module}/classes_gen"))
+
+        val same = assertPlanningFails(plan(lang))
+        assertThat(same.message, containsString("${dir.resolve("lang/classes_gen").canonicalFile} for lang and "))
+        assertThat(same.message, containsString("for lang.generator"))
+
+        lang.writeText(original.replace("{module}/generator/classes_gen", "{module}/classes_gen/nested"))
+        val nested = assertPlanningFails(plan(lang))
+        assertThat(
+            nested.message,
+            containsString(
+                "${dir.resolve("lang/classes_gen").canonicalFile} for lang and " +
+                    "${dir.resolve("lang/classes_gen/nested").canonicalFile} for lang.generator"
+            ),
+        )
+    }
+
+    @Test
+    fun `a generator is made after its language's runtimes, the language itself is not`() {
         // Runtimes written in their own languages.
         val plan =
             plan(
@@ -177,8 +208,11 @@ class MakeTaskPlanTest {
                 modules.solution("plain-rt", usedLanguages = listOf("plain")),
             )
 
-        assertEquals(listOf("make_lang_cycle", "make_plain", "make_plain-rt"), plan.taskNames().sorted())
-        assertEquals(listOf("lang", "rt"), plan.task("make_lang_cycle").moduleNames)
+        assertEquals(
+            listOf("make_lang", "make_lang.generator_cycle", "make_plain", "make_plain-rt"),
+            plan.taskNames().sorted(),
+        )
+        assertEquals(listOf("lang.generator", "rt"), plan.task("make_lang.generator_cycle").moduleNames)
         assertEquals(listOf("make_plain"), plan.task("make_plain-rt").predecessors)
         assertEquals(emptyList<File>(), plan.task("make_plain").files.modulesToLoad)
     }
@@ -189,14 +223,14 @@ class MakeTaskPlanTest {
         val user = modules.solution("user", dependencies = listOf("build"))
         val plan = plan(lang, user, buildSolutionDependencies = listOf("lang"))
 
-        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertEquals(listOf("make_lang", "make_lang.generator", "make_user"), plan.taskNames().sorted())
         assertFalse(plan.task("make_lang").runsAfterBuildSolutionMakeTask)
         assertTrue(plan.task("make_user").runsAfterBuildSolutionMakeTask)
 
         val files = plan.buildSolutionPlan.files
         assertEquals(listOf("build"), files.moduleDescriptors.names())
         assertEquals(listOf("lang"), files.modulesToLoad.names())
-        assertEquals(listOf(ModuleId("lang"), ModuleId("lang-generator")), files.dependencySources.map { it.moduleId })
+        assertEquals(listOf(ModuleId("lang")), files.dependencySources.map { it.moduleId })
         assertEquals(emptyList<File>(), files.dependencyOutputs)
         assertEquals(listOf(dir.resolve("main.xml")), files.antBuildScripts)
         assertEquals(listOf(lang, user), files.buildModuleDescriptors)
@@ -361,8 +395,8 @@ class MakeTaskPlanTest {
                 modules.solution("plan"),
             )
 
-        assertEquals(listOf("make_lang", "make_plan", "make_user"), plan.taskNames().sorted())
-        assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+        assertEquals(listOf("make_lang", "make_lang.generator", "make_plan", "make_user"), plan.taskNames().sorted())
+        assertEquals(setOf("make_lang", "make_lang.generator"), plan.task("make_user").predecessors.toSet())
         assertEquals(
             listOf("lang/lang.mpl"),
             plan.task("make_user").files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },

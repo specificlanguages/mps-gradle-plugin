@@ -74,18 +74,23 @@ internal class BuildSolutionMakeTaskPlan(
         val closure = graph.runtimeClosure(publishedModules)
         return descriptors +
             closure.files +
-            graph.withGenerators(publishedModules + closure.modules).flatMap { sourcesOf(it).locations }.distinct()
+            (publishedModules + closure.modules).flatMap { sourcesOf(it).locations }.distinct()
     }
 }
 
-/** A module cycle make task: makes one module, or the modules of one module cycle. */
+/**
+ * A module cycle make task: makes one module, or the modules of one module cycle. A language and its generators are
+ * made by separate make tasks, unless they are in one module cycle.
+ */
 internal class ModuleCycleMakeTaskPlan(
     /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
     val gradleTaskName: String,
-    /** The name of the MPS build that lists the modules. */
+    /** The name of the MPS build that lists the modules, or the languages of the generators. */
     val mpsBuildName: String,
     /** The names of the modules to make, sorted. */
     val moduleNames: List<String>,
+    /** The IDs of the modules to make, in the order of [moduleNames]. */
+    val moduleIds: List<ModuleId>,
     val files: MakeTaskFiles,
     /** The generator options of the MPS build. */
     val generatorOptions: GeneratorOptions,
@@ -179,7 +184,9 @@ private fun planBuildSolutionMakeTask(
             .modulesOf(builds.filter { it.buildFile != null }.map { it.buildSolutionDescriptor })
             .flatMap(mpsBuildProjects::of)
     val files =
-        makeTaskFiles(buildSolutions, graph.withGenerators(graph.generationClosure(buildSolutions).modules))
+        graph
+            .generationClosure(buildSolutions)
+            .let { makeTaskFiles(buildSolutions, it.modules) }
             .copy(
                 moduleDescriptors = descriptors,
                 dependencyOutputs = emptyList(),
@@ -199,14 +206,16 @@ private fun planModuleCycleMakeTasks(
     val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
     val buildOf = mpsBuildsOfListedModules(buildProjects, graph)
     val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
-    val modulesById = graph.modules.associateBy { it.id() }
-    val madeIds = buildOf.keys.filter { it !in buildSolutionIds && isMade(modulesById.getValue(it), graph) }.toSet()
-    checkOutputsOutsideSources(graph, buildSolutions + madeIds.map(modulesById::getValue))
+    val made = buildOf.keys.filter { it !in buildSolutionIds }.map { graph.module(it)!! }.filter { it.isMade() }
+    val madeIds = made.map { it.id() }.toSet()
+    val outputs = writtenDirectories(buildSolutions + made)
+    checkOutputsOutsideSources(graph.modules, outputs)
+    checkOutputsDontOverlap(outputs)
 
     val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
     val result = mutableListOf<ModuleCycleMakeTaskPlan>()
     for (component in graph.stronglyConnectedComponents()) {
-        val targets = component.filter(madeIds::contains).map(modulesById::getValue).sortedBy { it.name() }
+        val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name() }
         if (targets.isEmpty()) continue
         val buildNames = targets.map { buildOf.getValue(it.id()) }.toSet()
         if (buildNames.size > 1) {
@@ -218,8 +227,9 @@ private fun planModuleCycleMakeTasks(
         val buildName = buildNames.single()
         // Components come dependencies first, so the make tasks of the modules that this one is made after exist.
         // The generation closure needs nothing that MPS makes later: its modules are all reachable in the make order.
-        val madeBefore = graph.reachableFrom(targets.map { it.id() }).map(modulesById::getValue)
-        val loaded = (graph.generationClosure(targets).modules + madeBefore).distinct().filter { it !in targets }
+        val madeBefore = graph.reachableFrom(targets.map { it.id() }).map { graph.module(it)!! }
+        val closure = graph.generationClosure(targets)
+        val loaded = (closure.modules + madeBefore).distinct().filter { it !in targets }
         val predecessors =
             loaded
                 .filter { it.id() in madeIds }
@@ -231,7 +241,8 @@ private fun planModuleCycleMakeTasks(
                 gradleTaskName = makeTaskName(targets),
                 mpsBuildName = buildName,
                 moduleNames = targets.map { it.name() },
-                files = makeTaskFiles(graph.withGenerators(targets), graph.withGenerators(loaded)),
+                moduleIds = targets.map { it.id() },
+                files = makeTaskFiles(targets, loaded),
                 generatorOptions = buildProject.generatorOptions()?.toProtocol() ?: GeneratorOptions.DEFAULTS,
                 javaLevel = buildProject.javaLevel(),
                 predecessors = predecessors.map { it.gradleTaskName },
@@ -268,6 +279,7 @@ private fun mpsBuildsOfListedModules(
                         "one MPS build only."
                 )
             }
+            for (generator in module.generators()) buildOf[generator] = buildName
         }
     }
     return buildOf
@@ -281,22 +293,41 @@ private fun makeTaskName(modules: List<ModuleDescriptor>): String =
  * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
  * and modules without a facet that MPS generates into are only loaded.
  */
-private fun isMade(module: ModuleDescriptor, graph: ModuleGraph) =
-    module.kind() != ModuleKind.DEVKIT &&
-        module.javaFacet()?.compile() != JavaCompile.EXT &&
-        graph.withGenerators(listOf(module)).any { it.hasGenerationTarget() }
+private fun ModuleDescriptor.isMade() =
+    kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT && hasGenerationTarget()
 
 /**
- * Fails if MPS writes a directory for one of [made], the modules that make tasks make, inside a source location of one
- * of [modules], or at it. Make tasks read the source locations of the modules they make and load whole, so such a
- * directory would be read by make tasks that don't write it.
+ * Fails if MPS writes the same directory for two made modules, or one inside the other. Each make task caches the
+ * directories it writes, so it can't share them with another make task. Modules in one cycle are made by one task, but
+ * are checked like modules of separate tasks.
  */
-private fun checkOutputsOutsideSources(graph: ModuleGraph, made: List<ModuleDescriptor>) {
-    val outputs = made.flatMap { module ->
-        outputDirectoriesOf(graph.withGenerators(listOf(module))).map { it.canonicalFile to module }
+private fun checkOutputsDontOverlap(outputs: List<Pair<File, ModuleDescriptor>>) {
+    for ((index, first) in outputs.withIndex()) {
+        val (directory, writer) = first
+        for ((otherDirectory, otherWriter) in outputs.subList(index + 1, outputs.size)) {
+            if (writer == otherWriter) continue
+            if (directory.startsWith(otherDirectory) || otherDirectory.startsWith(directory)) {
+                throw GradleException(
+                    "MPS writes $directory for ${writer.name()} and $otherDirectory for ${otherWriter.name()}. " +
+                        "Make tasks can't make modules whose output directories overlap; give each " +
+                        "its own output directories."
+                )
+            }
+        }
     }
-    for (module in graph.modules) {
-        for (location in graph.withGenerators(listOf(module)).flatMap { sourcesOf(it).locations }) {
+}
+
+/**
+ * Fails if MPS writes a directory for a made module inside a source location of one of [modules], or at it. Make tasks
+ * read the source locations of the modules they make and load whole, so such a directory would be read by make tasks
+ * that don't write it.
+ */
+private fun checkOutputsOutsideSources(
+    modules: List<ModuleDescriptor>,
+    outputs: List<Pair<File, ModuleDescriptor>>,
+) {
+    for (module in modules) {
+        for (location in sourcesOf(module).locations) {
             val canonicalLocation = location.canonicalFile
             val (output, writer) = outputs.firstOrNull { it.first.startsWith(canonicalLocation) } ?: continue
             throw GradleException(
