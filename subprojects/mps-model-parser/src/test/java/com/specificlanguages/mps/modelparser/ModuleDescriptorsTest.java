@@ -306,6 +306,24 @@ class ModuleDescriptorsTest {
     }
 
     @Test
+    void failsOnAModelRootOfAnUnknownType() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+
+        MpsFileFormatException e = assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <models>
+                    <modelRoot contentPath="${module}/stubs" type="kotlin_common" />
+                    <modelRoot contentPath="${module}/data" type="custom_persistence" />
+                  </models>
+                </solution>
+                """));
+        assertEquals(
+                "A model root of s in " + file + " has the type 'custom_persistence', which is not supported. Supported"
+                        + " are 'default' and the stub model roots [java_classes, java_source_stubs, jdk, kotlin_common].",
+                e.getMessage());
+    }
+
+    @Test
     void moduleWithoutJavaFacetIsNotCompiled() {
         ModuleDescriptor solution = parse(PROJECT.resolve("s.msd"), "<solution name=\"s\" uuid=\"u\" />");
 

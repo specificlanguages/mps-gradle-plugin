@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.w3c.dom.Element;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +19,11 @@ public final class ModuleDescriptors {
     private static final String MODULE_MACRO = "${module}";
     /** The type of the model roots that hold models; MPS's {@code PersistenceRegistry.DEFAULT_MODEL_ROOT}. */
     private static final String DEFAULT_MODEL_ROOT = "default";
+    /**
+     * The types of the model roots that MPS fills with stubs of Java or Kotlin classes and sources: the
+     * {@code ModelRootFactory} extensions of MPS and its Java and Kotlin plugins, besides {@code default}.
+     */
+    private static final Set<String> STUB_MODEL_ROOTS = Set.of("java_classes", "jdk", "kotlin_common", "java_source_stubs");
 
     private ModuleDescriptors() {
     }
@@ -160,12 +166,17 @@ public final class ModuleDescriptors {
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
             List<Path> directories = modelRootDirectories(modelRoot, moduleDirectory);
             modelRootDirectories.addAll(directories);
-            if (DEFAULT_MODEL_ROOT.equals(modelRoot.getAttribute("type"))) {
+            String type = modelRoot.getAttribute("type");
+            if (DEFAULT_MODEL_ROOT.equals(type)) {
                 if (directories.size() < modelRootPaths(modelRoot)) {
                     throw new MpsFileFormatException("A model root of " + name + " in " + file
                             + " is under a path variable other than " + MODULE_MACRO + ", which is not supported.");
                 }
                 modelDirectories.addAll(directories);
+            } else if (!STUB_MODEL_ROOTS.contains(type)) {
+                throw new MpsFileFormatException("A model root of " + name + " in " + file + " has the type '" + type
+                        + "', which is not supported. Supported are '" + DEFAULT_MODEL_ROOT
+                        + "' and the stub model roots " + STUB_MODEL_ROOTS.stream().sorted().toList() + ".");
             }
         }
 
