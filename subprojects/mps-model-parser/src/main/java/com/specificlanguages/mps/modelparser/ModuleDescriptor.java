@@ -17,7 +17,6 @@ import org.jspecify.annotations.Nullable;
  *     generators and leaves off the class path
  * @param generateIntoDependencies IDs of the {@link #dependencies} with scope {@code generate-into}: for a language,
  *     languages it generates into, whose runtimes the code generated from it needs
- * @param usedLanguages IDs of the languages from {@code languageVersions}
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
  * @param javaFacet the Java facet, or null if the module has none
@@ -26,6 +25,8 @@ import org.jspecify.annotations.Nullable;
  * @param documentationFacet the documentation facet, or null if the module has none
  * @param modelRootDirectories directories (or jars) that the model roots of the module point to; paths that start
  *     with a path macro other than {@code ${module}} are left out
+ * @param modelDirectories the directories of the {@code default} model roots of the module, the only model roots that
+ *     hold models; the other kinds hold stubs of Java or Kotlin classes and sources
  * @param outputRoot the directory that MPS generates sources into ({@code generatorOutputPath}), with
  *     {@code ${module}} expanded; by default {@code ${module}/generator/source_gen} for a generator and
  *     {@code ${module}/source_gen} for a language or solution. Null for a devkit and if the attribute is blank. MPS
@@ -39,7 +40,6 @@ public record ModuleDescriptor(
         List<String> dependencies,
         List<String> designDependencies,
         List<String> generateIntoDependencies,
-        List<String> usedLanguages,
         List<String> extendedLanguages,
         List<String> runtimes,
         List<ModuleDescriptor> generators,
@@ -49,6 +49,7 @@ public record ModuleDescriptor(
         @Nullable PlainTextFacet plainTextFacet,
         @Nullable DocumentationFacet documentationFacet,
         List<Path> modelRootDirectories,
+        List<Path> modelDirectories,
         List<String> exportedLanguages,
         List<String> exportedSolutions,
         List<String> extendedDevKits,
@@ -62,12 +63,12 @@ public record ModuleDescriptor(
         dependencies = List.copyOf(dependencies);
         designDependencies = List.copyOf(designDependencies);
         generateIntoDependencies = List.copyOf(generateIntoDependencies);
-        usedLanguages = List.copyOf(usedLanguages);
         extendedLanguages = List.copyOf(extendedLanguages);
         runtimes = List.copyOf(runtimes);
         generators = List.copyOf(generators);
         externalTemplateGenerators = List.copyOf(externalTemplateGenerators);
         modelRootDirectories = List.copyOf(modelRootDirectories);
+        modelDirectories = List.copyOf(modelDirectories);
         exportedLanguages = List.copyOf(exportedLanguages);
         exportedSolutions = List.copyOf(exportedSolutions);
         extendedDevKits = List.copyOf(extendedDevKits);

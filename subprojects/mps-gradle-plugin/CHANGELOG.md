@@ -29,8 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   instead of starting `execute-generators` for each MPS project. Build solutions of other projects are loaded from their
   sources, so the other projects no longer need to be built first. Of the modules of the build solutions' own Gradle
   project, only the build solutions and the modules that generating them needs are loaded, instead of the whole MPS
-  project. The `GenerateBuildScripts` task type and the `executeGenerators` configuration are removed; the
-  `mpsMakeWorker` configuration provides the project-loader that the worker uses. See
+  project. These modules are found from the module descriptors and the headers of their models, so their models must not
+  use binary persistence, and their model roots must be of the `default` type or a stub type of MPS. The
+  `GenerateBuildScripts` task type and the `executeGenerators` configuration are removed; the `mpsMakeWorker`
+  configuration provides the project-loader that the worker uses. See
   [Generating build scripts](README.md#generating-build-scripts).
 - **Breaking:** `generate<Name>` is now a lifecycle task, and `MpsBuild.generateTask` is a `TaskProvider<Task>`. The Ant
   `generate` target runs in the new `antGenerate<Name>` task, which `generate<Name>` depends on unless the build makes

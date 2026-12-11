@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.modelparser;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,11 +10,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 
 /** Reads MPS models stored in XML persistence version 9, the format of {@code .mps} files. */
 public final class ModelXmlParser {
     private static final Set<String> FEATURE_TAGS = Set.of("property", "child", "reference");
+    /** Children of {@code <model>} that come after {@code <languages>}. */
+    private static final Set<String> HEADER_END_TAGS = Set.of("imports", "registry", "node");
 
     private ModelXmlParser() {
     }
@@ -71,6 +80,83 @@ public final class ModelXmlParser {
             roots.add(readNode(node, concepts, features, fileName));
         }
         return new ParsedModel(roots);
+    }
+
+    /**
+     * Reads the languages and devkits in the header of the model file at {@code file}, without reading the
+     * rest of the file. Works for {@code .mps} files and for the {@code .model} header files of the file-per-root
+     * persistence.
+     *
+     * @throws MpsFileFormatException if the file is not well-formed XML up to the end of its {@code <languages>}
+     */
+    public static ModelLanguages readLanguages(Path file) {
+        try (InputStream content = Files.newInputStream(file)) {
+            return readLanguages(content, file.toString());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read " + file, e);
+        }
+    }
+
+    /**
+     * Reads the languages and devkits in the header of {@code content}. {@code fileName} is the name of the model
+     * file, for error messages. Reading stops at the end of the {@code <languages>} element, or at {@code <imports>},
+     * {@code <registry>} or the first root node if the model has no {@code <languages>}.
+     *
+     * @throws MpsFileFormatException if the content is not well-formed XML up to the end of its {@code <languages>}
+     */
+    public static ModelLanguages readLanguages(InputStream content, String fileName) {
+        XMLInputFactory factory = XMLInputFactory.newFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        Set<String> languages = new TreeSet<>();
+        Set<String> devKits = new TreeSet<>();
+        try {
+            XMLStreamReader reader = factory.createXMLStreamReader(fileName, content);
+            try {
+                // The root element <model> holds <persistence> and <attribute>s, then <languages>, <imports>,
+                // <registry> and the root nodes.
+                int depth = 0;
+                boolean inLanguages = false;
+                while (reader.hasNext()) {
+                    int event = reader.next();
+                    if (event == XMLStreamConstants.START_ELEMENT) {
+                        depth++;
+                        String name = reader.getLocalName();
+                        if (depth == 2) {
+                            if (HEADER_END_TAGS.contains(name)) {
+                                break;
+                            }
+                            inLanguages = name.equals("languages");
+                        } else if (depth == 3 && inLanguages) {
+                            if (name.equals("use")) {
+                                addIfPresent(languages, reader.getAttributeValue(null, "id"));
+                            } else if (name.equals("devkit")) {
+                                String ref = reader.getAttributeValue(null, "ref");
+                                if (ref != null) {
+                                    addIfPresent(devKits, ModuleDescriptors.moduleId(ref));
+                                }
+                            }
+                        }
+                    } else if (event == XMLStreamConstants.END_ELEMENT) {
+                        depth--;
+                        if (depth == 1 && inLanguages) {
+                            break;
+                        }
+                    }
+                }
+            } finally {
+                reader.close();
+            }
+        } catch (XMLStreamException e) {
+            throw new MpsFileFormatException(fileName + " is not well-formed XML: " + e.getMessage(), e);
+        }
+        return ModelLanguages.of(languages, devKits);
+    }
+
+    private static void addIfPresent(Set<String> ids, @Nullable String id) {
+        if (id != null && !id.isEmpty()) {
+            ids.add(id);
+        }
     }
 
     private static ModelNode readNode(

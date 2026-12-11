@@ -10,6 +10,7 @@ import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
 import com.specificlanguages.mps.internal.make.configureMakeTasks
 import com.specificlanguages.mps.internal.make.gradleFileReader
+import com.specificlanguages.mps.internal.make.gradleModelLanguagesReader
 import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
@@ -88,6 +89,7 @@ constructor(
                     mpsDefaults.pathVariables,
                     providers,
                     gradleFileReader(providers, objects),
+                    gradleModelLanguagesReader(providers),
                 )
 
             configureMbeddrIntegration(project, mpsDefaults)

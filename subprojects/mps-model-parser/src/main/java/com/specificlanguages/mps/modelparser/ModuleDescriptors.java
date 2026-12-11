@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.w3c.dom.Element;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +17,13 @@ import org.w3c.dom.NodeList;
 public final class ModuleDescriptors {
     private static final String PROJECT_DIR_MACRO = "$PROJECT_DIR$";
     private static final String MODULE_MACRO = "${module}";
+    /** The type of the model roots that hold models; MPS's {@code PersistenceRegistry.DEFAULT_MODEL_ROOT}. */
+    private static final String DEFAULT_MODEL_ROOT = "default";
+    /**
+     * The types of the model roots that MPS fills with stubs of Java or Kotlin classes and sources: the
+     * {@code ModelRootFactory} extensions of MPS and its Java and Kotlin plugins, besides {@code default}.
+     */
+    private static final Set<String> STUB_MODEL_ROOTS = Set.of("java_classes", "jdk", "kotlin_common", "java_source_stubs");
 
     private ModuleDescriptors() {
     }
@@ -56,11 +64,11 @@ public final class ModuleDescriptors {
                     List.of(),
                     List.of(),
                     List.of(),
+                    null,
+                    null,
+                    null,
+                    null,
                     List.of(),
-                    null,
-                    null,
-                    null,
-                    null,
                     List.of(),
                     Xml.childElements(root, "exported-language").stream()
                             .map(element -> moduleId(element.getAttribute("name")))
@@ -154,26 +162,21 @@ public final class ModuleDescriptors {
         }
 
         List<Path> modelRootDirectories = new ArrayList<>();
+        List<Path> modelDirectories = new ArrayList<>();
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
-            Path contentPath = expandInModule(modelRoot.getAttribute("contentPath"), moduleDirectory);
-            if (contentPath == null) {
-                continue;
-            }
-            List<Element> sourceRoots = Xml.childElements(modelRoot, "sourceRoot");
-            if (sourceRoots.isEmpty()) {
-                modelRootDirectories.add(contentPath);
-            } else {
-                for (Element sourceRoot : sourceRoots) {
-                    String location = sourceRoot.getAttribute("location");
-                    if (!location.isEmpty()) {
-                        modelRootDirectories.add(contentPath.resolve(location).normalize());
-                    } else {
-                        Path path = expandInModule(sourceRoot.getAttribute("path"), moduleDirectory);
-                        if (path != null) {
-                            modelRootDirectories.add(path);
-                        }
-                    }
+            List<Path> directories = modelRootDirectories(modelRoot, moduleDirectory);
+            modelRootDirectories.addAll(directories);
+            String type = modelRoot.getAttribute("type");
+            if (DEFAULT_MODEL_ROOT.equals(type)) {
+                if (directories.size() < modelRootPaths(modelRoot)) {
+                    throw new MpsFileFormatException("A model root of " + name + " in " + file
+                            + " is under a path variable other than " + MODULE_MACRO + ", which is not supported.");
                 }
+                modelDirectories.addAll(directories);
+            } else if (!STUB_MODEL_ROOTS.contains(type)) {
+                throw new MpsFileFormatException("A model root of " + name + " in " + file + " has the type '" + type
+                        + "', which is not supported. Supported are '" + DEFAULT_MODEL_ROOT
+                        + "' and the stub model roots " + STUB_MODEL_ROOTS.stream().sorted().toList() + ".");
             }
         }
 
@@ -196,10 +199,6 @@ public final class ModuleDescriptors {
                 moduleIds(element, "dependencies", "dependency"),
                 dependencyIds(element, "design"),
                 dependencyIds(element, "generate-into"),
-                Xml.grandchildElements(element, "languageVersions", "language").stream()
-                        .map(language -> languageId(language.getAttribute("slang")))
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList()),
                 moduleIds(element, "extendedLanguages", "extendedLanguage"),
                 moduleIds(element, "runtime", "dependency"),
                 generators,
@@ -211,6 +210,7 @@ public final class ModuleDescriptors {
                 plainTextFacet,
                 documentationFacet,
                 modelRootDirectories,
+                modelDirectories,
                 List.of(),
                 List.of(),
                 List.of(),
@@ -284,15 +284,42 @@ public final class ModuleDescriptors {
     }
 
     /** The module ID of a module reference written as {@code id(name)}. */
-    private static String moduleId(String reference) {
+    static String moduleId(String reference) {
         String trimmed = reference.trim();
         int parenthesis = trimmed.indexOf('(');
         return parenthesis < 0 ? trimmed : trimmed.substring(0, parenthesis);
     }
 
-    /** The UUID of a language reference written as {@code l:uuid:name}, or null if {@code slang} isn't one. */
-    private static @Nullable String languageId(String slang) {
-        String[] parts = slang.split(":", -1);
-        return parts.length >= 3 && parts[0].equals("l") ? parts[1] : null;
+    /**
+     * The directories that {@code modelRoot} points to: its content path, or the source roots in it. Paths under path
+     * variables other than {@code ${module}} are left out.
+     */
+    private static List<Path> modelRootDirectories(Element modelRoot, Path moduleDirectory) {
+        Path contentPath = expandInModule(modelRoot.getAttribute("contentPath"), moduleDirectory);
+        if (contentPath == null) {
+            return List.of();
+        }
+        List<Element> sourceRoots = Xml.childElements(modelRoot, "sourceRoot");
+        if (sourceRoots.isEmpty()) {
+            return List.of(contentPath);
+        }
+        List<Path> result = new ArrayList<>();
+        for (Element sourceRoot : sourceRoots) {
+            String location = sourceRoot.getAttribute("location");
+            if (!location.isEmpty()) {
+                result.add(contentPath.resolve(location).normalize());
+            } else {
+                Path path = expandInModule(sourceRoot.getAttribute("path"), moduleDirectory);
+                if (path != null) {
+                    result.add(path);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** The number of directories that {@code modelRoot} points to, whether under path variables or not. */
+    private static int modelRootPaths(Element modelRoot) {
+        return Math.max(1, Xml.childElements(modelRoot, "sourceRoot").size());
     }
 }

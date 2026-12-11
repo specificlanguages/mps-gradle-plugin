@@ -1,8 +1,10 @@
 package com.specificlanguages.mps.internal.make
 
 import java.io.File
+import org.gradle.api.GradleException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -266,7 +268,99 @@ class ModuleGraphTest {
         assertNull(ModuleGraph.read(listOf(missing)).module(missing))
     }
 
-    private fun graph(vararg descriptors: File) = ModuleGraph.read(descriptors.toList())
+    @Test
+    fun `the runtime closure has the devkits that models use and the solutions they export`() {
+        val user = modules.solution("user", "1")
+        modules.model(user, "user.main", devKits = listOf("kit"))
+        val kit = modules.devkit("kit", "kit", exportedSolutions = listOf("plan"), extended = listOf("base-kit"))
+        val plan = modules.solution("plan", "plan")
+        val baseKit = modules.devkit("base-kit", "base-kit", exportedSolutions = listOf("base-plan"))
+        val basePlan = modules.solution("base-plan", "base-plan")
+        val graph = graph(user, kit, plan, baseKit, basePlan)
+
+        assertEquals(
+            listOf(baseKit, basePlan, kit, plan).sorted(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+        )
+    }
+
+    @Test
+    fun `a module is made after the devkits that its models use and the solutions they export`() {
+        val user = modules.solution("user", "1")
+        modules.model(user, "user.main", devKits = listOf("kit"))
+        val kit = modules.devkit("kit", "kit", exportedSolutions = listOf("plan"))
+        val plan = modules.solution("plan", "plan")
+        val graph = graph(user, kit, plan)
+
+        assertEquals(setOf("kit", "plan"), graph.reachableFrom(listOf("1")))
+        assertEquals(listOf(listOf("plan"), listOf("kit"), listOf("1")), graph.stronglyConnectedComponents())
+    }
+
+    @Test
+    fun `used languages come from the descriptor, the models and the devkits that models use`() {
+        val user = modules.solution("user", "1", usedLanguages = listOf("declared"))
+        modules.model(user, "user.main", languages = listOf("model-used"), devKits = listOf("kit"))
+        val kit = modules.devkit("kit", "kit", exportedLanguages = listOf("exported"), extended = listOf("base-kit"))
+        val baseKit = modules.devkit("base-kit", "base-kit", exportedLanguages = listOf("base-exported"))
+        val languages =
+            listOf("declared", "model-used", "exported", "base-exported").map {
+                modules.language(it, it, generator = false, runtimes = listOf("$it-rt"))
+            }
+        val runtimes = listOf("declared", "model-used", "exported", "base-exported").map { modules.solution("$it-rt") }
+        val graph = graph(user, kit, baseKit, *languages.toTypedArray(), *runtimes.toTypedArray())
+
+        assertEquals(
+            (listOf(baseKit, kit) + runtimes).sorted(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+        )
+        assertEquals(
+            (listOf(baseKit, kit) + languages + runtimes).sorted(),
+            graph.generationClosure(graph.modulesOf(listOf(user))).files(),
+        )
+        assertEquals(
+            setOf("kit", "base-kit") +
+                listOf("declared", "model-used", "exported", "base-exported").flatMap { listOf(it, "$it-rt") },
+            graph.reachableFrom(listOf("1")),
+        )
+    }
+
+    @Test
+    fun `the languages of models in the file-per-root persistence count`() {
+        val user = modules.solution("user", "1")
+        dir.resolve("user/models/user.main/.model").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                <model ref="r:user.main(user.main)" content="header">
+                  <persistence version="9" />
+                  <attribute name="content" value="header" />
+                  <languages><devkit ref="kit(kit)" /></languages>
+                </model>
+                """
+                    .trimIndent()
+            )
+        }
+        val kit = modules.devkit("kit", "kit")
+        val graph = graph(user, kit)
+
+        assertEquals(listOf(kit), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+    }
+
+    @Test
+    fun `binary models fail`() {
+        val user = modules.solution("user", "1")
+        val binary = dir.resolve("user/models/user.main.mpb")
+        binary.parentFile.mkdirs()
+        binary.writeText("")
+        val failure = assertThrows(GradleException::class.java) { graph(user) }
+        assertEquals("$binary is a model in binary persistence, which is not supported.", failure.message)
+    }
+
+    /** A graph of the modules [descriptors] with the languages and devkits that their models use. */
+    private fun graph(vararg descriptors: File): ModuleGraph {
+        val modules = ModuleGraph.read(descriptors.toList()).modules
+        return ModuleGraph(modules, readModelLanguagesFromDisk(modules))
+    }
 
     private fun ModuleClosure.files() = modules.map { it.file().toFile() }
 }

@@ -67,6 +67,34 @@ class MakeTaskPlanTest {
     }
 
     @Test
+    fun `the build solution make task reads only the listed modules that the build solutions reach`() {
+        val a = modules.solution("a", usedLanguages = listOf("lang"))
+        modules.model(a, "kit", devKits = listOf("kit"))
+        val lang = modules.language("lang", generatorExternalTemplates = listOf("templates-generator"))
+        val templates = modules.language("templates")
+        val kit = modules.devkit("kit", exportedSolutions = listOf("exported"))
+        val exported = modules.solution("exported")
+        val unreached = modules.solution("unreached")
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listOf(a, lang, templates, kit, exported, unreached)),
+                dependencies = listOf("a"),
+            )
+        val read = mutableSetOf<File>()
+        val reader: FileReader = { file -> readFromDisk(file).also { read.add(file.canonicalFile) } }
+
+        val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap(), reader)
+
+        assertEquals(listOf("a", "exported", "kit"), plan.buildSolutionMakeTask.files.modulesToLoad.names().sorted())
+        assertEquals(
+            listOf(buildSolution, a, lang, templates, kit, exported).map { it.canonicalFile }.sorted(),
+            read.filter { it.extension != "mps" }.sorted(),
+        )
+        plan.moduleCycleMakeTasks
+        assertTrue(unreached.canonicalFile in read)
+    }
+
+    @Test
     fun `module cycles become one make task named after the first module, made after the tasks they need`() {
         val plan =
             plan(
@@ -99,6 +127,16 @@ class MakeTaskPlanTest {
         assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
         assertEquals(setOf("lib", "lang", "kit"), plan.task("make_user").files.modulesToLoad.names().toSet())
         assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+    }
+
+    @Test
+    fun `a module whose models use a devkit loads it and is made after the solutions it exports`() {
+        val user = modules.solution("user")
+        modules.model(user, "user.main", devKits = listOf("kit"))
+        val plan = plan(user, modules.devkit("kit", exportedSolutions = listOf("plan")), modules.solution("plan"))
+
+        assertEquals(setOf("kit", "plan"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(listOf("make_plan"), plan.task("make_user").predecessors)
     }
 
     @Test
@@ -274,7 +312,9 @@ class MakeTaskPlanTest {
     @Test
     fun `fails without a buildFile, but neither reads build models nor fails for the build solution make task`() {
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("a"))))
-        dir.resolve("build/models/binary.mpb").writeText("")
+        // Its header can be read, but it isn't well-formed XML after the header.
+        dir.resolve("build/models/broken.mps")
+            .writeText("""<model ref="r:broken(broken)"><persistence version="9" /><languages /><broken></model>""")
 
         val plan = planMakeTasks(listOf(ResolvedMpsBuild("main", buildSolution, null)), emptyMap())
 
