@@ -19,4 +19,4 @@ plugin-publish-gradle-plugin = { module = "com.gradle.plugin-publish:com.gradle.
 binary-compatibility-validator-gradle-plugin = { module = "org.jetbrains.kotlinx.binary-compatibility-validator:org.jetbrains.kotlinx.binary-compatibility-validator.gradle.plugin", version = "0.18.2" }
 shadow-gradle-plugin = { module = "com.gradleup.shadow:com.gradleup.shadow.gradle.plugin", version = "9.6.1" }
 errorprone-gradle-plugin = { module = "net.ltgt.errorprone:net.ltgt.errorprone.gradle.plugin", version = "5.2.0" }
-detekt-gradle-plugin = { module = "dev.detekt:dev.detekt.gradle.plugin", version = "2.0.0-alpha.7" }
+detekt-gradle-plugin = { module = "dev.detekt:dev.detekt.gradle.plugin", version = "2.0.0-alpha.8" }
