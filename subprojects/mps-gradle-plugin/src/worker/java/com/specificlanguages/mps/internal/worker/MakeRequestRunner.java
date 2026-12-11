@@ -46,9 +46,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Runs a make request: creates a temporary MPS project with the modules of the request, makes the models of the modules
- * and generators with the IDs of the request, and closes the project again, which removes its modules from
- * the repository. Runs on the MPS thread.
+ * Runs a make request: creates a temporary MPS project with the modules of the request, makes the models of the
+ * modules with the IDs of the request, and closes the project again, which removes its modules from the repository.
+ * Runs on the MPS thread.
  */
 final class MakeRequestRunner {
     private static final Logger LOG = Logger.getLogger(MakeRequestRunner.class.getName());
@@ -115,8 +115,8 @@ final class MakeRequestRunner {
     }
 
     /**
-     * The modules and generators of the project with the IDs of the request. Adds an error for each ID that no module or
-     * generator of the project has. Must run in a read action.
+     * The modules of the project with the IDs of the request. Adds an error for each ID that no module of the project
+     * has. Must run in a read action.
      */
     private List<SModule> modulesToMake(Project project) {
         List<SModule> result = new ArrayList<>();
@@ -124,7 +124,7 @@ final class MakeRequestRunner {
         for (SModule module : project.getProjectModulesWithGenerators()) {
             if (missing.remove(module.getModuleReference().getModuleId().toString())) result.add(module);
         }
-        for (String id : missing) errors.add("No module or generator with the ID " + id + " is loaded.");
+        for (String id : missing) errors.add("No module with the ID " + id + " is loaded.");
         return result;
     }
 

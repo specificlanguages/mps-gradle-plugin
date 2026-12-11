@@ -82,7 +82,7 @@ class MakeTaskFilesTest {
     }
 
     @Test
-    fun `the model roots and Java libraries of a module or generator are its sources`() {
+    fun `the model roots and Java libraries of a module are its sources`() {
         val files = makeTaskFiles(listOf(language, generator), emptyList())
 
         assertEquals(
@@ -121,7 +121,7 @@ class MakeTaskFilesTest {
     }
 
     @Test
-    fun `the directories that MPS writes for the modules and generators to make are outputs`() {
+    fun `the directories that MPS writes for the modules to make are outputs`() {
         assertEquals(
             listOf(
                 languageDirectory.resolve("source_gen"),

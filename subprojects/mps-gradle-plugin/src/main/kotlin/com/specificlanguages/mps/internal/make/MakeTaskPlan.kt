@@ -77,17 +77,17 @@ internal class BuildSolutionMakeTaskPlan(
 }
 
 /**
- * A module cycle make task: makes one module or generator, or the modules and generators of one module cycle. A
- * language and its generators are made by separate make tasks, unless they are in one module cycle.
+ * A module cycle make task: makes one module, or the modules of one module cycle. A language and its generators are
+ * made by separate make tasks, unless they are in one module cycle.
  */
 internal class ModuleCycleMakeTaskPlan(
     /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
     val name: String,
     /** The name of the MPS build that lists the modules, or the languages of the generators. */
     val buildName: String,
-    /** The names of the modules and generators to make, sorted. */
+    /** The names of the modules to make, sorted. */
     val moduleNames: List<String>,
-    /** The IDs of the modules and generators to make, in the order of [moduleNames]. */
+    /** The IDs of the modules to make, in the order of [moduleNames]. */
     val moduleIds: List<String>,
     val files: MakeTaskFiles,
     /** The generator options of the MPS build. */
@@ -278,20 +278,20 @@ private fun mpsBuildsOfListedModules(
     return buildOf
 }
 
-/** `make_<module>`, or `make_<first module>_cycle` for several [modules] (modules and generators), sorted by name. */
+/** `make_<module>`, or `make_<first module>_cycle` for several [modules], sorted by name. */
 private fun makeTaskName(modules: List<ModuleDescriptor>): String =
     if (modules.size == 1) "make_${modules[0].name()}" else "make_${modules[0].name()}_cycle"
 
 /**
- * Whether a make task generates and compiles the module or generator. Devkits, modules and generators whose classes
- * come from elsewhere (`ext`), and modules and generators without a facet that MPS generates into are only loaded.
+ * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
+ * and modules without a facet that MPS generates into are only loaded.
  */
 private fun ModuleDescriptor.isMade() =
     kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT && hasGenerationTarget()
 
 /**
- * Fails if MPS writes the same directory for two of [made], the modules and generators that make tasks make, or one
- * inside the other. Each make task caches the directories it writes, so it can't share them with another make task.
+ * Fails if MPS writes the same directory for two of [made], the modules that make tasks make, or one inside the other.
+ * Each make task caches the directories it writes, so it can't share them with another make task.
  */
 private fun checkOutputsDontOverlap(made: List<ModuleDescriptor>) {
     val outputs = writtenDirectories(made)
@@ -302,7 +302,7 @@ private fun checkOutputsDontOverlap(made: List<ModuleDescriptor>) {
             if (directory.startsWith(otherDirectory) || otherDirectory.startsWith(directory)) {
                 throw GradleException(
                     "MPS writes $directory for ${writer.name()} and $otherDirectory for ${otherWriter.name()}. " +
-                        "Make tasks can't make modules or generators whose output directories overlap; give each " +
+                        "Make tasks can't make modules whose output directories overlap; give each " +
                         "its own output directories."
                 )
             }
@@ -311,9 +311,9 @@ private fun checkOutputsDontOverlap(made: List<ModuleDescriptor>) {
 }
 
 /**
- * Fails if MPS writes a directory for one of [made], the modules and generators that make tasks make, inside a source
- * location of one of [modules], or at it. Make tasks read the source locations of the modules they make and load whole,
- * so such a directory would be read by make tasks that don't write it.
+ * Fails if MPS writes a directory for one of [made], the modules that make tasks make, inside a source location of one
+ * of [modules], or at it. Make tasks read the source locations of the modules they make and load whole, so such a
+ * directory would be read by make tasks that don't write it.
  */
 private fun checkOutputsOutsideSources(modules: List<ModuleDescriptor>, made: List<ModuleDescriptor>) {
     val outputs = writtenDirectories(made)

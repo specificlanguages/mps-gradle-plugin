@@ -139,8 +139,8 @@ abstract class MakeTask : DefaultTask() {
     @get:Internal abstract val workerDirectory: DirectoryProperty
 
     /**
-     * Loads the modules with the descriptor files [descriptors], and makes the modules and generators among them with
-     * the IDs [moduleIds], after deleting [outputDirectories].
+     * Loads the modules with the descriptor files [descriptors], and makes the modules among them with the IDs
+     * [moduleIds], after deleting [outputDirectories].
      */
     internal fun make(
         descriptors: List<File>,
@@ -220,8 +220,8 @@ abstract class MakeBuildSolutions : MakeTask() {
 }
 
 /**
- * The make task of one module cycle of a main MPS build, `make_<module>` or `make_<module>_cycle`: makes one module or
- * generator, or modules and generators that depend on each other.
+ * The make task of one module cycle of a main MPS build, `make_<module>` or `make_<module>_cycle`: makes one module, or
+ * modules that depend on each other.
  *
  * This type is experimental, like making modules separately (`mpsDefaults.makeModulesSeparately()`): its properties may
  * change in minor releases.
@@ -231,7 +231,7 @@ abstract class MakeBuildSolutions : MakeTask() {
 @CacheableTask
 @Incubating
 abstract class MakeModuleCycle : MakeTask() {
-    /** IDs of the modules and generators to make, among the [modulesToLoad] and their generators. Set by the plugin. */
+    /** IDs of the modules to make, among the [modulesToLoad] and their generators. Set by the plugin. */
     @get:Input abstract val moduleIds: ListProperty<String>
 
     /** The generator options of the MPS build, read from its MPS build project. Set by the plugin. */

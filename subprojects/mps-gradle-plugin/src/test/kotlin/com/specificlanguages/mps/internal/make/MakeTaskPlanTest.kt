@@ -143,7 +143,7 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `modules and generators without a facet that MPS generates into get no make task`() {
+    fun `modules without a facet that MPS generates into get no make task`() {
         val plan =
             plan(
                 modules.solution("plain", compile = null),
@@ -176,7 +176,7 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `fails when the directories that MPS writes for two modules or generators overlap`() {
+    fun `fails when the directories that MPS writes for two modules overlap`() {
         val lang = modules.language("lang")
         lang.writeText(lang.readText().replace("{module}/generator/classes_gen", "{module}/classes_gen"))
 
