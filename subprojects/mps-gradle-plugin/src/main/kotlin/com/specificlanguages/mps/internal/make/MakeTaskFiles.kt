@@ -10,15 +10,18 @@ import java.io.File
  * property of the same name, whose annotation sets its path sensitivity.
  */
 internal data class MakeTaskFiles(
-    /** Descriptors of the modules to make. */
+    /** Descriptors of the modules to make, and of the languages of the generators to make. */
     val moduleDescriptors: List<File>,
     /** Source files of the modules to make, one entry per module. */
     val moduleSources: List<ModuleSourceFiles>,
-    /** Descriptors of the modules that the task loads without making them. */
-    val modulesToLoad: List<File>,
-    /** Source files of [modulesToLoad], one entry per module. */
+    /**
+     * Descriptors of the modules that the task loads without making them, and of the languages of the generators that
+     * it loads without making them, other than [moduleDescriptors].
+     */
+    val dependencyDescriptors: List<File>,
+    /** Source files of the modules that the task loads, one entry per module. */
     val dependencySources: List<ModuleSourceFiles>,
-    /** The directories that MPS writes for [modulesToLoad], read by the task. */
+    /** The directories that MPS writes for the modules that the task loads, read by the task. */
     val dependencyOutputs: List<File>,
     /** The directories that the task writes, in the order of the modules to make. */
     val outputDirectories: List<File>,
@@ -29,8 +32,8 @@ internal data class MakeTaskFiles(
 )
 
 /**
- * The source files of a module and its generators: the model roots and the Java libraries, each a directory taken whole
- * or a jar. Other files in the module directory, such as icons, are not part of them.
+ * The source files of a module: the model roots and the Java libraries, each a directory taken whole or a jar. Other
+ * files in the module directory, such as icons, are not part of them.
  */
 internal data class ModuleSourceFiles(
     /** The ID of the module, which identifies its source files among those of other make tasks. */
@@ -38,17 +41,21 @@ internal data class ModuleSourceFiles(
     val locations: List<File>,
 )
 
-/** Decides the files of the make task that makes [modules] and loads [modulesToLoad]. */
+/**
+ * Decides the files of the make task that makes [modules] and loads [modulesToLoad], generators included. A generator
+ * is loaded and made through the descriptor of its language.
+ */
 internal fun makeTaskFiles(
     modules: Collection<ModuleDescriptor>,
     modulesToLoad: Collection<ModuleDescriptor>,
 ): MakeTaskFiles {
-    val loaded = modulesToLoad.distinct()
+    val descriptors = modules.map { it.file().toFile() }.distinct()
+    val loaded = modulesToLoad.distinct().filter { it !in modules }
     return MakeTaskFiles(
-        moduleDescriptors = modules.map { it.file().toFile() },
-        moduleSources = modules.map(::sourcesOf),
-        modulesToLoad = loaded.map { it.file().toFile() },
-        dependencySources = loaded.map(::sourcesOf),
+        moduleDescriptors = descriptors,
+        moduleSources = modules.map(::ownSourcesOf),
+        dependencyDescriptors = loaded.map { it.file().toFile() }.distinct().filter { it !in descriptors },
+        dependencySources = loaded.map(::ownSourcesOf),
         dependencyOutputs = outputDirectoriesOf(loaded),
         outputDirectories = outputDirectoriesOf(modules),
     )
@@ -60,3 +67,7 @@ internal fun sourcesOf(module: ModuleDescriptor): ModuleSourceFiles =
         module.id(),
         module.allModules().flatMap { it.modelRootsAndLibraries() }.map { it.toFile() }.distinct(),
     )
+
+/** The source files of [module], without those of the generators of a language. */
+private fun ownSourcesOf(module: ModuleDescriptor): ModuleSourceFiles =
+    ModuleSourceFiles(module.id(), module.modelRootsAndLibraries().map { it.toFile() }.distinct())

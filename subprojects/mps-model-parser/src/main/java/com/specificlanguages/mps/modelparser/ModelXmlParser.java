@@ -83,8 +83,8 @@ public final class ModelXmlParser {
     }
 
     /**
-     * Reads the languages and devkits in the header of the model file at {@code file}, without reading the
-     * rest of the file. Works for {@code .mps} files and for the {@code .model} header files of the file-per-root
+     * Reads the languages, devkits and engaged languages in the header of the model file at {@code file}, without
+     * reading the rest of the file. Works for {@code .mps} files and for the {@code .model} header files of the file-per-root
      * persistence.
      *
      * @throws MpsFileFormatException if the file is not well-formed XML up to the end of its {@code <languages>}
@@ -98,7 +98,7 @@ public final class ModelXmlParser {
     }
 
     /**
-     * Reads the languages and devkits in the header of {@code content}. {@code fileName} is the name of the model
+     * Reads the languages, devkits and engaged languages in the header of {@code content}. {@code fileName} is the name of the model
      * file, for error messages. Reading stops at the end of the {@code <languages>} element, or at {@code <imports>},
      * {@code <registry>} or the first root node if the model has no {@code <languages>}.
      *
@@ -110,6 +110,7 @@ public final class ModelXmlParser {
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         Set<String> languages = new TreeSet<>();
         Set<String> devKits = new TreeSet<>();
+        Set<String> engagedLanguages = new TreeSet<>();
         try {
             XMLStreamReader reader = factory.createXMLStreamReader(fileName, content);
             try {
@@ -130,6 +131,8 @@ public final class ModelXmlParser {
                         } else if (depth == 3 && inLanguages) {
                             if (name.equals("use")) {
                                 addIfPresent(languages, reader.getAttributeValue(null, "id"));
+                            } else if (name.equals("engage")) {
+                                addIfPresent(engagedLanguages, reader.getAttributeValue(null, "id"));
                             } else if (name.equals("devkit")) {
                                 String ref = reader.getAttributeValue(null, "ref");
                                 if (ref != null) {
@@ -150,7 +153,7 @@ public final class ModelXmlParser {
         } catch (XMLStreamException e) {
             throw new MpsFileFormatException(fileName + " is not well-formed XML: " + e.getMessage(), e);
         }
-        return ModelLanguages.of(languages, devKits);
+        return ModelLanguages.of(languages, devKits, engagedLanguages);
     }
 
     private static void addIfPresent(Set<String> ids, @Nullable String id) {

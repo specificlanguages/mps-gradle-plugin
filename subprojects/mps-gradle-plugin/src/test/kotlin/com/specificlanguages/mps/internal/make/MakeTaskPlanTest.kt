@@ -85,7 +85,10 @@ class MakeTaskPlanTest {
 
         val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap(), reader)
 
-        assertEquals(listOf("a", "exported", "kit"), plan.buildSolutionMakeTask.files.modulesToLoad.names().sorted())
+        assertEquals(
+            listOf("a", "exported", "kit"),
+            plan.buildSolutionMakeTask.files.dependencyDescriptors.names().sorted(),
+        )
         assertEquals(
             listOf(buildSolution, a, lang, templates, kit, exported).map { it.canonicalFile }.sorted(),
             read.filter { it.extension != "mps" }.sorted(),
@@ -109,7 +112,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf("a", "b"), plan.task("make_a_cycle").files.moduleDescriptors.names())
         assertEquals(listOf("make_x"), plan.task("make_a_cycle").predecessors)
         assertEquals(setOf("make_a_cycle", "make_x"), plan.task("make_c").predecessors.toSet())
-        assertEquals(setOf("a", "b", "x"), plan.task("make_c").files.modulesToLoad.names().toSet())
+        assertEquals(setOf("a", "b", "x"), plan.task("make_c").files.dependencyDescriptors.names().toSet())
         assertEquals("main", plan.task("make_c").buildName)
     }
 
@@ -124,9 +127,9 @@ class MakeTaskPlanTest {
                 modules.solution("user", dependencies = listOf("lib", "kit"), usedLanguages = listOf("lang")),
             )
 
-        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
-        assertEquals(setOf("lib", "lang", "kit"), plan.task("make_user").files.modulesToLoad.names().toSet())
-        assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+        assertEquals(listOf("make_lang", "make_lang.generator", "make_user"), plan.taskNames().sorted())
+        assertEquals(setOf("lib", "lang", "kit"), plan.task("make_user").files.dependencyDescriptors.names().toSet())
+        assertEquals(setOf("make_lang", "make_lang.generator"), plan.task("make_user").predecessors.toSet())
     }
 
     @Test
@@ -135,12 +138,12 @@ class MakeTaskPlanTest {
         modules.model(user, "user.main", devKits = listOf("kit"))
         val plan = plan(user, modules.devkit("kit", exportedSolutions = listOf("plan")), modules.solution("plan"))
 
-        assertEquals(setOf("kit", "plan"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(setOf("kit", "plan"), plan.task("make_user").files.dependencyDescriptors.names().toSet())
         assertEquals(listOf("make_plan"), plan.task("make_user").predecessors)
     }
 
     @Test
-    fun `modules without a facet that MPS generates into get no make task unless one of their generators has one`() {
+    fun `modules without a facet that MPS generates into get no make task`() {
         val plan =
             plan(
                 modules.solution("plain", compile = null),
@@ -148,21 +151,38 @@ class MakeTaskPlanTest {
                 modules.solution("user", dependencies = listOf("plain"), usedLanguages = listOf("lang")),
             )
 
-        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
-        assertEquals(setOf("plain", "lang"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(listOf("make_lang.generator", "make_user"), plan.taskNames().sorted())
+        assertEquals(setOf("plain", "lang"), plan.task("make_user").files.dependencyDescriptors.names().toSet())
     }
 
     @Test
-    fun `generators belong to the make task of their language`() {
-        val plan =
-            plan(
-                modules.solution("runtime"),
-                modules.language("lang", generatorDependencies = listOf("runtime")),
-                modules.solution("user", usedLanguages = listOf("lang")),
-            )
+    fun `a generator is made by a make task of its own, after its language and the modules it needs`() {
+        val lang = modules.language("lang", generatorDependencies = listOf("runtime"))
+        val plan = plan(modules.solution("runtime"), lang, modules.solution("user", usedLanguages = listOf("lang")))
 
-        assertEquals(listOf("make_runtime"), plan.task("make_lang").predecessors)
-        assertEquals(setOf("make_lang", "make_runtime"), plan.task("make_user").predecessors.toSet())
+        assertEquals(emptyList<String>(), plan.task("make_lang").predecessors)
+        assertEquals(listOf("lang"), plan.task("make_lang").moduleIds)
+        val generator = plan.task("make_lang.generator")
+        assertEquals(listOf("lang-generator"), generator.moduleIds)
+        assertEquals(setOf("make_lang", "make_runtime"), generator.predecessors.toSet())
+        assertEquals(listOf(lang), generator.files.moduleDescriptors)
+        assertEquals(listOf("runtime"), generator.files.dependencyDescriptors.names())
+        assertEquals(listOf("lang-generator"), generator.files.moduleSources.map { it.moduleId })
+        assertEquals(setOf("lang", "runtime"), generator.files.dependencySources.map { it.moduleId }.toSet())
+        assertEquals(
+            setOf("make_lang", "make_lang.generator", "make_runtime"),
+            plan.task("make_user").predecessors.toSet(),
+        )
+    }
+
+    @Test
+    fun `fails when the directories that MPS writes for two modules overlap`() {
+        val lang = modules.language("lang")
+        lang.writeText(lang.readText().replace("{module}/generator/classes_gen", "{module}/classes_gen"))
+
+        val e = assertPlanningFails(plan(lang))
+        assertThat(e.message, containsString("lang/classes_gen for lang and "))
+        assertThat(e.message, containsString("for lang.generator"))
     }
 
     @Test
@@ -176,10 +196,13 @@ class MakeTaskPlanTest {
                 modules.solution("plain-rt", usedLanguages = listOf("plain")),
             )
 
-        assertEquals(listOf("make_lang_cycle", "make_plain", "make_plain-rt"), plan.taskNames().sorted())
-        assertEquals(listOf("lang", "rt"), plan.task("make_lang_cycle").moduleNames)
+        assertEquals(
+            listOf("make_lang", "make_lang.generator_cycle", "make_plain", "make_plain-rt"),
+            plan.taskNames().sorted(),
+        )
+        assertEquals(listOf("lang.generator", "rt"), plan.task("make_lang.generator_cycle").moduleNames)
         assertEquals(listOf("make_plain"), plan.task("make_plain-rt").predecessors)
-        assertEquals(emptyList<File>(), plan.task("make_plain").files.modulesToLoad)
+        assertEquals(emptyList<File>(), plan.task("make_plain").files.dependencyDescriptors)
     }
 
     @Test
@@ -188,13 +211,13 @@ class MakeTaskPlanTest {
         val user = modules.solution("user", dependencies = listOf("build"))
         val plan = plan(lang, user, buildSolutionDependencies = listOf("lang"))
 
-        assertEquals(listOf("make_lang", "make_user"), plan.taskNames().sorted())
+        assertEquals(listOf("make_lang", "make_lang.generator", "make_user"), plan.taskNames().sorted())
         assertFalse(plan.task("make_lang").runsAfterBuildSolutionMakeTask)
         assertTrue(plan.task("make_user").runsAfterBuildSolutionMakeTask)
 
         val files = plan.buildSolutionMakeTask.files
         assertEquals(listOf("build"), files.moduleDescriptors.names())
-        assertEquals(listOf("lang"), files.modulesToLoad.names())
+        assertEquals(listOf("lang"), files.dependencyDescriptors.names())
         assertEquals(listOf("lang"), files.dependencySources.map { it.moduleId })
         assertEquals(emptyList<File>(), files.dependencyOutputs)
         assertEquals(listOf(dir.resolve("main.xml")), files.antBuildScripts)
@@ -360,11 +383,11 @@ class MakeTaskPlanTest {
                 modules.solution("plan"),
             )
 
-        assertEquals(listOf("make_lang", "make_plan", "make_user"), plan.taskNames().sorted())
-        assertEquals(listOf("make_lang"), plan.task("make_user").predecessors)
+        assertEquals(listOf("make_lang", "make_lang.generator", "make_plan", "make_user"), plan.taskNames().sorted())
+        assertEquals(setOf("make_lang", "make_lang.generator"), plan.task("make_user").predecessors.toSet())
         assertEquals(
             listOf("lang/lang.mpl"),
-            plan.task("make_user").files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
+            plan.task("make_user").files.dependencyDescriptors.map { it.relativeTo(dir).invariantSeparatorsPath },
         )
     }
 
@@ -377,7 +400,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf("make_b"), makeA.predecessors)
         assertEquals(
             listOf("b/b.msd"),
-            makeA.files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
+            makeA.files.dependencyDescriptors.map { it.relativeTo(dir).invariantSeparatorsPath },
         )
         assertEquals(
             listOf("b/source_gen", "b/source_gen.caches", "b/classes_gen"),

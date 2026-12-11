@@ -232,23 +232,24 @@ before. Call `makeModulesSeparately()` after describing all MPS builds of the Gr
 Making modules separately needs a stricter MPS project layout than the Ant build. Configuration fails unless:
 
 - models use XML persistence, and build models in `.mps` files;
-- each module is listed by one MPS build project only.
+- each module is listed by one MPS build project only;
+- no two modules write generated files into the same directories.
 
 A module of an MPS build need not be a project module of the MPS project (listed in `.mps/modules.xml`).
 
 #### Make tasks
 
 When the Gradle project is configured, the plugin reads the MPS build project of each MPS build (the one that MPS
-generates its `buildFile` from), the module descriptors, and the languages and devkits that models use, from their
-headers, to find the modules to make and the order to make them in. Build project macros take their values from
-`mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit changes the languages
-or devkits that the model uses.
+generates its `buildFile` from), the module descriptors, and the languages and devkits that models use or engage on
+generation, from their headers, to find the modules to make and the order to make them in. Build project macros take
+their values from `mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit
+changes the languages or devkits that the model uses or engages.
 
-Each module gets a `make_<module>` task, and each group of modules that depend on each other cyclically a
-`make_<module>_cycle` task. A language is made together with its generators. Modules that MPS doesn't generate, such as
-devkits and `ext` modules, get no make task, and build solutions are made by `generateBuildScripts` (see
-[Generating build scripts](#generating-build-scripts)). A module is made with the generator options and Java level of
-its MPS build.
+Each module, generators included, gets a `make_<module>` task, and each group of modules that depend on each other
+cyclically a `make_<module>_cycle` task. A language and its generators are made by separate tasks. Modules that MPS
+doesn't generate, such as devkits and `ext` modules, get no make task, and build solutions are made by
+`generateBuildScripts` (see [Generating build scripts](#generating-build-scripts)). A module is made with the generator
+options and Java level of its MPS build.
 
 Modules are made in the order in which MPS makes them, as far as it follows from the module descriptors and model
 headers of the Gradle project. A make task depends on the make tasks of the modules that are made before its own, and
@@ -292,10 +293,10 @@ build.
 
 `generateBuildScripts` loads the build solutions as source modules, together with those modules listed by the builds of
 the Gradle project that generating the build solutions needs: the modules that they depend on, the devkits that their
-models use with the solutions those export, the languages that their models use with their generators and runtimes, each
-with the modules that it needs in turn. Dependencies and runtimes come from the module descriptors, the languages and
-devkits that models use from the headers of the models. The modules are not built. A language that a build solution uses
-must therefore not come from the same Gradle project.
+models use with the solutions those export, the languages that their models use or engage on generation with their
+generators and runtimes, each with the modules that it needs in turn. Dependencies and runtimes come from the module
+descriptors, the languages and devkits that models use or engage from the headers of the models. The modules are not
+built. A language that a build solution uses must therefore not come from the same Gradle project.
 
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
 projects, together with the modules of those projects that loading them needs: the modules that they depend on and the

@@ -21,7 +21,6 @@ import jetbrains.mps.messages.MessageKind;
 import jetbrains.mps.progress.EmptyProgressMonitor;
 import jetbrains.mps.project.AbstractModule;
 import jetbrains.mps.project.Project;
-import jetbrains.mps.smodel.Generator;
 import jetbrains.mps.smodel.Language;
 import jetbrains.mps.smodel.MPSModuleRepository;
 import jetbrains.mps.smodel.ModelAccessHelper;
@@ -36,23 +35,20 @@ import jetbrains.mps.vfs.VFSManager;
 import org.jetbrains.mps.openapi.language.SLanguage;
 import org.jetbrains.mps.openapi.model.SModel;
 import org.jetbrains.mps.openapi.module.SModule;
-import org.jetbrains.mps.openapi.module.SRepository;
 import org.jspecify.annotations.Nullable;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Runs a make request: creates a temporary MPS project with the modules to make and their dependencies, makes the
- * models of the modules to make and of their generators, and closes the project again, which removes its modules from
- * the repository. Runs on the MPS thread.
+ * Runs a make request: creates a temporary MPS project with the modules of the request, makes the models of the
+ * modules with the IDs of the request, and closes the project again, which removes its modules from the repository.
+ * Runs on the MPS thread.
  */
 final class MakeRequestRunner {
     private static final Logger LOG = Logger.getLogger(MakeRequestRunner.class.getName());
@@ -60,15 +56,12 @@ final class MakeRequestRunner {
     private final Environment env;
     private final MakeRequest request;
     private final List<String> descriptorFiles;
-    private final Set<File> modulesToMake = new HashSet<>();
     private final List<String> errors = new ArrayList<>();
 
     MakeRequestRunner(Environment env, MakeRequest request) {
         this.env = env;
         this.request = request;
-        this.descriptorFiles = new ArrayList<>(request.modules());
-        descriptorFiles.addAll(request.dependencies());
-        for (String file : request.modules()) modulesToMake.add(canonicalFile(file));
+        this.descriptorFiles = request.descriptors();
     }
 
     MakeResult run() {
@@ -90,6 +83,7 @@ final class MakeRequestRunner {
     private void make(Project project) {
         ModelAccessHelper modelAccess = new ModelAccessHelper(project.getModelAccess());
         List<SModule> modules = modelAccess.runReadAction(() -> modulesToMake(project));
+        if (!errors.isEmpty()) return;
         String missingRuntime = modelAccess.runReadAction(() -> findLanguageWithoutRuntime(modules));
         if (missingRuntime != null) {
             errors.add(missingRuntime);
@@ -120,21 +114,17 @@ final class MakeRequestRunner {
         }
     }
 
-    /** The modules of the project to make, with the generators of languages to make. Must run in a read action. */
+    /**
+     * The modules of the project with the IDs of the request. Adds an error for each ID that no module of the project
+     * has. Must run in a read action.
+     */
     private List<SModule> modulesToMake(Project project) {
         List<SModule> result = new ArrayList<>();
+        Set<String> missing = new LinkedHashSet<>(request.moduleIds());
         for (SModule module : project.getProjectModulesWithGenerators()) {
-            SModule owner = module;
-            if (module instanceof Generator generator) {
-                var language = generator.sourceLanguage().getSourceModuleReference();
-                SRepository repository = module.getRepository();
-                owner = language == null || repository == null ? null : language.resolve(repository);
-            }
-            if (owner instanceof AbstractModule abstractModule && abstractModule.getDescriptorFile() != null
-                    && modulesToMake.contains(canonicalFile(abstractModule.getDescriptorFile().getPath()))) {
-                result.add(module);
-            }
+            if (missing.remove(module.getModuleReference().getModuleId().toString())) result.add(module);
         }
+        for (String id : missing) errors.add("No module with the ID " + id + " is loaded.");
         return result;
     }
 
@@ -222,14 +212,6 @@ final class MakeRequestRunner {
         String text = message.getText();
         if (message.getException() != null) text += ": " + message.getException();
         errors.add(text);
-    }
-
-    private static File canonicalFile(String path) {
-        try {
-            return new File(path).getCanonicalFile();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     private static <T extends CoreComponent> T component(Environment env, Class<T> type) {

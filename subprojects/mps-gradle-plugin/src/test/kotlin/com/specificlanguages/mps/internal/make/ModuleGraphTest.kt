@@ -136,6 +136,22 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `languages that models engage on generation count like used languages`() {
+        val user = modules.solution("user")
+        modules.model(user, "user.main", engaged = listOf("engaged"))
+        val engaged = modules.language("engaged", runtimes = listOf("rt"), generatorDependencies = listOf("helper"))
+        val runtime = modules.solution("rt")
+        val helper = modules.solution("helper")
+        val graph = graph(user, engaged, runtime, helper)
+        val users = graph.modulesOf(listOf(user))
+
+        assertEquals(listOf(runtime), graph.runtimeClosure(users).files())
+        assertEquals(listOf(engaged, runtime, helper).sorted(), graph.generationClosure(users).files())
+        assertEquals(listOf("engaged-generator"), graph.generationClosure(users).generators.map { it.id() })
+        assertEquals(setOf("engaged", "engaged-generator", "rt", "helper"), graph.reachableFrom(listOf("user")))
+    }
+
+    @Test
     fun `closures include the IDs of modules and used languages that the graph doesn't have`() {
         val user = modules.solution("user", "1", dependencies = listOf("jdk"), usedLanguages = listOf("baseLanguage"))
         val graph = graph(user)
@@ -195,7 +211,7 @@ class ModuleGraphTest {
     }
 
     @Test
-    fun `the generation closure of a language has the modules that its generators need`() {
+    fun `the generation closure of a generator has the modules that it needs, that of its language doesn't`() {
         val lang =
             modules.language(
                 "lang",
@@ -207,12 +223,17 @@ class ModuleGraphTest {
         val templates = modules.language("templates", "templates")
         val graph = graph(lang, helper, templates)
 
-        assertEquals(listOf(helper, templates).sorted(), graph.generationClosure(graph.modulesOf(listOf(lang))).files())
-        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(lang))).files())
+        val language = graph.modulesOf(listOf(lang))
+        val generator = language.single().generators()
+
+        assertEquals(listOf(lang, helper, templates).sorted(), graph.generationClosure(generator).files())
+        assertEquals(listOf("templates-generator"), graph.generationClosure(generator).generators.map { it.id() })
+        assertEquals(emptyList<File>(), graph.generationClosure(language).files())
+        assertEquals(emptyList<File>(), graph.runtimeClosure(language).files())
     }
 
     @Test
-    fun `a module is made after the runtimes of the languages it uses, a language only after those of its generators`() {
+    fun `a module is made after the languages it uses, their generators and runtimes, a generator after its language`() {
         val user = modules.solution("user", "user", usedLanguages = listOf("lang"))
         val lang =
             modules.language("lang", "lang", generator = false, runtimes = listOf("rt"), extended = listOf("base"))
@@ -228,11 +249,12 @@ class ModuleGraphTest {
         assertEquals(setOf("lang", "base", "rt", "base-rt"), graph.reachableFrom(listOf("user")))
         assertEquals(setOf("base"), graph.reachableFrom(listOf("lang")))
         assertEquals(setOf("lang", "base", "base-rt"), graph.reachableFrom(listOf("rt")))
-        assertEquals(setOf("generated-rt"), graph.reachableFrom(listOf("generated")))
+        assertEquals(emptySet<String>(), graph.reachableFrom(listOf("generated")))
+        assertEquals(setOf("generated", "generated-rt"), graph.reachableFrom(listOf("generated-generator")))
     }
 
     @Test
-    fun `a module is made after its dependencies of every scope and the generators whose templates it uses`() {
+    fun `a generator is made after its dependencies of every scope and the generators whose templates it uses`() {
         val lang =
             modules.language(
                 "lang",
@@ -248,7 +270,11 @@ class ModuleGraphTest {
                 modules.language("templates", generator = true),
             )
 
-        assertEquals(setOf("target", "design", "templates"), graph.reachableFrom(listOf("lang")))
+        assertEquals(setOf("target"), graph.reachableFrom(listOf("lang")))
+        assertEquals(
+            setOf("lang", "target", "design", "templates", "templates-generator"),
+            graph.reachableFrom(listOf("lang-generator")),
+        )
     }
 
     @Test

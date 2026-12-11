@@ -72,6 +72,7 @@ internal class ModuleReader(private val read: FileReader, private val modelLangu
                 part.exportedSolutions() +
                 part.extendedDevKits() +
                 used?.languages().orEmpty() +
-                used?.devKits().orEmpty()
+                used?.devKits().orEmpty() +
+                used?.engagedLanguages().orEmpty()
         }
 }
