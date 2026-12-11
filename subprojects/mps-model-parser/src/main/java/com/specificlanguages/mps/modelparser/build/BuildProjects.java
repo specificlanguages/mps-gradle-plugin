@@ -74,7 +74,7 @@ public final class BuildProjects {
      *     {@code internalBaseDirectory} of a build project is relative to it
      * @param macroOverrides values that take precedence over the default paths of folder macros, like the properties
      *     passed to the generated build scripts
-     * @throws MpsFileFormatException if a build project lacks a name, a module lacks a path or a uuid, a path cannot be resolved,
+     * @throws MpsFileFormatException if a build project lacks a name, a module lacks a path or a module ID, a path cannot be resolved,
      *     or a folder macro has neither a value nor a default path
      */
     public static List<BuildProject> read(
@@ -210,7 +210,7 @@ public final class BuildProjects {
             String id = module.property(BUILD_MPS_ABSTRACT_MODULE_UUID);
             if (id == null || id.isEmpty()) {
                 throw new MpsFileFormatException(
-                        modelFileName + ": " + context + " of build project " + name + " has no uuid");
+                        modelFileName + ": " + context + " of build project " + name + " has no module ID (uuid)");
             }
             return id;
         }

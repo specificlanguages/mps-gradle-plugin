@@ -7,9 +7,9 @@ import java.util.Objects;
 /**
  * An MPS module that a build project builds.
  *
- * @param id the module ID, as the build model lists it
+  * @param id the module ID, from the {@code uuid} property of the module in the build model
  * @param descriptor the module descriptor file
- * @param generators for a language, the IDs of its generators that the build model lists
+  * @param generators for a language, the IDs of the generators of the language in the build model
  */
 public record BuildModule(String id, String name, BuildModuleKind kind, Path descriptor, List<String> generators) {
     public BuildModule {

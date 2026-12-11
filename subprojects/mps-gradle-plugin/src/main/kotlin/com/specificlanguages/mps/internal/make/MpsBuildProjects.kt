@@ -24,6 +24,14 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
         return buildSolution
             .modelDirectories()
             .flatMap { modelFiles(it.toFile()) }
+            .onEach {
+                if (it.name == ".model") {
+                    throw GradleException(
+                        "${it.parentFile} is a model in file-per-root persistence, which is not supported for build " +
+                            "models."
+                    )
+                }
+            }
             .distinct()
             .flatMap { modelFile ->
                 val content = read(modelFile) ?: return@flatMap emptyList()
@@ -69,27 +77,4 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
             }
         throw GradleException(message)
     }
-}
-
-/**
- * The model files in [directory]. Lists directories with `File.listFiles`, which the configuration cache records as an
- * input.
- */
-private fun modelFiles(directory: File): List<File> {
-    val result = mutableListOf<File>()
-    for (child in directory.listFiles().orEmpty().sortedBy { it.name }) {
-        when {
-            child.isDirectory && child.resolve(".model").isFile ->
-                throw GradleException(
-                    "$child is a model in file-per-root persistence, which is not supported for build models."
-                )
-            child.isDirectory -> result += modelFiles(child)
-            child.name.endsWith(".mpb") ->
-                throw GradleException(
-                    "$child is a model in binary persistence, which is not supported for build models."
-                )
-            child.name.endsWith(".mps") -> result += child
-        }
-    }
-    return result
 }

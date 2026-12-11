@@ -83,7 +83,7 @@ public final class ModelXmlParser {
     }
 
     /**
-     * Reads the languages and devkits that the header of the model file at {@code file} lists, without reading the
+     * Reads the languages and devkits in the header of the model file at {@code file}, without reading the
      * rest of the file. Works for {@code .mps} files and for the {@code .model} header files of the file-per-root
      * persistence.
      *
@@ -98,7 +98,7 @@ public final class ModelXmlParser {
     }
 
     /**
-     * Reads the languages and devkits that the header of {@code content} lists. {@code fileName} is the name of the model
+     * Reads the languages and devkits in the header of {@code content}. {@code fileName} is the name of the model
      * file, for error messages. Reading stops at the end of the {@code <languages>} element, or at {@code <imports>},
      * {@code <registry>} or the first root node if the model has no {@code <languages>}.
      *

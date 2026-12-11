@@ -30,7 +30,7 @@ the end of the header.
 
 `ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a
 `ModuleDescriptor`, with the generators of a language. Module references are kept as module IDs, and `${module}` is
-expanded in paths. Model roots and Java libraries under other path macros are left out, except model roots of the
+expanded in paths. Model roots and Java libraries under other path variables are left out, except model roots of the
 `default` type, the only ones that hold models: parsing fails on those. Parsing also fails on model roots of other types
 than `default` and the stub model roots of MPS (`java_classes`, `jdk`, `kotlin_common`, `java_source_stubs`). The output
 root (`generatorOutputPath`) and the classes directory get the defaults of MPS when the descriptor doesn't set them.

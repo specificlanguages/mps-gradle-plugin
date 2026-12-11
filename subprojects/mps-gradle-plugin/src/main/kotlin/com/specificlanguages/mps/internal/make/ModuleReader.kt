@@ -35,9 +35,9 @@ internal class ModuleReader(private val read: FileReader, private val modelLangu
 
     /**
      * The graph of [start] and the modules of [descriptors] that they reach. [descriptors] has the descriptor files of
-     * modules and generators by module ID. A module reaches the modules that its descriptor, the descriptors of its
-     * generators and their models refer to, and the modules that those reach in turn. The closures of [ModuleGraph]
-     * follow a part of these references only.
+     * modules and generators by module ID. A module reaches the modules whose IDs are in its descriptor, in the
+     * descriptors of its generators and in the headers of their models, and the modules that those reach in turn. The
+     * closures of [ModuleGraph] follow a part of these references only.
      */
     fun reachableGraph(start: Collection<ModuleDescriptor>, descriptors: Map<String, File>): ModuleGraph {
         val reached = linkedSetOf<ModuleDescriptor>()
@@ -60,7 +60,7 @@ internal class ModuleReader(private val read: FileReader, private val modelLangu
         unread.flatMap { it.allModules() }.mapTo(languagesRead) { it.id() }
     }
 
-    /** The IDs of the modules that [module], its generators and their models refer to. */
+    /** The module IDs in the descriptors of [module] and its generators and in the headers of their models. */
     private fun references(module: ModuleDescriptor): List<String> =
         module.allModules().flatMap { part ->
             val used = languages[part.id()]

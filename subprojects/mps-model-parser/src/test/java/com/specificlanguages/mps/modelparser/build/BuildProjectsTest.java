@@ -238,7 +238,7 @@ class BuildProjectsTest {
 
         MpsFileFormatException e = assertThrows(
                 MpsFileFormatException.class, () -> BuildProjects.read(model, "macros.mps", Path.of("/base"), Map.of()));
-        assertEquals("macros.mps: module a of build project macros has no uuid", e.getMessage());
+        assertEquals("macros.mps: module a of build project macros has no module ID (uuid)", e.getMessage());
     }
 
     @Test
