@@ -29,8 +29,8 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
 internal class ModuleGraph(
     modules: Collection<ModuleDescriptor>,
     /**
-     * The languages and devkits that the models of each module use, generators included, by module ID. Modules without
-     * an entry use none.
+     * The languages and devkits that the models of modules and generators use, and the languages that they engage on
+     * generation, by module ID. Modules without an entry use and engage none.
      */
     private val modelLanguages: Map<String, ModelLanguages> = emptyMap(),
 ) {
@@ -54,6 +54,16 @@ internal class ModuleGraph(
         usedLanguagesOf(modelLanguages[id], allModulesById)
     }
 
+    /**
+     * The languages that each module and generator uses, followed by the languages that its models engage on
+     * generation, by module ID. As in MPS, generating a model runs the generators of the languages it engages
+     * (`EngagedGeneratorCollector`), and the runtimes of these languages are dependencies of a source module
+     * (`RuntimesOfUsedLanguageCalculator`).
+     */
+    private val usedAndEngagedLanguages: Map<String, List<String>> = usedLanguages.mapValues { (id, used) ->
+        (used + modelLanguages[id]?.engagedLanguages().orEmpty()).distinct()
+    }
+
     private val makeOrderEdges: Map<String, Set<String>> = allModulesById.mapValues { (_, module) ->
         makeOrderEdgesOf(module)
     }
@@ -69,26 +79,24 @@ internal class ModuleGraph(
 
     /**
      * The modules that loading [roots] needs, transitively: their dependencies (other than those of scope `design` and
-     * `generate-into`), the devkits that their models use, and the runtimes of the languages they use. A devkit needs
-     * the solutions it exports and the devkits it extends. The runtimes of a language include those of the languages it
-     * extends and generates into. As in MPS, a language depends on the languages it extends but not on its generators,
-     * and a generator depends on its language, the runtimes of its language and the generators whose templates it uses.
-     * The reexport flag of dependencies doesn't count.
+     * `generate-into`), the devkits that their models use, and the runtimes of the languages they use and that their
+     * models engage on generation. A devkit needs the solutions it exports and the devkits it extends. The runtimes of
+     * a language include those of the languages it extends and generates into. As in MPS, a language depends on the
+     * languages it extends but not on its generators, and a generator depends on its language, the runtimes of its
+     * language and the generators whose templates it uses. The reexport flag of dependencies doesn't count.
      */
     fun runtimeClosure(roots: Collection<ModuleDescriptor>): ModuleClosure = closure(roots, roots)
 
     /**
      * The modules that generating [roots] (modules and generators) needs besides [roots]: the [runtimeClosure] of
-     * [roots], and the languages they use with the languages these extend, their generators, and the [runtimeClosure]
-     * of those. The languages that the generators use and the generators whose templates they use are followed the same
-     * way. Generating a language doesn't need its generators.
-     *
-     * Languages engaged on generation (`<engage>` in the headers of models) are left out.
+     * [roots], and the languages they use or their models engage on generation, with the languages these extend, their
+     * generators, and the [runtimeClosure] of those. The languages that the generators use or engage and the generators
+     * whose templates they use are followed the same way. Generating a language doesn't need its generators.
      */
     fun generationClosure(roots: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<String>()
         val languagesAndGenerators = linkedSetOf<ModuleDescriptor>()
-        val pending = ArrayDeque(roots.flatMap { usedLanguages.getValue(it.id()) })
+        val pending = ArrayDeque(roots.flatMap { usedAndEngagedLanguages.getValue(it.id()) })
         val seen = mutableSetOf<String>()
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
@@ -98,7 +106,7 @@ internal class ModuleGraph(
                 module == null -> external.add(id)
                 module in languageOfGenerator -> {
                     languagesAndGenerators.add(module)
-                    pending.addAll(usedLanguages.getValue(module.id()) + module.externalTemplateGenerators())
+                    pending.addAll(usedAndEngagedLanguages.getValue(module.id()) + module.externalTemplateGenerators())
                 }
                 else -> {
                     languagesAndGenerators.add(module)
@@ -129,7 +137,7 @@ internal class ModuleGraph(
                 val needed = allModulesById[id]
                 if (needed == null) external.add(id) else pending.add(needed)
             }
-            for (language in usedLanguages.getValue(next.id())) {
+            for (language in usedAndEngagedLanguages.getValue(next.id())) {
                 pending.addAll(runtimesOf(language, external))
             }
         }
@@ -211,21 +219,28 @@ internal class ModuleGraph(
      * The edges of the make order from [module] (a module or a generator), as MPS orders the modules that it makes
      * (`ModulesCluster.fillEdges`):
      * - the languages it extends;
-     * - the languages it uses, with the languages that these extend, and their generators;
+     * - the languages it uses or its models engage on generation, with the languages that these extend, and their
+     *   generators;
      * - its dependencies of every scope, the generators whose templates it uses, and the devkits that its models use;
      * - for a generator, its language and the runtimes of its language, which MPS counts as dependencies of a
      *   generator;
-     * - the runtimes of the languages it uses, including those of the languages they extend and generate into;
+     * - the runtimes of the languages it uses or engages, including those of the languages they extend and generate
+     *   into;
      * - for a devkit, the solutions it exports and the devkits it extends.
      *
      * Edges lead only to modules and generators of the graph, so the dependencies of a dependency come in through the
      * edges of the dependency, and the languages that a language extends only if the graph has the language. As in MPS,
      * the languages that the generators of a used language use are no edges of [module]: they come in through the edges
      * of those generators. A language is not made after its own runtimes, nor after its generators.
+     *
+     * MPS orders only generators after the languages that their models engage and the generators of these languages,
+     * other modules only after the runtimes of these languages. The plugin orders every module after them, because
+     * generating the module runs the generators of these languages, so its make task needs their make tasks to have
+     * run.
      */
     private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<String> {
         val languages = linkedSetOf<String>()
-        val pending = ArrayDeque(usedLanguages.getValue(module.id()))
+        val pending = ArrayDeque(usedAndEngagedLanguages.getValue(module.id()))
         while (pending.isNotEmpty()) {
             val next = pending.removeFirst()
             if (languages.add(next)) module(next)?.let { pending.addAll(it.extendedLanguages()) }

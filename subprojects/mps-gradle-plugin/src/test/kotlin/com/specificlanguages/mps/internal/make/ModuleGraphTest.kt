@@ -136,6 +136,22 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `languages that models engage on generation count like used languages`() {
+        val user = modules.solution("user")
+        modules.model(user, "user.main", engaged = listOf("engaged"))
+        val engaged = modules.language("engaged", runtimes = listOf("rt"), generatorDependencies = listOf("helper"))
+        val runtime = modules.solution("rt")
+        val helper = modules.solution("helper")
+        val graph = graph(user, engaged, runtime, helper)
+        val users = graph.modulesOf(listOf(user))
+
+        assertEquals(listOf(runtime), graph.runtimeClosure(users).files())
+        assertEquals(listOf(engaged, runtime, helper).sorted(), graph.generationClosure(users).files())
+        assertEquals(listOf("engaged-generator"), graph.generationClosure(users).generators.map { it.id() })
+        assertEquals(setOf("engaged", "engaged-generator", "rt", "helper"), graph.reachableFrom(listOf("user")))
+    }
+
+    @Test
     fun `closures include the IDs of modules and used languages that the graph doesn't have`() {
         val user = modules.solution("user", "1", dependencies = listOf("jdk"), usedLanguages = listOf("baseLanguage"))
         val graph = graph(user)

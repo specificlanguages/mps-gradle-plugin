@@ -105,15 +105,22 @@ internal class TestModules(private val dir: File) {
 
     /**
      * A model [name] in the model root `models` of the module with the descriptor [module], whose header uses the
-     * languages [languages] and the devkits [devKits].
+     * languages [languages] and the devkits [devKits] and engages the languages [engaged] on generation.
      */
     fun model(
         module: File,
         name: String,
         languages: List<String> = emptyList(),
         devKits: List<String> = emptyList(),
+        engaged: List<String> = emptyList(),
     ): File =
-        writeModel("${module.parentFile.relativeTo(dir).invariantSeparatorsPath}/models", name, languages, devKits)
+        writeModel(
+            "${module.parentFile.relativeTo(dir).invariantSeparatorsPath}/models",
+            name,
+            languages,
+            devKits,
+            engaged,
+        )
 
     /** A model `<name>.uses` in [directory] that uses [languages], unless there are none. */
     private fun usingModel(directory: String, name: String, languages: List<String>) {
@@ -125,6 +132,7 @@ internal class TestModules(private val dir: File) {
         name: String,
         languages: List<String>,
         devKits: List<String> = emptyList(),
+        engaged: List<String> = emptyList(),
     ): File =
         write(
             "$directory/$name.mps",
@@ -134,6 +142,7 @@ internal class TestModules(private val dir: File) {
               <languages>
                 ${languages.joinToString("") { """<use id="$it" name="$it" version="0" />""" }}
                 ${devKits.joinToString("") { """<devkit ref="$it($it)" />""" }}
+                ${engaged.joinToString("") { """<engage id="$it" name="$it" />""" }}
               </languages>
             </model>
             """,

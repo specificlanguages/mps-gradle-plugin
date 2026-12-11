@@ -23,8 +23,8 @@ for (ModelNode root : model.roots()) {
 `ModelXmlParser.parse` doesn't support other persistence versions or the binary and file-per-root formats.
 
 `ModelXmlParser.readLanguages` reads only the header of a model file, a `.mps` file or the `.model` header file of the
-file-per-root format, and returns the languages and devkits that the model uses as `ModelLanguages`. It stops reading at
-the end of the header.
+file-per-root format, and returns the languages and devkits that the model uses and the languages that it engages on
+generation as `ModelLanguages`. It stops reading at the end of the header.
 
 ## Module descriptors
 

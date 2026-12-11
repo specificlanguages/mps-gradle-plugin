@@ -240,10 +240,10 @@ A module of an MPS build need not be a project module of the MPS project (listed
 #### Make tasks
 
 When the Gradle project is configured, the plugin reads the MPS build project of each MPS build (the one that MPS
-generates its `buildFile` from), the module descriptors, and the languages and devkits that models use, from their
-headers, to find the modules to make and the order to make them in. Build project macros take their values from
-`mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit changes the languages
-or devkits that the model uses.
+generates its `buildFile` from), the module descriptors, and the languages and devkits that models use or engage on
+generation, from their headers, to find the modules to make and the order to make them in. Build project macros take
+their values from `mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit
+changes the languages or devkits that the model uses or engages.
 
 Each module and generator gets a `make_<module>` task, and each group of modules and generators that depend on each
 other cyclically a `make_<module>_cycle` task. A language and its generators are made by separate tasks. Modules that
@@ -293,10 +293,10 @@ build.
 
 `generateBuildScripts` loads the build solutions as source modules, together with those modules listed by the builds of
 the Gradle project that generating the build solutions needs: the modules that they depend on, the devkits that their
-models use with the solutions those export, the languages that their models use with their generators and runtimes, each
-with the modules that it needs in turn. Dependencies and runtimes come from the module descriptors, the languages and
-devkits that models use from the headers of the models. The modules are not built. A language that a build solution uses
-must therefore not come from the same Gradle project.
+models use with the solutions those export, the languages that their models use or engage on generation with their
+generators and runtimes, each with the modules that it needs in turn. Dependencies and runtimes come from the module
+descriptors, the languages and devkits that models use or engage from the headers of the models. The modules are not
+built. A language that a build solution uses must therefore not come from the same Gradle project.
 
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
 projects, together with the modules of those projects that loading them needs: the modules that they depend on and the

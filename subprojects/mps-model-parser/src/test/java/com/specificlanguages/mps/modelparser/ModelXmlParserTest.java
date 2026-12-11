@@ -125,7 +125,7 @@ class ModelXmlParserTest {
     }
 
     @Test
-    void readsTheLanguagesAndDevkitsThatTheHeaderLists() {
+    void readsTheLanguagesDevkitsAndEngagedLanguagesInTheHeader() {
         // The body after the header is not well-formed: reading stops before it.
         String model = """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -145,7 +145,7 @@ class ModelXmlParserTest {
 
         ModelLanguages languages = readLanguages(model);
 
-        assertEquals(ModelLanguages.of(List.of("lang-1", "lang-2"), List.of("kit-1")), languages);
+        assertEquals(ModelLanguages.of(List.of("lang-1", "lang-2"), List.of("kit-1"), List.of("engaged")), languages);
     }
 
     @Test
