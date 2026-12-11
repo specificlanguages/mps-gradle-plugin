@@ -127,15 +127,16 @@ artifact, external module
 
 The verb "make" stays for what MPS does: it makes (generates and compiles) modules.
 
-**Make task**: A Gradle task in which MPS makes (generates and compiles) modules in the **make worker**: a single
-module, the modules of one **module cycle**, or the **build solutions**. _Avoid_: module make, make (as a noun), module
-generation, generate task (MPS also compiles), single make task (that is the MPS build-language option below)
+**Make task**: A Gradle task in which MPS makes (generates and compiles) modules in the **make worker**: a single module
+or generator, the modules and generators of one **module cycle**, or the **build solutions**. _Avoid_: module make, make
+(as a noun), module generation, generate task (MPS also compiles), single make task (that is the MPS build-language
+option below)
 
 **Make request**: What a **make task** sends to the **make worker**: the modules for MPS to make, the modules to load,
 the generator options and the Java level.
 
-**Module cycle**: A set of modules that depend on each other cyclically and therefore go through one **make task**
-together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generation batch, not a cycle)
+**Module cycle**: A set of modules and generators that depend on each other cyclically and therefore go through one
+**make task** together. _Avoid_: chunk (the `<chunk>` of an **Ant build script** is a generation batch, not a cycle)
 
 **Output root**: The directory into which MPS generates the sources of a module, set by `generatorOutputPath` in its
 module descriptor: by default `source_gen` in the module directory, or `generator/source_gen` for a generator. MPS keeps

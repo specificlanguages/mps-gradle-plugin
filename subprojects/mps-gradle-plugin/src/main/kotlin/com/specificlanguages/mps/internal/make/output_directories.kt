@@ -32,3 +32,9 @@ internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
  */
 internal fun outputDirectoriesOf(modules: Collection<ModuleDescriptor>): List<File> =
     modules.flatMap(::outputDirectoriesOf).map { it.toFile() }.distinct()
+
+/** The directories that MPS writes for [modules] (modules and generators), canonical, each with its module. */
+internal fun writtenDirectories(modules: Collection<ModuleDescriptor>): List<Pair<File, ModuleDescriptor>> =
+    modules.flatMap { module ->
+        outputDirectoriesOf(module).map { it.toFile().canonicalFile to module }
+    }

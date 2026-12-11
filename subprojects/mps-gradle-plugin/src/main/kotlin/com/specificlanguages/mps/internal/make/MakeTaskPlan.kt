@@ -294,15 +294,16 @@ private fun ModuleDescriptor.isMade() =
  * inside the other. Each make task caches the directories it writes, so it can't share them with another make task.
  */
 private fun checkOutputsDontOverlap(made: List<ModuleDescriptor>) {
-    val outputs = made.flatMap { module -> outputDirectoriesOf(module).map { it.toFile().canonicalFile to module } }
+    val outputs = writtenDirectories(made)
     for ((index, first) in outputs.withIndex()) {
-        for (second in outputs.subList(index + 1, outputs.size)) {
-            if (first.second == second.second) continue
-            if (first.first.startsWith(second.first) || second.first.startsWith(first.first)) {
+        val (directory, writer) = first
+        for ((otherDirectory, otherWriter) in outputs.subList(index + 1, outputs.size)) {
+            if (writer == otherWriter) continue
+            if (directory.startsWith(otherDirectory) || otherDirectory.startsWith(directory)) {
                 throw GradleException(
-                    "MPS writes ${first.first} for ${first.second.name()} and ${second.first} for " +
-                        "${second.second.name()}. Make tasks can't make modules or generators whose output " +
-                        "directories overlap; give each its own output directories."
+                    "MPS writes $directory for ${writer.name()} and $otherDirectory for ${otherWriter.name()}. " +
+                        "Make tasks can't make modules or generators whose output directories overlap; give each " +
+                        "its own output directories."
                 )
             }
         }
@@ -315,7 +316,7 @@ private fun checkOutputsDontOverlap(made: List<ModuleDescriptor>) {
  * so such a directory would be read by make tasks that don't write it.
  */
 private fun checkOutputsOutsideSources(modules: List<ModuleDescriptor>, made: List<ModuleDescriptor>) {
-    val outputs = made.flatMap { module -> outputDirectoriesOf(module).map { it.toFile().canonicalFile to module } }
+    val outputs = writtenDirectories(made)
     for (module in modules) {
         for (location in sourcesOf(module).locations) {
             val canonicalLocation = location.canonicalFile
