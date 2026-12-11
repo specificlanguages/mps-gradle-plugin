@@ -32,6 +32,22 @@ class ModuleDescriptorsTest {
             """;
 
     @Test
+    void parsesOnTheSameThreadAfterAFailedParse() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        String content = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <solution name="sample.solution" uuid="33333333-3333-3333-3333-333333333333" moduleVersion="0" />
+                """;
+        assertEquals(new ModuleId("33333333-3333-3333-3333-333333333333"), parse(file, content).id());
+        assertThrows(MpsFileFormatException.class, () -> parse(file, "<solution"));
+
+        assertEquals(new ModuleId("33333333-3333-3333-3333-333333333333"), parse(file, content).id());
+        assertThrows(
+                MpsFileFormatException.class,
+                () -> parse(file, "<?xml version=\"1.0\"?><!DOCTYPE solution [<!ENTITY e \"x\">]><solution/>"));
+    }
+
+    @Test
     void readsALanguageWithItsGenerator() {
         Path file = PROJECT.resolve("languages/l/l.mpl");
         String content = """

@@ -106,9 +106,7 @@ public final class ModelXmlParser {
      * @throws MpsFileFormatException if the content is not well-formed XML up to the end of its {@code <languages>}
      */
     public static ModelLanguageImports readLanguageImports(InputStream content, String fileName) {
-        XMLInputFactory factory = XMLInputFactory.newFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        XMLInputFactory factory = Xml.newInputFactory();
         SortedSet<ModuleId> languages = new TreeSet<>();
         SortedSet<ModuleId> devKits = new TreeSet<>();
         try {
