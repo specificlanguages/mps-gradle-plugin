@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.modelparser;
 
+import java.io.Serializable;
 import java.util.Objects;
 
 /**
@@ -8,7 +9,7 @@ import java.util.Objects;
  *
  * @param value the module ID as MPS writes it
  */
-public record ModuleId(String value) {
+public record ModuleId(String value) implements Comparable<ModuleId>, Serializable {
     public ModuleId {
         Objects.requireNonNull(value, "value");
     }
@@ -20,6 +21,12 @@ public record ModuleId(String value) {
         String trimmed = reference.trim();
         int parenthesis = trimmed.indexOf('(');
         return new ModuleId(parenthesis < 0 ? trimmed : trimmed.substring(0, parenthesis));
+    }
+
+    /** Orders module IDs by {@link #value}. */
+    @Override
+    public int compareTo(ModuleId other) {
+        return value.compareTo(other.value);
     }
 
     /** The module ID as MPS writes it. */
