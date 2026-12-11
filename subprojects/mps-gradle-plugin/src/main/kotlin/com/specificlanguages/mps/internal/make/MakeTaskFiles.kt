@@ -2,6 +2,7 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MakeTask
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
+import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 
 /**
@@ -34,7 +35,7 @@ internal data class MakeTaskFiles(
  */
 internal data class ModuleSourceFiles(
     /** The ID of the module, which identifies its source files among those of other make tasks. */
-    val moduleId: String,
+    val moduleId: ModuleId,
     val locations: List<File>,
 )
 

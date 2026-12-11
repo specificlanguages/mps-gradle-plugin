@@ -2,6 +2,7 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
+import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ProviderFactory
@@ -38,13 +39,14 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     private val languageOfGenerator =
         this.modules.flatMap { language -> language.generators().map { it to language } }.toMap()
 
-    private val makeOrderEdges: Map<String, Set<String>> = this.modules.associate { it.id() to makeOrderEdgesOf(it) }
+    private val makeOrderEdges: Map<ModuleId, Set<ModuleId>> =
+        this.modules.associate { it.id() to makeOrderEdgesOf(it) }
 
     /** The module that [file] describes, if the graph has it. */
     fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
 
     /** The module with the ID [id], or whose generator has it, if the graph has it. */
-    fun module(id: String): ModuleDescriptor? = modulesAndGeneratorsById[id]?.let { languageOfGenerator[it] ?: it }
+    fun module(id: ModuleId): ModuleDescriptor? = modulesAndGeneratorsById[id]?.let { languageOfGenerator[it] ?: it }
 
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
     fun modulesOf(files: Collection<File>): List<ModuleDescriptor> = files.mapNotNull(::module).distinct()
@@ -68,10 +70,10 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
      * Languages engaged on generation are left out: they are declared in models, not in module descriptors.
      */
     fun generationClosure(roots: Collection<ModuleDescriptor>): ModuleClosure {
-        val external = mutableSetOf<String>()
+        val external = mutableSetOf<ModuleId>()
         val languagesAndGenerators = linkedSetOf<ModuleDescriptor>()
         val pending = ArrayDeque(roots.flatMap { it.allModules() }.flatMap { it.usedLanguages() })
-        val seen = mutableSetOf<String>()
+        val seen = mutableSetOf<ModuleId>()
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!seen.add(id)) continue
@@ -102,7 +104,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
      * Generators are replaced by their languages.
      */
     private fun closure(start: Collection<ModuleDescriptor>, excluded: Collection<ModuleDescriptor>): ModuleClosure {
-        val external = mutableSetOf<String>()
+        val external = mutableSetOf<ModuleId>()
         val reached = linkedSetOf<ModuleDescriptor>()
         val pending = ArrayDeque(start)
         while (pending.isNotEmpty()) {
@@ -126,7 +128,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
      * them. A language needs the languages it extends, not its generators. A generator needs its language, the runtimes
      * of its language and the generators whose templates it uses.
      */
-    private fun runtimeNeeds(module: ModuleDescriptor): List<String> {
+    private fun runtimeNeeds(module: ModuleDescriptor): List<ModuleId> {
         val language = languageOfGenerator[module]
         return buildList {
             addAll(module.extendedLanguages())
@@ -146,9 +148,9 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
      * The runtimes of the language [id], including those of the languages it extends and generates into. Languages that
      * the graph doesn't have go into [external].
      */
-    private fun runtimesOf(id: String, external: MutableSet<String>): List<ModuleDescriptor> {
+    private fun runtimesOf(id: ModuleId, external: MutableSet<ModuleId>): List<ModuleDescriptor> {
         val runtimes = mutableListOf<ModuleDescriptor>()
-        val seen = mutableSetOf<String>()
+        val seen = mutableSetOf<ModuleId>()
         val pending = ArrayDeque(listOf(id))
         while (pending.isNotEmpty()) {
             val next = pending.removeFirst()
@@ -167,8 +169,8 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     }
 
     /** Modules reachable from [start] (IDs) along the edges of the make order, without [start] itself. */
-    fun reachableFrom(start: Collection<String>): Set<String> {
-        val reachable = linkedSetOf<String>()
+    fun reachableFrom(start: Collection<ModuleId>): Set<ModuleId> {
+        val reachable = linkedSetOf<ModuleId>()
         val pending = ArrayDeque(start.flatMap(makeOrderEdges::getValue))
         while (pending.isNotEmpty()) {
             val next = pending.removeFirst()
@@ -179,7 +181,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
     }
 
     /** Strongly connected components along the edges of the make order (IDs), dependencies first. */
-    fun stronglyConnectedComponents(): List<List<String>> =
+    fun stronglyConnectedComponents(): List<List<ModuleId>> =
         componentsDependenciesFirst(modules.map { it.id() }, makeOrderEdges)
 
     /**
@@ -200,9 +202,9 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
      * runtimes. MPS also takes the solutions exported by the devkits that a module's models import, which module
      * descriptors don't record.
      */
-    private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<String> {
-        fun usedLanguagesAndTheirExtended(part: ModuleDescriptor): Set<String> {
-            val languages = linkedSetOf<String>()
+    private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<ModuleId> {
+        fun usedLanguagesAndTheirExtended(part: ModuleDescriptor): Set<ModuleId> {
+            val languages = linkedSetOf<ModuleId>()
             val pending = ArrayDeque(part.usedLanguages())
             while (pending.isNotEmpty()) {
                 val next = pending.removeFirst()
@@ -211,7 +213,7 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
             return languages
         }
 
-        val ignored = mutableSetOf<String>()
+        val ignored = mutableSetOf<ModuleId>()
         val referenced = buildList {
             for (part in module.allModules()) {
                 addAll(part.extendedLanguages())
@@ -252,22 +254,25 @@ internal class ModuleGraph(modules: Collection<ModuleDescriptor>) {
  * [external] are the IDs of the **external modules** and used languages that the graph doesn't have, whose needs are
  * therefore not followed.
  */
-internal class ModuleClosure(val modules: List<ModuleDescriptor>, val external: Set<String>) {
+internal class ModuleClosure(val modules: List<ModuleDescriptor>, val external: Set<ModuleId>) {
     /** The descriptor files of [modules]. */
     val files: List<File>
         get() = modules.map { it.file().toFile() }
 }
 
 /** Tarjan's algorithm; components come out in reverse topological order (dependencies first). */
-private fun componentsDependenciesFirst(nodes: List<String>, edges: Map<String, Set<String>>): List<List<String>> {
-    val index = mutableMapOf<String, Int>()
-    val lowLink = mutableMapOf<String, Int>()
-    val onStack = mutableSetOf<String>()
-    val stack = ArrayDeque<String>()
-    val result = mutableListOf<List<String>>()
+private fun componentsDependenciesFirst(
+    nodes: List<ModuleId>,
+    edges: Map<ModuleId, Set<ModuleId>>,
+): List<List<ModuleId>> {
+    val index = mutableMapOf<ModuleId, Int>()
+    val lowLink = mutableMapOf<ModuleId, Int>()
+    val onStack = mutableSetOf<ModuleId>()
+    val stack = ArrayDeque<ModuleId>()
+    val result = mutableListOf<List<ModuleId>>()
     var counter = 0
 
-    fun visit(node: String) {
+    fun visit(node: ModuleId) {
         index[node] = counter
         lowLink[node] = counter
         counter++
@@ -282,7 +287,7 @@ private fun componentsDependenciesFirst(nodes: List<String>, edges: Map<String, 
             }
         }
         if (lowLink[node] == index[node]) {
-            val component = mutableListOf<String>()
+            val component = mutableListOf<ModuleId>()
             do {
                 val member = stack.removeLast()
                 onStack.remove(member)

@@ -4,6 +4,7 @@ import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
+import com.specificlanguages.mps.modelparser.ModuleId
 import java.nio.file.Path
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.PathSensitive
@@ -86,7 +87,7 @@ class MakeTaskFilesTest {
         assertEquals(
             listOf(
                 ModuleSourceFiles(
-                    "11111111-1111-1111-1111-111111111111",
+                    ModuleId("11111111-1111-1111-1111-111111111111"),
                     listOf(
                         languageDirectory.resolve("models"),
                         languageDirectory.resolve("lib/library.jar"),
@@ -129,7 +130,10 @@ class MakeTaskFilesTest {
     fun `the modules to load contribute sources and outputs as inputs, and only the modules to make have outputs`() {
         val files = makeTaskFiles(listOf(solution), listOf(language))
 
-        assertEquals(listOf("11111111-1111-1111-1111-111111111111"), files.dependencySources.map { it.moduleId })
+        assertEquals(
+            listOf(ModuleId("11111111-1111-1111-1111-111111111111")),
+            files.dependencySources.map { it.moduleId },
+        )
         assertEquals(
             listOf(
                 languageDirectory.resolve("source_gen"),

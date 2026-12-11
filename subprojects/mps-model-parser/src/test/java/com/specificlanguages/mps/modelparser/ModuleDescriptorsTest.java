@@ -87,16 +87,19 @@ class ModuleDescriptorsTest {
 
         assertEquals(ModuleKind.LANGUAGE, language.kind());
         assertEquals("sample.lang", language.name());
-        assertEquals("11111111-1111-1111-1111-111111111111", language.id());
+        assertEquals(new ModuleId("11111111-1111-1111-1111-111111111111"), language.id());
         assertEquals(file.getParent(), language.moduleDirectory());
         assertEquals(
-                List.of("55555555-5555-5555-5555-555555555555", "99999999-9999-9999-9999-999999999999"),
+                List.of(
+                        new ModuleId("55555555-5555-5555-5555-555555555555"),
+                        new ModuleId("99999999-9999-9999-9999-999999999999")),
                 language.dependencies());
-        assertEquals(List.of("99999999-9999-9999-9999-999999999999"), language.generateIntoDependencies());
+        assertEquals(
+                List.of(new ModuleId("99999999-9999-9999-9999-999999999999")), language.generateIntoDependencies());
         assertEquals(List.of(), language.designDependencies());
-        assertEquals(List.of("f3061a53-9226-4cc5-a443-f952ceaf5816"), language.usedLanguages());
-        assertEquals(List.of("66666666-6666-6666-6666-666666666666"), language.runtimes());
-        assertEquals(List.of("77777777-7777-7777-7777-777777777777"), language.extendedLanguages());
+        assertEquals(List.of(new ModuleId("f3061a53-9226-4cc5-a443-f952ceaf5816")), language.usedLanguages());
+        assertEquals(List.of(new ModuleId("66666666-6666-6666-6666-666666666666")), language.runtimes());
+        assertEquals(List.of(new ModuleId("77777777-7777-7777-7777-777777777777")), language.extendedLanguages());
         assertEquals(
                 new JavaFacet(JavaCompile.MPS, file.getParent().resolve("classes_gen"), List.of()), language.javaFacet());
         assertEquals(
@@ -111,11 +114,14 @@ class ModuleDescriptorsTest {
         assertEquals(file, generator.file());
         assertEquals(new JavaFacet(JavaCompile.OFF, null, List.of()), generator.javaFacet());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
-        assertEquals(List.of("33333333-3333-3333-3333-333333333333"), generator.externalTemplateGenerators());
         assertEquals(
-                List.of("44444444-4444-4444-4444-444444444444", "88888888-8888-8888-8888-888888888888"),
+                List.of(new ModuleId("33333333-3333-3333-3333-333333333333")), generator.externalTemplateGenerators());
+        assertEquals(
+                List.of(
+                        new ModuleId("44444444-4444-4444-4444-444444444444"),
+                        new ModuleId("88888888-8888-8888-8888-888888888888")),
                 generator.dependencies());
-        assertEquals(List.of("88888888-8888-8888-8888-888888888888"), generator.designDependencies());
+        assertEquals(List.of(new ModuleId("88888888-8888-8888-8888-888888888888")), generator.designDependencies());
         assertEquals(List.of(), generator.generateIntoDependencies());
         assertEquals(file.getParent().resolve("source_gen"), language.outputRoot());
         assertEquals(file.getParent().resolve("generator/source_gen"), generator.outputRoot());
@@ -309,9 +315,9 @@ class ModuleDescriptorsTest {
 
         assertEquals(ModuleKind.DEVKIT, devkit.kind());
         assertEquals("sample.devkit", devkit.name());
-        assertEquals(List.of("11111111-1111-1111-1111-111111111111"), devkit.exportedLanguages());
-        assertEquals(List.of("88888888-8888-8888-8888-888888888888"), devkit.exportedSolutions());
-        assertEquals(List.of("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), devkit.extendedDevKits());
+        assertEquals(List.of(new ModuleId("11111111-1111-1111-1111-111111111111")), devkit.exportedLanguages());
+        assertEquals(List.of(new ModuleId("88888888-8888-8888-8888-888888888888")), devkit.exportedSolutions());
+        assertEquals(List.of(new ModuleId("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")), devkit.extendedDevKits());
     }
 
     @Test

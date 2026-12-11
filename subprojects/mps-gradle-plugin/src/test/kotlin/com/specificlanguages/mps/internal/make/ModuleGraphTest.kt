@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -84,7 +85,7 @@ class ModuleGraphTest {
             listOf(kit, plan, baseKit, basePlan).sorted(),
             graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
         )
-        assertEquals(setOf("kit", "plan", "base-kit", "base-plan"), graph.reachableFrom(listOf("1")))
+        assertEquals(ids("kit", "plan", "base-kit", "base-plan"), graph.reachableFrom(ids("1")))
     }
 
     @Test
@@ -141,7 +142,7 @@ class ModuleGraphTest {
         val closure = graph.runtimeClosure(graph.modulesOf(listOf(user)))
 
         assertEquals(emptyList<File>(), closure.files())
-        assertEquals(setOf("jdk", "baseLanguage"), closure.external)
+        assertEquals(ids("jdk", "baseLanguage"), closure.external)
     }
 
     @Test
@@ -189,7 +190,7 @@ class ModuleGraphTest {
         val closure = graph.generationClosure(graph.modulesOf(listOf(user)))
 
         assertEquals(listOf(lang, base, baseTarget, templates, templatesTarget).sorted(), closure.files())
-        assertEquals(setOf("mps"), closure.external)
+        assertEquals(ids("mps"), closure.external)
     }
 
     @Test
@@ -223,10 +224,10 @@ class ModuleGraphTest {
         val generatedRt = modules.solution("generated-rt", "generated-rt")
         val graph = graph(user, lang, base, rt, baseRt, generated, generatedRt)
 
-        assertEquals(setOf("lang", "base", "rt", "base-rt"), graph.reachableFrom(listOf("user")))
-        assertEquals(setOf("base"), graph.reachableFrom(listOf("lang")))
-        assertEquals(setOf("lang", "base", "base-rt"), graph.reachableFrom(listOf("rt")))
-        assertEquals(setOf("generated-rt"), graph.reachableFrom(listOf("generated")))
+        assertEquals(ids("lang", "base", "rt", "base-rt"), graph.reachableFrom(ids("user")))
+        assertEquals(ids("base"), graph.reachableFrom(ids("lang")))
+        assertEquals(ids("lang", "base", "base-rt"), graph.reachableFrom(ids("rt")))
+        assertEquals(ids("generated-rt"), graph.reachableFrom(ids("generated")))
     }
 
     @Test
@@ -246,7 +247,7 @@ class ModuleGraphTest {
                 modules.language("templates", generator = true),
             )
 
-        assertEquals(setOf("target", "design", "templates"), graph.reachableFrom(listOf("lang")))
+        assertEquals(ids("target", "design", "templates"), graph.reachableFrom(ids("lang")))
     }
 
     @Test
@@ -269,4 +270,6 @@ class ModuleGraphTest {
     private fun graph(vararg descriptors: File) = ModuleGraph.read(descriptors.toList())
 
     private fun ModuleClosure.files() = modules.map { it.file().toFile() }
+
+    private fun ids(vararg ids: String) = ids.map(::ModuleId).toSet()
 }
