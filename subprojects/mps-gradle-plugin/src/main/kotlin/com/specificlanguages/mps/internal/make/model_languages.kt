@@ -10,7 +10,10 @@ import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 
-/** Reads the languages and devkits that the models of modules and their generators use, by module ID. */
+/**
+ * Reads the languages and devkits that the models of modules and of the generators of languages among them use, by
+ * module ID.
+ */
 internal typealias ModelLanguagesReader = (Collection<ModuleDescriptor>) -> Map<String, ModelLanguages>
 
 /** Reads the model files directly. */

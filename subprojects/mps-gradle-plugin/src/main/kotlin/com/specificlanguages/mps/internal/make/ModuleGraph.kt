@@ -29,29 +29,29 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
 internal class ModuleGraph(
     modules: Collection<ModuleDescriptor>,
     /**
-     * The languages and devkits that the models of modules and generators use, by module ID. Modules without an entry
-     * use none.
+     * The languages and devkits that the models of each module use, generators included, by module ID. Modules without
+     * an entry use none.
      */
     private val modelLanguages: Map<String, ModelLanguages> = emptyMap(),
 ) {
-    /** The modules of the graph, without generators, which are part of their languages. */
+    /** The modules of the graph other than generators, which their languages hold. */
     val modules: List<ModuleDescriptor> = modules.distinct()
 
     private val modulesByFile = this.modules.associateBy { key(it.file().toFile()) }
 
-    /** Modules and generators by their ID. */
-    private val modulesAndGeneratorsById = this.modules.flatMap { it.allModules() }.associateBy { it.id() }
+    /** The modules of the graph and the generators of its languages by their ID. */
+    private val allModulesById = this.modules.flatMap { it.allModules() }.associateBy { it.id() }
 
     /** The languages of generators. */
     private val languageOfGenerator =
         this.modules.flatMap { language -> language.generators().map { it to language } }.toMap()
 
-    /** The devkits that the models of each module and generator use, by module ID. */
+    /** The devkits that the models of each module use, by module ID. */
     private val modelDevKits: Map<String, Set<String>> = modelLanguages.mapValues { it.value.devKits() }
 
-    /** The languages that each module and generator uses, by module ID; see [usedLanguagesOf]. */
-    private val usedLanguages: Map<String, List<String>> = modulesAndGeneratorsById.mapValues { (id, _) ->
-        usedLanguagesOf(modelLanguages[id], modulesAndGeneratorsById)
+    /** The languages that each module uses, by module ID; see [usedLanguagesOf]. */
+    private val usedLanguages: Map<String, List<String>> = allModulesById.mapValues { (id, _) ->
+        usedLanguagesOf(modelLanguages[id], allModulesById)
     }
 
     private val makeOrderEdges: Map<String, Set<String>> = this.modules.associate { it.id() to makeOrderEdgesOf(it) }
@@ -60,7 +60,7 @@ internal class ModuleGraph(
     fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]
 
     /** The module with the ID [id], or whose generator has it, if the graph has it. */
-    fun module(id: String): ModuleDescriptor? = modulesAndGeneratorsById[id]?.let { languageOfGenerator[it] ?: it }
+    fun module(id: String): ModuleDescriptor? = allModulesById[id]?.let { languageOfGenerator[it] ?: it }
 
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
     fun modulesOf(files: Collection<File>): List<ModuleDescriptor> = files.mapNotNull(::module).distinct()
@@ -90,7 +90,7 @@ internal class ModuleGraph(
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!seen.add(id)) continue
-            val module = modulesAndGeneratorsById[id]
+            val module = allModulesById[id]
             when {
                 module == null -> external.add(id)
                 module in languageOfGenerator -> {
@@ -113,7 +113,7 @@ internal class ModuleGraph(
     }
 
     /**
-     * The modules that [start] (modules and generators) need at runtime, and [start] itself, without [excluded].
+     * The modules that [start] (generators included) need at runtime, and [start] itself, without [excluded].
      * Generators are replaced by their languages.
      */
     private fun closure(start: Collection<ModuleDescriptor>, excluded: Collection<ModuleDescriptor>): ModuleClosure {
@@ -124,7 +124,7 @@ internal class ModuleGraph(
             val next = pending.removeFirst()
             if (!reached.add(next)) continue
             for (id in runtimeNeeds(next)) {
-                val needed = modulesAndGeneratorsById[id]
+                val needed = allModulesById[id]
                 if (needed == null) external.add(id) else pending.add(needed)
             }
             for (language in usedLanguages.getValue(next.id())) {
@@ -275,8 +275,8 @@ internal class ModuleClosure(val modules: List<ModuleDescriptor>, val external: 
 }
 
 /**
- * The languages that a module or generator uses whose models use the languages and devkits [modelLanguages]: those
- * languages, and those that the devkits in [modulesById] export, also through the devkits they extend. As in MPS
+ * The languages that a module uses whose models use the languages and devkits [modelLanguages]: those languages, and
+ * those that the devkits in [modulesById] export, also through the devkits they extend. As in MPS
  * (`AbstractModule.collectLanguagesAndDevkits`), they come from the models only, not from `<languageVersions>` in the
  * descriptor, which MPS writes from the models at design time.
  */

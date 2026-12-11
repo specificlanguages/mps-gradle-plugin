@@ -10,7 +10,7 @@ import java.io.File
  * task planning. Module IDs are the given IDs; descriptors refer to other modules by ID, with the ID as name.
  *
  * Modules get a Java facet with the given `compile` mode, if any, and a model root `models` in their directory. The
- * languages that a module or generator uses are those of a model that it gets for them.
+ * languages that a module uses are those of a model that it gets for them.
  */
 internal class TestModules(private val dir: File) {
     fun solution(
