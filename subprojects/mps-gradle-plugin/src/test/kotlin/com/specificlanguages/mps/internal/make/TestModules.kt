@@ -8,7 +8,9 @@ import java.io.File
  * Writes module descriptors and build solutions with build models into [dir], for tests of the module graph and of make
  * task planning. Module IDs are the given IDs; descriptors refer to other modules by ID, with the ID as name.
  *
- * Modules get a Java facet with the given `compile` mode, if any, and a model root `models` in their directory.
+ * Modules get a Java facet with the given `compile` mode, if any, and a model root `models` in their directory. A
+ * module with used languages gets a model that uses them in its model root, since the languages that modules use are
+ * read from model headers.
  */
 internal class TestModules(private val dir: File) {
     fun solution(
@@ -20,18 +22,19 @@ internal class TestModules(private val dir: File) {
         compile: String? = "mps",
         modelRoot: String = "models",
         javaLibraries: List<String> = emptyList(),
-    ): File =
-        write(
+    ): File {
+        modelUsingLanguages("$name/$modelRoot", name, usedLanguages)
+        return write(
             "$name/$name.msd",
             """
             <solution name="$name" uuid="$id">
               ${models(modelRoot)}
               ${javaFacet(compile, libraries = javaLibraries)}
               ${dependencies(dependencies, design = design)}
-              ${languageVersions(usedLanguages)}
             </solution>
             """,
         )
+    }
 
     /** A language with one generator, if [generator], whose ID is the language ID followed by `-generator`. */
     fun language(
@@ -49,8 +52,10 @@ internal class TestModules(private val dir: File) {
         generatorDesign: List<String> = emptyList(),
         generatorUsedLanguages: List<String> = emptyList(),
         generatorExternalTemplates: List<String> = emptyList(),
-    ): File =
-        write(
+    ): File {
+        modelUsingLanguages("$name/models", name, usedLanguages)
+        modelUsingLanguages("$name/generator/templates", "$name.generator", generatorUsedLanguages)
+        return write(
             "$name/$name.mpl",
             """
             <language namespace="$name" uuid="$id">
@@ -58,16 +63,15 @@ internal class TestModules(private val dir: File) {
               ${javaFacet(compile)}
               <generators>${if (generator) "" else "<!--"}
                 <generator namespace="$name.generator" uuid="$id-generator">
+                  ${if (generatorUsedLanguages.isEmpty()) "" else generatorModels()}
                   ${javaFacet(generatorCompile, "generator/")}
                   ${dependencies(generatorDependencies, design = generatorDesign)}
-                  ${languageVersions(generatorUsedLanguages)}
                   <external-templates>
                     ${generatorExternalTemplates.joinToString("") { """<generator generatorUID="$it($it)" />""" }}
                   </external-templates>
                 </generator>${if (generator) "" else "-->"}
               </generators>
               ${dependencies(dependencies, generateInto = generateInto)}
-              ${languageVersions(usedLanguages)}
               <runtime>${runtimes.joinToString("") { "<dependency>$it($it)</dependency>" }}</runtime>
               <extendedLanguages>
                 ${extended.joinToString("") { "<extendedLanguage>$it($it)</extendedLanguage>" }}
@@ -75,6 +79,7 @@ internal class TestModules(private val dir: File) {
             </language>
             """,
         )
+    }
 
     fun devkit(
         name: String,
@@ -95,6 +100,42 @@ internal class TestModules(private val dir: File) {
                 ${exportedSolutions.joinToString("") { "<exported-solution>$it($it)</exported-solution>" }}
               </exported-solutions>
             </dev-kit>
+            """,
+        )
+
+    /**
+     * A model [name] in the model root `models` of the module with the descriptor [module], whose header uses the
+     * languages [languages] and the devkits [devKits].
+     */
+    fun model(
+        module: File,
+        name: String,
+        languages: List<String> = emptyList(),
+        devKits: List<String> = emptyList(),
+    ): File =
+        writeModel("${module.parentFile.relativeTo(dir).invariantSeparatorsPath}/models", name, languages, devKits)
+
+    /** A model `<name>.uses` in [directory] that uses [languages], unless there are none. */
+    private fun modelUsingLanguages(directory: String, name: String, languages: List<String>) {
+        if (languages.isNotEmpty()) writeModel(directory, "$name.uses", languages)
+    }
+
+    private fun writeModel(
+        directory: String,
+        name: String,
+        languages: List<String>,
+        devKits: List<String> = emptyList(),
+    ): File =
+        write(
+            "$directory/$name.mps",
+            """
+            <model ref="r:$name($name)">
+              <persistence version="9" />
+              <languages>
+                ${languages.joinToString("") { """<use id="$it" name="$it" version="0" />""" }}
+                ${devKits.joinToString("") { """<devkit ref="$it($it)" />""" }}
+              </languages>
+            </model>
             """,
         )
 
@@ -180,10 +221,12 @@ internal class TestModules(private val dir: File) {
         return dependencies.joinToString("", "<dependencies>", "</dependencies>")
     }
 
-    private fun languageVersions(ids: List<String>) =
-        ids.joinToString("", "<languageVersions>", "</languageVersions>") {
-            """<language slang="l:$it:$it" version="0" />"""
-        }
+    private fun generatorModels() =
+        """
+        <models>
+          <modelRoot contentPath="${'$'}{module}/generator" type="default"><sourceRoot location="templates" /></modelRoot>
+        </models>
+        """
 
     private fun write(path: String, content: String): File {
         val file = dir.resolve(path)

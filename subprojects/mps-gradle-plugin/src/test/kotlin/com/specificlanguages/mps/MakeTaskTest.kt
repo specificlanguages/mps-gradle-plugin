@@ -149,11 +149,18 @@ class MakeTaskTest {
             buildSolution
                 .readText()
                 .replace("<dependencies>", """<dependencies><dependency reexport="false">$a(a)</dependency>""")
-                .replace(
-                    "</solution>",
-                    """<languageVersions><language slang="l:$l:l" version="0" /></languageVersions></solution>""",
-                )
         )
+        buildSolution
+            .resolveSibling("models/uses.mps")
+            .writeText(
+                """
+            <model ref="r:uses(uses)">
+              <persistence version="9" />
+              <languages><use id="$l" name="l" version="0" /></languages>
+            </model>
+            """
+                    .trimIndent()
+            )
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
         (project as ProjectInternal).evaluate()
