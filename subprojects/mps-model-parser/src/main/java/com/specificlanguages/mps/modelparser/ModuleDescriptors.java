@@ -274,7 +274,7 @@ public final class ModuleDescriptors {
                 .collect(Collectors.toList());
     }
 
-    /** Expands {@code ${module}} in {@code path}, or returns null if the path uses another path macro. */
+    /** Expands {@code ${module}} in {@code path}, or returns null if the path uses another path variable. */
     private static @Nullable Path expandInModule(String path, Path moduleDirectory) {
         return path.replace(MODULE_MACRO, "").contains("${") ? null : expand(path, moduleDirectory);
     }

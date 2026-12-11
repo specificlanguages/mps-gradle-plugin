@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param classesDirectory the path of the first {@code classes} entry marked {@code generated="true"}, with
  *     {@code ${module}} expanded, or {@code ${module}/classes_gen} for a facet without attributes and children, as MPS
  *     does; null if there is neither
- * @param libraries jars and directories of the {@code <library>} entries; paths that start with a path macro other
+ * @param libraries jars and directories of the {@code <library>} entries; paths that start with a path variable other
  *     than {@code ${module}} are left out
  */
 public record JavaFacet(JavaCompile compile, @Nullable Path classesDirectory, List<Path> libraries) {
