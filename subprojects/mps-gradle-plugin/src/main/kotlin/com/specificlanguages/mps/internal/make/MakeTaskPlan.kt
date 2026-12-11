@@ -4,6 +4,7 @@ import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.modelparser.JavaCompile
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
+import com.specificlanguages.mps.modelparser.ModuleId
 import com.specificlanguages.mps.modelparser.ModuleKind
 import com.specificlanguages.mps.modelparser.build.BuildGeneratorOptions
 import com.specificlanguages.mps.modelparser.build.BuildProject
@@ -192,7 +193,7 @@ private fun planModuleCycleMakeTasks(
     val madeIds = buildOf.keys.filter { it !in buildSolutionIds && modulesById.getValue(it).isMade() }.toSet()
     checkOutputsOutsideSources(graph.modules, buildSolutions + madeIds.map(modulesById::getValue))
 
-    val taskByModule = mutableMapOf<String, ModuleCycleMakeTaskPlan>()
+    val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
     val result = mutableListOf<ModuleCycleMakeTaskPlan>()
     for (component in graph.stronglyConnectedComponents()) {
         val targets = component.filter(madeIds::contains).map(modulesById::getValue).sortedBy { it.name() }
@@ -240,8 +241,8 @@ private fun planModuleCycleMakeTasks(
 private fun mpsBuildsOfListedModules(
     buildProjects: Map<String, BuildProject>,
     graph: ModuleGraph,
-): Map<String, String> {
-    val buildOf = linkedMapOf<String, String>()
+): Map<ModuleId, String> {
+    val buildOf = linkedMapOf<ModuleId, String>()
     for ((buildName, buildProject) in buildProjects) {
         for (listed in buildProject.modules()) {
             val module =

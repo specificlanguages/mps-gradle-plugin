@@ -11,6 +11,7 @@ import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.isModuleDescriptor
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
+import com.specificlanguages.mps.modelparser.ModuleId
 import java.util.concurrent.Callable
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
@@ -214,7 +215,7 @@ private fun MakeTask.declareInputs(files: MakeTaskFiles, sources: SourceFileColl
 
 /** File collections of [ModuleSourceFiles], one per module, so that make tasks that use the same module share it. */
 private class SourceFileCollections(private val objects: ObjectFactory) {
-    private val byModule = mutableMapOf<String, FileCollection>()
+    private val byModule = mutableMapOf<ModuleId, FileCollection>()
 
     fun of(sources: ModuleSourceFiles): FileCollection =
         byModule.getOrPut(sources.moduleId) {

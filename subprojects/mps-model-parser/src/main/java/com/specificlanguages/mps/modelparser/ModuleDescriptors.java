@@ -47,7 +47,7 @@ public final class ModuleDescriptors {
             case "dev-kit" -> new ModuleDescriptor(
                     ModuleKind.DEVKIT,
                     root.getAttribute("name"),
-                    root.getAttribute("uuid"),
+                    new ModuleId(root.getAttribute("uuid")),
                     file,
                     List.of(),
                     List.of(),
@@ -63,7 +63,7 @@ public final class ModuleDescriptors {
                     null,
                     List.of(),
                     Xml.childElements(root, "exported-language").stream()
-                            .map(element -> moduleId(element.getAttribute("name")))
+                            .map(element -> ModuleId.ofReference(element.getAttribute("name")))
                             .collect(Collectors.toList()),
                     moduleIds(root, "exported-solutions", "exported-solution"),
                     moduleIds(root, "extendedDevKits", "extendedDevKit"),
@@ -191,7 +191,7 @@ public final class ModuleDescriptors {
         return new ModuleDescriptor(
                 kind,
                 name,
-                element.getAttribute("uuid"),
+                new ModuleId(element.getAttribute("uuid")),
                 file,
                 moduleIds(element, "dependencies", "dependency"),
                 dependencyIds(element, "design"),
@@ -204,7 +204,7 @@ public final class ModuleDescriptors {
                 moduleIds(element, "runtime", "dependency"),
                 generators,
                 Xml.grandchildElements(element, "external-templates", "generator").stream()
-                        .map(generator -> moduleId(generator.getAttribute("generatorUID")))
+                        .map(generator -> ModuleId.ofReference(generator.getAttribute("generatorUID")))
                         .collect(Collectors.toList()),
                 javaFacet,
                 testsFacet,
@@ -260,17 +260,17 @@ public final class ModuleDescriptors {
         return null;
     }
 
-    private static List<String> moduleIds(Element element, String parentTagName, String tagName) {
+    private static List<ModuleId> moduleIds(Element element, String parentTagName, String tagName) {
         return Xml.grandchildElements(element, parentTagName, tagName).stream()
-                .map(reference -> moduleId(reference.getTextContent()))
+                .map(reference -> ModuleId.ofReference(reference.getTextContent()))
                 .collect(Collectors.toList());
     }
 
     /** The module IDs of the dependencies of {@code element} with scope {@code scope}. */
-    private static List<String> dependencyIds(Element element, String scope) {
+    private static List<ModuleId> dependencyIds(Element element, String scope) {
         return Xml.grandchildElements(element, "dependencies", "dependency").stream()
                 .filter(dependency -> dependency.getAttribute("scope").equals(scope))
-                .map(dependency -> moduleId(dependency.getTextContent()))
+                .map(dependency -> ModuleId.ofReference(dependency.getTextContent()))
                 .collect(Collectors.toList());
     }
 
@@ -283,16 +283,12 @@ public final class ModuleDescriptors {
         return Path.of(path.replace(MODULE_MACRO, moduleDirectory.toString())).normalize();
     }
 
-    /** The module ID of a module reference written as {@code id(name)}. */
-    private static String moduleId(String reference) {
-        String trimmed = reference.trim();
-        int parenthesis = trimmed.indexOf('(');
-        return parenthesis < 0 ? trimmed : trimmed.substring(0, parenthesis);
-    }
-
-    /** The UUID of a language reference written as {@code l:uuid:name}, or null if {@code slang} isn't one. */
-    private static @Nullable String languageId(String slang) {
+    /**
+     * The module ID of the language in a language reference written as {@code l:uuid:name}, or null if {@code slang}
+     * isn't one.
+     */
+    private static @Nullable ModuleId languageId(String slang) {
         String[] parts = slang.split(":", -1);
-        return parts.length >= 3 && parts[0].equals("l") ? parts[1] : null;
+        return parts.length >= 3 && parts[0].equals("l") ? new ModuleId(parts[1]) : null;
     }
 }
