@@ -291,15 +291,15 @@ solutions. MPS makes them in a make worker: MPS in a worker process that Gradle 
 build.
 
 `generateBuildScripts` loads the build solutions as source modules, together with those modules listed by the builds of
-the Gradle project that generating the build solutions needs: the modules that they depend on, the runtimes of the
-languages that they use, and those languages with their generators, each with the modules that it needs in turn, as MPS
-computes it from the module descriptors. The modules are not built. A language that a build solution uses must therefore
-not come from the same Gradle project.
+the Gradle project that generating the build solutions needs: the modules that they depend on, the devkits that their
+models use with the solutions those export, the languages that their models use with their generators and runtimes, each
+with the modules that it needs in turn. Dependencies and runtimes come from the module descriptors, the languages and
+devkits that models use from the headers of the models. The modules are not built. A language that a build solution uses
+must therefore not come from the same Gradle project.
 
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
 projects, together with the modules of those projects that loading them needs: the modules that they depend on and the
-runtimes of the languages that they use. Of the solutions that devkits export, only those of devkits that a module
-descriptor refers to are loaded, because the devkits that models use aren't recorded in module descriptors. Nothing in
+runtimes of the languages that they use, and the solutions exported by the devkits that their models use. Nothing in
 those projects is built for this, only their bundled dependencies are resolved. The languages that those modules use are
 not loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are
 loaded in packaged form from the extracted libraries.
