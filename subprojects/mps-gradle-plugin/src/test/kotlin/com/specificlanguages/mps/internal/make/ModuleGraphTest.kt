@@ -1,10 +1,10 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 import org.gradle.api.GradleException
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -266,7 +266,7 @@ class ModuleGraphTest {
     fun `leaves out descriptors that do not exist`() {
         val missing = dir.resolve("missing/missing.msd")
 
-        assertNull(ModuleGraph.read(listOf(missing)).module(missing))
+        assertEquals(emptyList<ModuleDescriptor>(), reader().modules(listOf(missing)))
     }
 
     @Test
@@ -384,10 +384,11 @@ class ModuleGraphTest {
 
     /** A graph of the modules [descriptors] with the languages and devkits that their models use. */
     private fun graph(vararg descriptors: File): ModuleGraph {
-        val read = ModuleGraph.read(descriptors.toList())
-        val modules = read.withGenerators(read.modules)
-        return ModuleGraph(modules, readModelLanguageImportsFromDisk(modules))
+        val reader = reader()
+        return reader.graph(reader.modules(descriptors.toList()))
     }
+
+    private fun reader() = ModuleReader(readFromDisk, readModelLanguageImportsFromDisk)
 
     private fun ModuleClosure.files() = modules.map { it.file().toFile() }
 

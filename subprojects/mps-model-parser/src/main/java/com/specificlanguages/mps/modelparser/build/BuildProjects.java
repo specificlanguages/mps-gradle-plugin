@@ -2,6 +2,7 @@ package com.specificlanguages.mps.modelparser.build;
 
 import com.specificlanguages.mps.modelparser.MetaId;
 import com.specificlanguages.mps.modelparser.ModelNode;
+import com.specificlanguages.mps.modelparser.ModuleId;
 import com.specificlanguages.mps.modelparser.MpsFileFormatException;
 import com.specificlanguages.mps.modelparser.ParsedModel;
 import java.nio.file.Path;
@@ -47,6 +48,8 @@ public final class BuildProjects {
     private static final MetaId BUILD_MPS_GROUP = new MetaId(LANG_BUILD_MPS, 1500819558095907805L);
     private static final long BUILD_MPS_GROUP_MODULES = 1500819558095907806L;
     private static final long BUILD_MPS_ABSTRACT_MODULE_PATH = 322010710375956261L;
+    private static final long BUILD_MPS_ABSTRACT_MODULE_UUID = 322010710375892619L;
+    private static final long BUILD_MPS_LANGUAGE_GENERATOR = 9200313594498201639L;
     private static final MetaId BUILD_MPS_SOLUTION = new MetaId(LANG_BUILD_MPS, 3189788309731840247L);
     private static final MetaId BUILD_MPS_LANGUAGE = new MetaId(LANG_BUILD_MPS, 3189788309731840248L);
     private static final MetaId BUILD_MPS_DEVKIT = new MetaId(LANG_BUILD_MPS, 322010710375794190L);
@@ -72,8 +75,8 @@ public final class BuildProjects {
      *     {@code internalBaseDirectory} of a build project is relative to it
      * @param macroOverrides values that take precedence over the default paths of folder macros, like the properties
      *     passed to the generated build scripts
-     * @throws MpsFileFormatException if a build project lacks a name, a module lacks a path, a path cannot be resolved,
-     *     or a folder macro has neither a value nor a default path
+     * @throws MpsFileFormatException if a build project lacks a name, a module lacks a path or a module ID, a path
+     *     cannot be resolved, or a folder macro has neither a value nor a default path
      */
     public static List<BuildProject> read(
             ParsedModel model, String modelFileName, Path buildSolutionDirectory, Map<String, Path> macroOverrides) {
@@ -136,7 +139,15 @@ public final class BuildProjects {
                         throw new MpsFileFormatException(modelFileName + ": module " + moduleName
                                 + " of build project " + name + " has no path");
                     }
-                    modules.add(new BuildModule(moduleName, kind, pathOf(pathNode, "module " + moduleName)));
+                    List<ModuleId> generators = node.children(BUILD_MPS_LANGUAGE_GENERATOR).stream()
+                            .map(generator -> id(generator, "generator of module " + moduleName))
+                            .toList();
+                    modules.add(new BuildModule(
+                            id(node, "module " + moduleName),
+                            moduleName,
+                            kind,
+                            pathOf(pathNode, "module " + moduleName),
+                            generators));
                 }
             }
 
@@ -194,6 +205,15 @@ public final class BuildProjects {
                     flag(options, GENERATOR_OPTIONS_INPLACE),
                     flag(options, GENERATOR_OPTIONS_HIDE_WARNINGS),
                     flag(options, GENERATOR_OPTIONS_CREATE_STATIC_REFS));
+        }
+
+        private ModuleId id(ModelNode module, String context) {
+            String id = module.property(BUILD_MPS_ABSTRACT_MODULE_UUID);
+            if (id == null || id.isEmpty()) {
+                throw new MpsFileFormatException(
+                        modelFileName + ": " + context + " of build project " + name + " has no module ID (uuid)");
+            }
+            return new ModuleId(id);
         }
 
         private static boolean flag(ModelNode node, long propertyId) {

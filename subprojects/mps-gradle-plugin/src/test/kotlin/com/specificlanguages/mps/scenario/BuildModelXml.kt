@@ -23,8 +23,17 @@ internal class BuildModelXml {
         val moduleTestsPlugin: Boolean = false,
     )
 
-    /** A module that an MPS build project lists, with the path of its descriptor relative to the base directory. */
-    class ListedModule(val name: String, val kind: Kind, val descriptorPath: String) {
+    /**
+     * A module that an MPS build project lists, with the path of its descriptor relative to the base directory, and for
+     * a language, the IDs of its [generators].
+     */
+    class ListedModule(
+        val id: String,
+        val name: String,
+        val kind: Kind,
+        val descriptorPath: String,
+        val generators: List<String> = emptyList(),
+    ) {
         enum class Kind(val concept: String) {
             SOLUTION("s"),
             LANGUAGE("l"),
@@ -70,10 +79,14 @@ internal class BuildModelXml {
         |        <child id="1500819558095907806" name="modules" index="gm" />
         |      </concept>
         |      <concept id="322010710375871467" name="BuildMps_AbstractModule" index="am">
+        |        <property id="322010710375892619" name="uuid" index="id" />
         |        <child id="322010710375956261" name="path" index="ap" />
         |      </concept>
         |      <concept id="3189788309731840247" name="BuildMps_Solution" index="s" />
-        |      <concept id="3189788309731840248" name="BuildMps_Language" index="l" />
+        |      <concept id="3189788309731840248" name="BuildMps_Language" index="l">
+        |        <child id="9200313594498201639" name="generator" index="lg" />
+        |      </concept>
+        |      <concept id="5507251971038816436" name="BuildMps_Generator" index="ge" />
         |      <concept id="322010710375794190" name="BuildMps_DevKit" index="dk" />
         |      <concept id="4297162197620964123" name="BuildMps_GeneratorOptions" index="go">
         |        <property id="4297162197620978190" name="parallel" index="g2" />
@@ -106,7 +119,10 @@ internal class BuildModelXml {
             mpsBuildProject.modules.joinToString("\n") { module ->
                 val path = compositePath(module.descriptorPath.split('/'), role = "e")
                 """      <node concept="${module.kind.concept}" id="${nextId()}" role="gm">""" +
-                    """<property role="nn" value="${module.name}" />""" +
+                    """<property role="nn" value="${module.name}" /><property role="id" value="${module.id}" />""" +
+                    module.generators.joinToString("") {
+                        """<node concept="ge" id="${nextId()}" role="lg"><property role="id" value="$it" /></node>"""
+                    } +
                     """<node concept="b" id="${nextId()}" role="ap">$path</node></node>"""
             }
         return """

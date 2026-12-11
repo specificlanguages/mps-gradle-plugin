@@ -212,7 +212,12 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
                                         if (module.kind == Module.Kind.LANGUAGE)
                                             BuildModelXml.ListedModule.Kind.LANGUAGE
                                         else BuildModelXml.ListedModule.Kind.SOLUTION
-                                    BuildModelXml.ListedModule(module.name, kind, module.descriptor)
+                                    BuildModelXml.ListedModule(
+                                        module.uuid.toString(),
+                                        module.name,
+                                        kind,
+                                        module.descriptor,
+                                    )
                                 },
                         parallelThreads = TESTS_PARALLEL_THREADS.takeIf { tests },
                         javaLevel = TESTS_JAVA_LEVEL.takeIf { tests },

@@ -2,7 +2,6 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.modelparser.ModelLanguageImports
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
-import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 import org.gradle.api.model.ObjectFactory
@@ -116,8 +115,8 @@ internal class ModuleGraph(
     }
 
     /**
-     * The modules that [start] (modules and generators) need at runtime, and [start] itself, without [excluded].
-     * Generators are replaced by their languages.
+     * The modules that [start] need at runtime, and [start] itself, without [excluded]. Generators are replaced by
+     * their languages.
      */
     private fun closure(start: Collection<ModuleDescriptor>, excluded: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<ModuleId>()
@@ -249,18 +248,6 @@ internal class ModuleGraph(
     }
 
     companion object {
-        /**
-         * Reads the modules that [descriptors] describe, each file once per call through [read]. Descriptors that don't
-         * exist are left out.
-         */
-        fun read(descriptors: Collection<File>, read: FileReader = readFromDisk) =
-            ModuleGraph(
-                descriptors
-                    .map { it.absoluteFile.normalize() }
-                    .distinctBy(::key)
-                    .flatMap { file -> read(file)?.let { ModuleDescriptors.parse(file.toPath(), it) }.orEmpty() }
-            )
-
         /** Identifies the file, also through symbolic links. */
         private fun key(file: File): File = file.canonicalFile
     }

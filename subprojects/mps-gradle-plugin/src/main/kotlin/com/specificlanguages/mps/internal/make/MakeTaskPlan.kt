@@ -42,8 +42,9 @@ internal class MakeTaskPlan(
     moduleCyclePlans: () -> List<ModuleCycleMakeTaskPlan>,
 ) {
     /**
-     * The module cycle make tasks, dependencies first. Planned when first queried, because planning them fails on MPS
-     * builds that Gradle projects without `makeModulesSeparately()` may have, such as one without a `buildFile`.
+     * The module cycle make tasks, dependencies first. Planned when first queried, because planning them reads all
+     * listed modules and fails on MPS builds that Gradle projects without `makeModulesSeparately()` may have, such as
+     * one without a `buildFile`.
      */
     val moduleCyclePlans: List<ModuleCycleMakeTaskPlan> by lazy(moduleCyclePlans)
 }
@@ -105,6 +106,13 @@ internal class ModuleCycleMakeTaskPlan(
  * [pathVariables], or else from their default paths. Reads the build models and module descriptors through [read], each
  * file once, and the languages and devkits that the models of the modules use through [modelLanguageImports].
  *
+ * The **own modules** of the Gradle project are the build solutions of [builds], and the modules listed in their MPS
+ * build projects, the **listed modules**. No modules are taken from an MPS build whose build solution doesn't exist or
+ * has no MPS build project whose Ant build script is the `buildFile` of the MPS build; planning the module cycle make
+ * tasks fails for such an MPS build. Planning the build solution make task reads only the listed modules that the build
+ * solutions reach, found by the module IDs in the build models. Planning the module cycle make tasks reads all listed
+ * modules.
+ *
  * Without a `buildFile`, an MPS build contributes only its build solution: no MPS build project of the build solution
  * can be matched to it.
  */
@@ -115,9 +123,21 @@ internal fun planMakeTasks(
     modelLanguageImports: ModelLanguageImportsReader = readModelLanguageImportsFromDisk,
 ): MakeTaskPlan {
     val mpsBuildProjects = MpsBuildProjects(pathVariables, read)
-    val graph = readModuleGraph(builds, mpsBuildProjects, modelLanguageImports)
-    val buildSolutions = graph.modulesOf(builds.map { it.buildSolutionDescriptor })
-    return MakeTaskPlan(planBuildSolutionMakeTask(builds, buildSolutions, graph, mpsBuildProjects)) {
+    val reader = ModuleReader(read, modelLanguageImports)
+    val buildSolutions = reader.modules(builds.map { it.buildSolutionDescriptor })
+    val buildSolutionGraph = ModuleGraph(buildSolutions)
+    val listedModules = builds.flatMap {
+        mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.modules().orEmpty()
+    }
+    val listedDescriptors =
+        listedModules
+            .flatMap { listed ->
+                (listOf(listed.id()) + listed.generators()).map { it to listed.descriptor().toFile() }
+            }
+            .toMap()
+    val reachedGraph = reader.reachableGraph(buildSolutions, listedDescriptors)
+    return MakeTaskPlan(planBuildSolutionMakeTask(builds, buildSolutions, reachedGraph, mpsBuildProjects)) {
+        val graph = reader.graph(buildSolutions + reader.modules(listedModules.map { it.descriptor().toFile() }))
         planModuleCycleMakeTasks(builds, buildSolutions, graph, mpsBuildProjects)
     }
 }
@@ -141,32 +161,6 @@ internal fun projectMakeTaskPlan(
         )
     }
     return providers.provider { plan }
-}
-
-/**
- * The module graph of the **own modules** of a Gradle project: the build solutions of [builds], and the modules listed
- * in their MPS build projects, the **listed modules**. No modules are taken from an MPS build whose build solution
- * doesn't exist or has no MPS build project whose Ant build script is the `buildFile` of the MPS build; planning the
- * module cycle make tasks fails for such an MPS build.
- */
-private fun readModuleGraph(
-    builds: List<ResolvedMpsBuild>,
-    mpsBuildProjects: MpsBuildProjects,
-    modelLanguageImports: ModelLanguageImportsReader,
-): ModuleGraph {
-    val buildSolutionGraph = ModuleGraph.read(builds.map { it.buildSolutionDescriptor }, mpsBuildProjects.read)
-    val listedModules =
-        builds
-            .flatMap { build ->
-                mpsBuildProjects.buildProjectOrNull(build, buildSolutionGraph)?.modules().orEmpty().map {
-                    it.descriptor().toFile()
-                }
-            }
-            .filter { buildSolutionGraph.module(it) == null }
-    val listedGraph = ModuleGraph.read(listedModules, mpsBuildProjects.read)
-    val modules =
-        buildSolutionGraph.withGenerators(buildSolutionGraph.modules) + listedGraph.withGenerators(listedGraph.modules)
-    return ModuleGraph(modules, modelLanguageImports(modules))
 }
 
 /**
