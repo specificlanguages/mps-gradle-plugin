@@ -70,10 +70,6 @@ class ModuleDescriptorsTest {
                     <dependency reexport="false"> 55555555-5555-5555-5555-555555555555(JDK) </dependency>
                     <dependency reexport="false" scope="generate-into">99999999-9999-9999-9999-999999999999(target)</dependency>
                   </dependencies>
-                  <languageVersions>
-                    <language slang="l:f3061a53-9226-4cc5-a443-f952ceaf5816:jetbrains.mps.baseLanguage" version="12" />
-                    <language slang="not a language reference" version="0" />
-                  </languageVersions>
                   <runtime>
                     <dependency reexport="false">66666666-6666-6666-6666-666666666666(runtime)</dependency>
                   </runtime>
@@ -99,7 +95,6 @@ class ModuleDescriptorsTest {
         assertEquals(
                 List.of(new ModuleId("99999999-9999-9999-9999-999999999999")), language.generateIntoDependencies());
         assertEquals(List.of(), language.designDependencies());
-        assertEquals(List.of(new ModuleId("f3061a53-9226-4cc5-a443-f952ceaf5816")), language.usedLanguages());
         assertEquals(List.of(new ModuleId("66666666-6666-6666-6666-666666666666")), language.runtimes());
         assertEquals(List.of(new ModuleId("77777777-7777-7777-7777-777777777777")), language.extendedLanguages());
         assertEquals(

@@ -17,7 +17,6 @@ import org.jspecify.annotations.Nullable;
  *     generators and leaves off the class path
  * @param generateIntoDependencies IDs of the {@link #dependencies} with scope {@code generate-into}: for a language,
  *     languages it generates into, whose runtimes the code generated from it needs
- * @param usedLanguages IDs of the languages from {@code languageVersions}
  * @param generators for languages: IDs of the generators in the descriptor of the language
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
@@ -44,7 +43,6 @@ public record ModuleDescriptor(
         List<ModuleId> dependencies,
         List<ModuleId> designDependencies,
         List<ModuleId> generateIntoDependencies,
-        List<ModuleId> usedLanguages,
         List<ModuleId> extendedLanguages,
         List<ModuleId> runtimes,
         List<ModuleId> generators,
@@ -69,7 +67,6 @@ public record ModuleDescriptor(
         dependencies = List.copyOf(dependencies);
         designDependencies = List.copyOf(designDependencies);
         generateIntoDependencies = List.copyOf(generateIntoDependencies);
-        usedLanguages = List.copyOf(usedLanguages);
         extendedLanguages = List.copyOf(extendedLanguages);
         runtimes = List.copyOf(runtimes);
         generators = List.copyOf(generators);

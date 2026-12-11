@@ -59,7 +59,6 @@ public final class ModuleDescriptors {
                     List.of(),
                     List.of(),
                     List.of(),
-                    List.of(),
                     null,
                     null,
                     null,
@@ -213,10 +212,6 @@ public final class ModuleDescriptors {
                 moduleIds(element, "dependencies", "dependency"),
                 dependencyIds(element, "design"),
                 dependencyIds(element, "generate-into"),
-                Xml.grandchildElements(element, "languageVersions", "language").stream()
-                        .map(language -> languageId(language.getAttribute("slang")))
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList()),
                 moduleIds(element, "extendedLanguages", "extendedLanguage"),
                 moduleIds(element, "runtime", "dependency"),
                 generators,
@@ -300,15 +295,6 @@ public final class ModuleDescriptors {
 
     private static Path expand(String path, Path moduleDirectory) {
         return Path.of(path.replace(MODULE_MACRO, moduleDirectory.toString())).normalize();
-    }
-
-    /**
-     * The module ID of the language in a language reference written as {@code l:uuid:name}, or null if {@code slang}
-     * isn't one.
-     */
-    private static @Nullable ModuleId languageId(String slang) {
-        String[] parts = slang.split(":", -1);
-        return parts.length >= 3 && parts[0].equals("l") ? new ModuleId(parts[1]) : null;
     }
 
     /**
