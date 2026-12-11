@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
@@ -172,10 +173,14 @@ internal class TestModules(private val dir: File) {
                 "devkit" -> BuildModelXml.ListedModule.Kind.DEVKIT
                 else -> BuildModelXml.ListedModule.Kind.SOLUTION
             }
+        val module =
+            if (descriptor.isFile) ModuleDescriptors.parse(descriptor.toPath(), descriptor.readBytes()) else null
         return BuildModelXml.ListedModule(
+            module?.id() ?: descriptor.nameWithoutExtension,
             descriptor.nameWithoutExtension,
             kind,
             descriptor.relativeTo(dir).invariantSeparatorsPath,
+            module?.generators().orEmpty().map { it.id() },
         )
     }
 

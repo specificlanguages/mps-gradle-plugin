@@ -324,9 +324,10 @@ class ConfigurationCacheTest {
     /**
      * Writes a build model at [model], in the `models` directory of a build solution two directories below the project
      * directory, with an MPS build project that generates `build.xml` and lists the solution [descriptor], a path
-     * relative to the project directory.
+     * relative to the project directory. The ID of the solution is its name.
      */
     private fun writeBuildModel(model: File, descriptor: String) {
+        val name = descriptor.substringAfterLast('/').substringBefore('.')
         val path =
             descriptor.split('/').withIndex().reversed().fold("") { tail, (index, segment) ->
                 val role = if (index == 0) "e" else "g"
@@ -361,6 +362,7 @@ class ConfigurationCacheTest {
                 </language>
                 <language id="0cf935df-4699-4e9c-a132-fa109541cba3" name="jetbrains.mps.build.mps">
                   <concept id="322010710375871467" name="BuildMps_AbstractModule" index="am">
+                    <property id="322010710375892619" name="uuid" index="id" />
                     <child id="322010710375956261" name="path" index="ap" />
                   </concept>
                   <concept id="3189788309731840247" name="BuildMps_Solution" index="s" />
@@ -371,7 +373,8 @@ class ConfigurationCacheTest {
                 <property role="ib" value="../.." />
                 <property role="fn" value="build.xml" />
                 <node concept="s" id="n2" role="pa">
-                  <property role="nn" value="${descriptor.substringAfterLast('/').substringBefore('.')}" />
+                  <property role="nn" value="$name" />
+                  <property role="id" value="$name" />
                   <node concept="b" id="n3" role="ap">$path</node>
                 </node>
               </node>

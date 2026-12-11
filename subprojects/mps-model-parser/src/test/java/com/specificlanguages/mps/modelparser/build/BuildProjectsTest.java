@@ -72,9 +72,14 @@ class BuildProjectsTest {
                     <child id="1500819558095907806" name="modules" index="gm" />
                   </concept>
                   <concept id="322010710375871467" name="BuildMps_AbstractModule" index="am">
+                    <property id="322010710375892619" name="uuid" index="id" />
                     <child id="322010710375956261" name="path" index="ap" />
                   </concept>
                   <concept id="3189788309731840247" name="BuildMps_Solution" index="s" />
+                  <concept id="3189788309731840248" name="BuildMps_Language" index="l">
+                    <child id="9200313594498201639" name="generator" index="lg" />
+                  </concept>
+                  <concept id="5507251971038816436" name="BuildMps_Generator" index="ge" />
                   <concept id="4297162197620964123" name="BuildMps_GeneratorOptions" index="go">
                     <property id="4297162197620978188" name="strict" index="g1" />
                     <property id="4297162197620978190" name="parallel" index="g2" />
@@ -115,6 +120,7 @@ class BuildProjectsTest {
                   <property role="nn" value="group" />
                   <node concept="s" id="a" role="gm">
                     <property role="nn" value="a" />
+                    <property role="id" value="a-id" />
                     <node concept="mr" id="a1" role="ap">
                       <ref role="mm" node="code" resolve="code" />
                       <node concept="c" id="a2" role="e">
@@ -125,6 +131,20 @@ class BuildProjectsTest {
                             <property role="f" value="a.msd" />
                           </node>
                         </node>
+                      </node>
+                    </node>
+                  </node>
+                  <node concept="l" id="l" role="gm">
+                    <property role="nn" value="l" />
+                    <property role="id" value="l-id" />
+                    <node concept="ge" id="lg1" role="lg">
+                      <property role="nn" value="l#1" />
+                      <property role="id" value="l-generator-id" />
+                    </node>
+                    <node concept="mr" id="l1" role="ap">
+                      <ref role="mm" node="code" resolve="code" />
+                      <node concept="c" id="l2" role="e">
+                        <property role="f" value="l.mpl" />
                       </node>
                     </node>
                   </node>
@@ -153,13 +173,17 @@ class BuildProjectsTest {
         assertEquals(
                 List.of(
                         new BuildModule(
+                                "f3f42ddf-d692-4c29-90fb-7360196f01ab",
                                 "com.specificlanguages.json",
                                 BuildModuleKind.LANGUAGE,
-                                fixture.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")),
+                                fixture.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl"),
+                                List.of()),
                         new BuildModule(
+                                "84f0ad52-c7ca-45dd-99c5-9605c96bf808",
                                 "com.specificlanguages.json.build",
                                 BuildModuleKind.SOLUTION,
-                                buildSolution.resolve("com.specificlanguages.json.build.msd"))),
+                                buildSolution.resolve("com.specificlanguages.json.build.msd"),
+                                List.of())),
                 project.modules());
         assertNull(project.generatorOptions());
         assertEquals(false, project.appliesModuleTestsPlugin());
@@ -172,7 +196,17 @@ class BuildProjectsTest {
         Path base = root.resolve("code/build/solution");
 
         BuildProject project = BuildProjects.read(model, "macros.mps", base, Map.of()).get(0);
-        assertEquals(root.resolve("code/modules/a/a.msd"), project.modules().get(0).descriptor());
+        assertEquals(
+                List.of(
+                        new BuildModule(
+                                "a-id", "a", BuildModuleKind.SOLUTION, root.resolve("code/modules/a/a.msd"), List.of()),
+                        new BuildModule(
+                                "l-id",
+                                "l",
+                                BuildModuleKind.LANGUAGE,
+                                root.resolve("code/l.mpl"),
+                                List.of("l-generator-id"))),
+                project.modules());
         assertEquals(root.resolve("build/generated/build.xml"), project.buildFile());
         assertEquals(
                 new BuildGeneratorOptions(true, 16, true, false, false), project.generatorOptions());
@@ -194,6 +228,17 @@ class BuildProjectsTest {
                 MpsFileFormatException.class,
                 () -> BuildProjects.read(model, "macros.mps", Path.of("/base"), Map.of()));
         assertTrue(e.getMessage().contains("folder macro home"), e.getMessage());
+    }
+
+    @Test
+    void failsOnAModuleWithoutUuid() {
+        ParsedModel model = ModelXmlParser.parse(
+                MACRO_MODEL.replace("<property role=\"id\" value=\"a-id\" />", "").getBytes(StandardCharsets.UTF_8),
+                "macros.mps");
+
+        MpsFileFormatException e = assertThrows(
+                MpsFileFormatException.class, () -> BuildProjects.read(model, "macros.mps", Path.of("/base"), Map.of()));
+        assertEquals("macros.mps: module a of build project macros has no uuid", e.getMessage());
     }
 
     @Test
