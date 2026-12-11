@@ -137,6 +137,37 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `languages that models engage on generation count like used languages`() {
+        val user = modules.solution("user")
+        modules.model(user, "user.main", engaged = listOf("engaged"))
+        val engaged = modules.language("engaged", runtimes = listOf("rt"), generatorDependencies = listOf("helper"))
+        val runtime = modules.solution("rt")
+        val helper = modules.solution("helper")
+        val graph = graph(user, engaged, runtime, helper)
+        val users = graph.modulesOf(listOf(user))
+
+        assertEquals(listOf(runtime), graph.runtimeClosure(users).files())
+        assertEquals(listOf(engaged, runtime, helper).sorted(), graph.generationClosure(users).files())
+        assertEquals(listOf(ModuleId("engaged-generator")), graph.generationClosure(users).generators())
+        assertEquals(ids("engaged", "engaged-generator", "rt", "helper"), graph.reachableFrom(ids("user")))
+    }
+
+    @Test
+    fun `generation closure follows languages that a used language's generator engages`() {
+        val user = modules.solution("user", usedLanguages = listOf("lang"))
+        val lang = modules.language("lang", generatorEngagedLanguages = listOf("engaged"))
+        val engaged = modules.language("engaged")
+        val graph = graph(user, lang, engaged)
+
+        val closure = graph.generationClosure(graph.modulesOf(listOf(user)))
+        assertEquals(listOf(lang, engaged).sorted(), closure.files())
+        assertEquals(
+            setOf(ModuleId("lang-generator"), ModuleId("engaged-generator")),
+            closure.generators().toSet(),
+        )
+    }
+
+    @Test
     fun `closures include the IDs of modules and used languages that the graph doesn't have`() {
         val user = modules.solution("user", "1", dependencies = listOf("jdk"), usedLanguages = listOf("baseLanguage"))
         val graph = graph(user)

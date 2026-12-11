@@ -7,8 +7,8 @@ import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 
 /**
- * Reads module descriptors through [read] and the languages and devkits that the models of the modules use through
- * [modelLanguageImports], each module once.
+ * Reads module descriptors through [read] and the languages and devkits that the models of the modules use or engage
+ * through [modelLanguageImports], each module once.
  */
 internal class ModuleReader(
     private val read: FileReader,
@@ -53,7 +53,8 @@ internal class ModuleReader(
     }
 
     /**
-     * Reads the languages and devkits that the models of the modules of [modules] not read before use, in one batch.
+     * Reads the languages and devkits that the models of the modules of [modules] not read before use or engage, in one
+     * batch.
      */
     private fun readLanguageImports(modules: Collection<ModuleDescriptor>) {
         val unread = modules.filter { it.id() !in languagesRead }
@@ -75,6 +76,7 @@ internal class ModuleReader(
             module.exportedSolutions() +
             module.extendedDevKits() +
             used?.languages().orEmpty() +
-            used?.devKits().orEmpty()
+            used?.devKits().orEmpty() +
+            used?.engagedLanguages().orEmpty()
     }
 }

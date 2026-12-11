@@ -11,7 +11,10 @@ import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 
-/** Reads the languages and devkits that the models of modules use, by module ID. */
+/**
+ * Reads the languages and devkits that the models of modules use, and the languages that they engage on generation, by
+ * module ID.
+ */
 internal typealias ModelLanguageImportsReader = (Collection<ModuleDescriptor>) -> Map<ModuleId, ModelLanguageImports>
 
 /** Reads the model files directly. */
@@ -36,20 +39,22 @@ private fun modelRootsById(modules: Collection<ModuleDescriptor>): Map<ModuleId,
     }
 
 /**
- * The languages and devkits that the models in the model roots of each module use, by module ID. Modules whose models
- * use none are left out.
+ * The languages and devkits that the models in the model roots of each module use, and the languages that they engage
+ * on generation, by module ID. Modules whose models use and engage none are left out.
  */
 private fun readModelLanguageImports(modelRoots: Map<ModuleId, List<String>>): Map<ModuleId, ModelLanguageImports> =
     modelRoots
         .mapValues { (_, roots) ->
             val languages = sortedSetOf<ModuleId>()
             val devKits = sortedSetOf<ModuleId>()
+            val engagedLanguages = sortedSetOf<ModuleId>()
             for (file in roots.flatMap { modelFiles(File(it)) }) {
                 val used = ModelXmlParser.readLanguageImports(file.toPath())
                 languages.addAll(used.languages())
                 devKits.addAll(used.devKits())
+                engagedLanguages.addAll(used.engagedLanguages())
             }
-            ModelLanguageImports(languages, devKits)
+            ModelLanguageImports(languages, devKits, engagedLanguages)
         }
         .filterValues { it != ModelLanguageImports.NONE }
 

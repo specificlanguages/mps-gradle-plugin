@@ -109,7 +109,7 @@ internal class ModuleCycleMakeTaskPlan(
 /**
  * Plans the make tasks of a Gradle project with the MPS builds [builds]. Build project macros take their values from
  * [pathVariables], or else from their default paths. Reads the build models and module descriptors through [read], each
- * file once, and the languages and devkits that the models of the modules use through [modelLanguageImports].
+ * file once, and the languages and devkits that the models of the modules use or engage through [modelLanguageImports].
  *
  * The **own modules** of the Gradle project are the build solutions of [builds], and the modules listed in their MPS
  * build projects, the **listed modules**. No modules are taken from an MPS build whose build solution doesn't exist or

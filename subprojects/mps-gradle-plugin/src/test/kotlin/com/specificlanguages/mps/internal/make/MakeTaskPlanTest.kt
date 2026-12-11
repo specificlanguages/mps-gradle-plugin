@@ -70,15 +70,16 @@ class MakeTaskPlanTest {
     @Test
     fun `the build solution make task reads only the listed modules that the build solutions reach`() {
         val a = modules.solution("a", usedLanguages = listOf("lang"))
-        modules.model(a, "kit", devKits = listOf("kit"))
+        modules.model(a, "kit", devKits = listOf("kit"), engaged = listOf("engaged"))
         val lang = modules.language("lang", generatorExternalTemplates = listOf("templates-generator"))
+        val engaged = modules.language("engaged")
         val templates = modules.language("templates")
         val kit = modules.devkit("kit", exportedSolutions = listOf("exported"))
         val exported = modules.solution("exported")
         val unreached = modules.solution("unreached")
         val buildSolution =
             modules.buildSolution(
-                buildProjects = mapOf("main" to listOf(a, lang, templates, kit, exported, unreached)),
+                buildProjects = mapOf("main" to listOf(a, lang, engaged, templates, kit, exported, unreached)),
                 dependencies = listOf("a"),
             )
         val read = mutableSetOf<File>()
@@ -88,7 +89,7 @@ class MakeTaskPlanTest {
 
         assertEquals(listOf("a", "exported", "kit"), plan.buildSolutionPlan.files.modulesToLoad.names().sorted())
         assertEquals(
-            listOf(buildSolution, a, lang, templates, kit, exported).map { it.canonicalFile }.sorted(),
+            listOf(buildSolution, a, lang, engaged, templates, kit, exported).map { it.canonicalFile }.sorted(),
             read.filter { it.extension != "mps" }.sorted(),
         )
         plan.moduleCyclePlans

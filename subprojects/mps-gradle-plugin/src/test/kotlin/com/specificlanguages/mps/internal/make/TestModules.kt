@@ -52,10 +52,18 @@ internal class TestModules(private val dir: File) {
         generatorDependencies: List<String> = emptyList(),
         generatorDesign: List<String> = emptyList(),
         generatorUsedLanguages: List<String> = emptyList(),
+        generatorEngagedLanguages: List<String> = emptyList(),
         generatorExternalTemplates: List<String> = emptyList(),
     ): File {
         modelUsingLanguages("$name/models", name, usedLanguages)
-        modelUsingLanguages("$name/generator/templates", "$name.generator", generatorUsedLanguages)
+        if (generatorUsedLanguages.isNotEmpty() || generatorEngagedLanguages.isNotEmpty()) {
+            writeModel(
+                "$name/generator/templates",
+                "$name.generator.uses",
+                generatorUsedLanguages,
+                engaged = generatorEngagedLanguages,
+            )
+        }
         return write(
             "$name/$name.mpl",
             """
@@ -64,7 +72,7 @@ internal class TestModules(private val dir: File) {
               ${javaFacet(compile)}
               <generators>${if (generator) "" else "<!--"}
                 <generator namespace="$name.generator" uuid="$id-generator">
-                  ${if (generatorUsedLanguages.isEmpty()) "" else generatorModels()}
+                  ${if (generatorUsedLanguages.isEmpty() && generatorEngagedLanguages.isEmpty()) "" else generatorModels()}
                   ${javaFacet(generatorCompile, "generator/")}
                   ${dependencies(generatorDependencies, design = generatorDesign)}
                   <external-templates>
@@ -106,15 +114,22 @@ internal class TestModules(private val dir: File) {
 
     /**
      * A model [name] in the model root `models` of the module with the descriptor [module], whose header uses the
-     * languages [languages] and the devkits [devKits].
+     * languages [languages] and the devkits [devKits] and engages the languages [engaged] on generation.
      */
     fun model(
         module: File,
         name: String,
         languages: List<String> = emptyList(),
         devKits: List<String> = emptyList(),
+        engaged: List<String> = emptyList(),
     ): File =
-        writeModel("${module.parentFile.relativeTo(dir).invariantSeparatorsPath}/models", name, languages, devKits)
+        writeModel(
+            "${module.parentFile.relativeTo(dir).invariantSeparatorsPath}/models",
+            name,
+            languages,
+            devKits,
+            engaged,
+        )
 
     /** A model `<name>.uses` in [directory] that uses [languages], unless there are none. */
     private fun modelUsingLanguages(directory: String, name: String, languages: List<String>) {
@@ -126,6 +141,7 @@ internal class TestModules(private val dir: File) {
         name: String,
         languages: List<String>,
         devKits: List<String> = emptyList(),
+        engaged: List<String> = emptyList(),
     ): File =
         write(
             "$directory/$name.mps",
@@ -135,6 +151,7 @@ internal class TestModules(private val dir: File) {
               <languages>
                 ${languages.joinToString("") { """<use id="$it" name="$it" version="0" />""" }}
                 ${devKits.joinToString("") { """<devkit ref="$it($it)" />""" }}
+                ${engaged.joinToString("") { """<engage id="$it" name="$it" />""" }}
               </languages>
             </model>
             """,
