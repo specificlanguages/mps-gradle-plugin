@@ -107,6 +107,7 @@ class ModuleDescriptorsTest {
         assertEquals(
                 List.of(file.getParent().resolve("models"), file.getParent().resolve("more")),
                 language.modelRootDirectories());
+        assertEquals(language.modelRootDirectories(), language.defaultModelRootDirectories());
         assertNull(language.testsFacet());
 
         assertNull(language.sourceLanguage());
@@ -120,6 +121,7 @@ class ModuleDescriptorsTest {
         assertEquals(file, generator.file());
         assertEquals(new JavaFacet(JavaCompile.OFF, null, List.of()), generator.javaFacet());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
+        assertEquals(List.of(file.getParent().resolve("generator")), generator.defaultModelRootDirectories());
         assertEquals(
                 List.of(new ModuleId("33333333-3333-3333-3333-333333333333")), generator.externalTemplateGenerators());
         assertEquals(
@@ -290,10 +292,34 @@ class ModuleDescriptorsTest {
         Path directory = file.getParent();
         assertEquals(
                 List.of(directory.resolve("models"), directory.resolve("lib/a.jar")), solution.modelRootDirectories());
+        assertEquals(List.of(directory.resolve("models")), solution.defaultModelRootDirectories());
         assertEquals(List.of(directory.resolve("lib/a.jar")), Objects.requireNonNull(solution.javaFacet()).libraries());
         assertEquals(
                 List.of(directory.resolve("models"), directory.resolve("lib/a.jar"), directory.resolve("lib/a.jar")),
                 solution.modelRootsAndLibraries());
+    }
+
+    @Test
+    void failsOnADefaultModelRootUnderAnotherPathVariable() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+
+        MpsFileFormatException contentPath = assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <models>
+                    <modelRoot contentPath="${other}/s" type="default"><sourceRoot location="models" /></modelRoot>
+                  </models>
+                </solution>
+                """));
+        assertEquals(
+                "A model root of s in " + file + " is under a path variable other than ${module}, which is not supported.",
+                contentPath.getMessage());
+        assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <models>
+                    <modelRoot contentPath="${module}" type="default"><sourceRoot path="${other}/models" /></modelRoot>
+                  </models>
+                </solution>
+                """));
     }
 
     @Test

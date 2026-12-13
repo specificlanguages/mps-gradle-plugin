@@ -26,7 +26,9 @@ import org.jspecify.annotations.Nullable;
  * @param plainTextFacet the plain text facet, or null if the module has none
  * @param documentationFacet the documentation facet, or null if the module has none
  * @param modelRootDirectories directories (or jars) that the model roots of the module point to; paths that start
- *     with a path macro other than {@code ${module}} are left out
+ *     with a path variable other than {@code ${module}} are left out
+ * @param defaultModelRootDirectories the directories of the {@code default} model roots of the module, the only model
+ *     roots whose models the parser supports reading
  * @param outputRoot the directory that MPS generates sources into ({@code generatorOutputPath}), with
  *     {@code ${module}} expanded; by default {@code ${module}/generator/source_gen} for a generator and
  *     {@code ${module}/source_gen} for a language or solution. Null for a devkit and if the attribute is blank. MPS
@@ -52,6 +54,7 @@ public record ModuleDescriptor(
         @Nullable PlainTextFacet plainTextFacet,
         @Nullable DocumentationFacet documentationFacet,
         List<Path> modelRootDirectories,
+        List<Path> defaultModelRootDirectories,
         List<ModuleId> exportedLanguages,
         List<ModuleId> exportedSolutions,
         List<ModuleId> extendedDevKits,
@@ -72,6 +75,7 @@ public record ModuleDescriptor(
         generators = List.copyOf(generators);
         externalTemplateGenerators = List.copyOf(externalTemplateGenerators);
         modelRootDirectories = List.copyOf(modelRootDirectories);
+        defaultModelRootDirectories = List.copyOf(defaultModelRootDirectories);
         exportedLanguages = List.copyOf(exportedLanguages);
         exportedSolutions = List.copyOf(exportedSolutions);
         extendedDevKits = List.copyOf(extendedDevKits);

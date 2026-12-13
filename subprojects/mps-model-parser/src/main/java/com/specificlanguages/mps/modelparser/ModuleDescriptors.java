@@ -16,6 +16,8 @@ import org.w3c.dom.NodeList;
 public final class ModuleDescriptors {
     private static final String PROJECT_DIR_MACRO = "$PROJECT_DIR$";
     private static final String MODULE_MACRO = "${module}";
+    /** The default model root type; MPS's {@code PersistenceRegistry.DEFAULT_MODEL_ROOT}. */
+    private static final String DEFAULT_MODEL_ROOT = "default";
 
     private ModuleDescriptors() {
     }
@@ -62,6 +64,7 @@ public final class ModuleDescriptors {
                     null,
                     null,
                     null,
+                    List.of(),
                     List.of(),
                     Xml.childElements(root, "exported-language").stream()
                             .map(element -> ModuleId.ofReference(element.getAttribute("name")))
@@ -189,26 +192,16 @@ public final class ModuleDescriptors {
         }
 
         List<Path> modelRootDirectories = new ArrayList<>();
+        List<Path> defaultModelRootDirectories = new ArrayList<>();
         for (Element modelRoot : Xml.grandchildElements(element, "models", "modelRoot")) {
-            Path contentPath = expandInModule(modelRoot.getAttribute("contentPath"), moduleDirectory);
-            if (contentPath == null) {
-                continue;
-            }
-            List<Element> sourceRoots = Xml.childElements(modelRoot, "sourceRoot");
-            if (sourceRoots.isEmpty()) {
-                modelRootDirectories.add(contentPath);
-            } else {
-                for (Element sourceRoot : sourceRoots) {
-                    String location = sourceRoot.getAttribute("location");
-                    if (!location.isEmpty()) {
-                        modelRootDirectories.add(contentPath.resolve(location).normalize());
-                    } else {
-                        Path path = expandInModule(sourceRoot.getAttribute("path"), moduleDirectory);
-                        if (path != null) {
-                            modelRootDirectories.add(path);
-                        }
-                    }
+            List<Path> directories = modelRootDirectories(modelRoot, moduleDirectory);
+            modelRootDirectories.addAll(directories);
+            if (DEFAULT_MODEL_ROOT.equals(modelRoot.getAttribute("type"))) {
+                if (directories.size() < modelRootPathCount(modelRoot)) {
+                    throw new MpsFileFormatException("A model root of " + name + " in " + file
+                            + " is under a path variable other than " + MODULE_MACRO + ", which is not supported.");
                 }
+                defaultModelRootDirectories.addAll(directories);
             }
         }
 
@@ -235,6 +228,7 @@ public final class ModuleDescriptors {
                 plainTextFacet,
                 documentationFacet,
                 modelRootDirectories,
+                defaultModelRootDirectories,
                 List.of(),
                 List.of(),
                 List.of(),
@@ -315,5 +309,38 @@ public final class ModuleDescriptors {
     private static @Nullable ModuleId languageId(String slang) {
         String[] parts = slang.split(":", -1);
         return parts.length >= 3 && parts[0].equals("l") ? new ModuleId(parts[1]) : null;
+    }
+
+    /**
+     * The directories that {@code modelRoot} points to: its content path, or the source roots in it. Paths under path
+     * variables other than {@code ${module}} are left out.
+     */
+    private static List<Path> modelRootDirectories(Element modelRoot, Path moduleDirectory) {
+        Path contentPath = expandInModule(modelRoot.getAttribute("contentPath"), moduleDirectory);
+        if (contentPath == null) {
+            return List.of();
+        }
+        List<Element> sourceRoots = Xml.childElements(modelRoot, "sourceRoot");
+        if (sourceRoots.isEmpty()) {
+            return List.of(contentPath);
+        }
+        List<Path> result = new ArrayList<>();
+        for (Element sourceRoot : sourceRoots) {
+            String location = sourceRoot.getAttribute("location");
+            if (!location.isEmpty()) {
+                result.add(contentPath.resolve(location).normalize());
+            } else {
+                Path path = expandInModule(sourceRoot.getAttribute("path"), moduleDirectory);
+                if (path != null) {
+                    result.add(path);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** The number of directories that {@code modelRoot} points to, whether under path variables or not. */
+    private static int modelRootPathCount(Element modelRoot) {
+        return Math.max(1, Xml.childElements(modelRoot, "sourceRoot").size());
     }
 }
