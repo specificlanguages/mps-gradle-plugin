@@ -11,6 +11,7 @@ import com.specificlanguages.mps.modelparser.build.BuildProject
 import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
+import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 
@@ -122,15 +123,17 @@ internal fun planMakeTasks(
 
 /**
  * The make task plan of the Gradle project with [mpsBuilds] (see [planMakeTasks]), made the first time it is queried.
- * Files are read through [read], which has to read through Gradle providers, so that the configuration cache sees them.
+ * Files are read through Gradle providers, so that the configuration cache sees them.
  */
 internal fun projectMakeTaskPlan(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     pathVariables: Provider<Map<String, File>>,
     providers: ProviderFactory,
-    read: FileReader,
+    objects: ObjectFactory,
 ): Provider<MakeTaskPlan> {
-    val plan by lazy { planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), read) }
+    val plan by lazy {
+        planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), gradleFileReader(providers, objects))
+    }
     return providers.provider { plan }
 }
 
