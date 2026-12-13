@@ -5,10 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -123,11 +127,72 @@ class ModelXmlParserTest {
                 () -> parse("<?xml version=\"1.0\"?><!DOCTYPE model [<!ENTITY e \"x\">]><model/>", "doctype.mps"));
     }
 
+    @Test
+    void readsTheLanguagesAndDevkitsThatTheHeaderLists() {
+        // The body after the header is not well-formed: reading stops before it.
+        String model = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <model ref="r:00000000-0000-0000-0000-000000000000(sample)">
+                  <persistence version="9" />
+                  <languages>
+                    <use id="lang-1" name="first" version="1" />
+                    <use id="lang-2" name="second" version="0" />
+                    <devkit ref="kit-1(first.devkit)" />
+                    <engage id="engaged" name="engaged" />
+                  </languages>
+                  <imports>
+                    <import index="x" ref="r:00000000-0000-0000-0000-000000000002(other)" />
+                  </imports>
+                  <registry>
+                """;
+
+        ModelLanguageImports languages = readLanguageImports(model);
+
+        assertEquals(new ModelLanguageImports(ids("lang-1", "lang-2"), ids("kit-1")), languages);
+    }
+
+    @Test
+    void readsTheLanguagesOfAHeaderWithAttributes() {
+        // The header file of the file-per-root persistence, and models with attributes such as doNotGenerate.
+        String header = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <model ref="r:00000000-0000-0000-0000-000000000000(sample)" content="header">
+                  <persistence version="9" />
+                  <attribute name="content" value="header" />
+                  <languages>
+                    <use id="lang-1" name="first" version="1" />
+                    <devkit ref="kit-1(first.devkit)" />
+                  </languages>
+                </model>
+                """;
+
+        assertEquals(new ModelLanguageImports(ids("lang-1"), ids("kit-1")), readLanguageImports(header));
+    }
+
+    @Test
+    void aModelWithoutLanguagesUsesNone() {
+        assertEquals(ModelLanguageImports.NONE, readLanguageImports(MODEL));
+    }
+
+    @Test
+    void failsOnAMalformedHeader() {
+        assertThrows(MpsFileFormatException.class, () -> readLanguageImports("<model><languages><use id=\"a\">"));
+    }
+
+    private static ModelLanguageImports readLanguageImports(String content) {
+        return ModelXmlParser.readLanguageImports(
+                new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), "sample.mps");
+    }
+
     private static ParsedModel parse(String content) {
         return parse(content, "sample.mps");
     }
 
     private static ParsedModel parse(String content, String fileName) {
         return ModelXmlParser.parse(content.getBytes(StandardCharsets.UTF_8), fileName);
+    }
+
+    private static SortedSet<ModuleId> ids(String... ids) {
+        return Arrays.stream(ids).map(ModuleId::new).collect(Collectors.toCollection(TreeSet::new));
     }
 }
