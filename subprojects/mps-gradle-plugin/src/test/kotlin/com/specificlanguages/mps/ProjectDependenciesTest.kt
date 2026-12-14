@@ -182,6 +182,144 @@ class ProjectDependenciesTest {
     }
 
     @Test
+    fun `per-module variants and makes-modules-separately are not published when opted in`() {
+        val mpsProject = com.specificlanguages.mps.internal.make.TestModules(projectDir.resolve("b"))
+        val lib = mpsProject.solution("lib")
+        val buildSol = mpsProject.buildSolution("b", buildProjects = mapOf("bLibs" to listOf(lib)))
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.MainBuild
+
+                plugins {
+                    id("com.specificlanguages.mps")
+                    `maven-publish`
+                }
+
+                version = "1.0"
+                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+
+                mpsBuilds {
+                    create<MainBuild>("bLibs") {
+                        buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
+                        buildFile = file("bLibs.xml")
+                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
+                    }
+                }
+
+                mpsDefaults.makeModulesSeparately()
+
+                configure<PublishingExtension> {
+                    publications {
+                        create<MavenPublication>("mps") {
+                            from(components["mps"])
+                        }
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+        writeZip(projectDir.resolve("b/build/distributions/b-1.0.zip"), "bLibs/marker.txt")
+
+        runner(":b:generateMetadataFileForMpsPublication", "-x", ":b:zip").build()
+
+        val metadata = projectDir.resolve("b/build/publications/mps/module.json").readText()
+        assertThat(metadata, containsString("b-1.0.zip"))
+        assertThat(metadata, not(containsString("mpsModule_")))
+        assertThat(metadata, not(containsString("makes-modules-separately")))
+        assertThat(metadata, not(containsString("module-outputs")))
+        assertThat(metadata, not(containsString("artifactDirectories")))
+        assertThat(metadata, not(containsString("buildSolution")))
+    }
+
+    @Test
+    fun `selecting artifacts or build solutions remains unambiguous when a project opts in`() {
+        val mpsProject = com.specificlanguages.mps.internal.make.TestModules(projectDir.resolve("b"))
+        val lib = mpsProject.solution("lib")
+        val buildSol = mpsProject.buildSolution("b", buildProjects = mapOf("bLibs" to listOf(lib)))
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.MainBuild
+
+                plugins {
+                    id("com.specificlanguages.mps")
+                }
+
+                version = "1.0"
+                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+
+                mpsBuilds {
+                    create<MainBuild>("bLibs") {
+                        buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
+                        buildFile = file("bLibs.xml")
+                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
+                    }
+                }
+
+                mpsDefaults.makeModulesSeparately()
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                val contents = Attribute.of("com.specificlanguages.mps.contents", String::class.java)
+                val makesSeparately = Attribute.of("com.specificlanguages.mps.makes-modules-separately", String::class.java)
+                val b = configurations.create("b")
+                dependencies {
+                    b(project(":b"))
+                }
+                fun view(configure: AttributeContainer.() -> Unit): FileCollection = b.incoming.artifactView {
+                    componentFilter { it is ProjectComponentIdentifier }
+                    attributes(configure)
+                }.files
+                tasks.register("printSelections") {
+                    val zipFiles = view {
+                        attribute(contents, "artifacts")
+                        attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.ZIP_TYPE)
+                    }
+                    val dirFiles = view {
+                        attribute(contents, "artifacts")
+                        attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
+                    }
+                    val nonOptedIn = view {
+                        attribute(contents, "artifacts")
+                        attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
+                        attribute(makesSeparately, "false")
+                    }
+                    val buildSolFiles = view {
+                        attribute(contents, "build-solutions")
+                    }
+                    val root = rootDir
+                    doLast {
+                        println("zip=" + zipFiles.files.map { it.name })
+                        println("dir=" + dirFiles.files.map { it.relativeTo(root).invariantSeparatorsPath })
+                        println("nonOptedIn=" + nonOptedIn.files.map { it.name })
+                        println("buildSol=" + buildSolFiles.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val lines = runner("printSelections", "-x", ":b:zip", "-x", ":b:assembleBLibs").build().output.lines()
+
+        assertThat(
+            lines,
+            hasItems(
+                "zip=[b-1.0.zip]",
+                "dir=[b/build/artifacts/bLibs]",
+                "nonOptedIn=[]",
+                "buildSol=[b/b/b.msd, b/b/models]",
+            ),
+        )
+    }
+
+    @Test
     fun `mpsLibraries asks for the artifacts of its dependencies`() {
         projectDir
             .resolve("a/build.gradle.kts")

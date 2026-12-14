@@ -26,6 +26,11 @@ internal object ConfigurationNames {
     const val MPS_LIBRARIES = "mpsLibraries"
 
     /**
+     * Non-test MPS libraries exposed or embedded by this Gradle project, forwarded across `apiElements` (resolvable).
+     */
+    const val EXPORTED_MPS_LIBRARIES = "exportedMpsLibraries"
+
+    /**
      * The packaged artifacts of this project along with all its non-test dependencies (consumable).
      *
      * Gradle Java plugins distinguish between 'API elements' (required to compile and run consumer projects) and

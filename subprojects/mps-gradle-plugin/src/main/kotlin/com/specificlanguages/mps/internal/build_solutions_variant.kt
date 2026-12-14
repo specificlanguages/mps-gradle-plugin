@@ -5,11 +5,9 @@ import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
-import java.util.Date
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
-import org.gradle.api.artifacts.PublishArtifact
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskDependency
 
@@ -50,10 +48,11 @@ internal fun registerBuildSolutionsVariant(
     apiElements.configure {
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_BUILD_SOLUTIONS)
+            val resolveDependencies = TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
             artifacts.addAllLater(
                 plan.map { plan ->
                     plan.buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
-                        SourceArtifact(file, bundledDependencies)
+                        FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies)
                     }
                 }
             )
@@ -64,25 +63,3 @@ internal fun registerBuildSolutionsVariant(
 /** The build solution descriptors of the published main builds among [mpsBuilds]. */
 private fun publishedBuildSolutionDescriptors(mpsBuilds: Collection<MpsBuild>): List<File> =
     mpsBuilds.filter { it is MainBuild && it.published.get() }.map { it.buildSolutionDescriptor.get().asFile }
-
-/** A file or directory of the project's sources. Added lazily for the same reason as [BuildArtifactsDirectory]. */
-private class SourceArtifact(
-    private val file: File,
-    private val bundledDependencies: DomainObjectCollection<BundledDependency>,
-) : PublishArtifact {
-    override fun getName(): String = file.nameWithoutExtension
-
-    override fun getExtension(): String = file.extension
-
-    override fun getType(): String = BUILD_SOLUTION_ARTIFACT_TYPE
-
-    override fun getClassifier(): String? = null
-
-    override fun getFile(): File = file
-
-    override fun getDate(): Date? = null
-
-    override fun getBuildDependencies(): TaskDependency = TaskDependency {
-        bundledDependencies.map { it.resolveTask.get() }.toSet()
-    }
-}

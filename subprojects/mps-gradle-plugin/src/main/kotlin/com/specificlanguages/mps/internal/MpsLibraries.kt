@@ -2,7 +2,9 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MpsDefaultsExtension
+import com.specificlanguages.mps.modelparser.ModuleId
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.Task
@@ -11,6 +13,7 @@ import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.ResolvableConfiguration
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.attributes.AttributeContainer
 import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.provider.Provider
@@ -27,12 +30,17 @@ import org.gradle.kotlin.dsl.assign
 internal class MpsLibraries(
     /** The `api` dependency scope, whose dependencies are visible to the consumers of the Gradle project. */
     val api: NamedDomainObjectProvider<DependencyScopeConfiguration>,
+    private val exportedScopes: List<NamedDomainObjectProvider<DependencyScopeConfiguration>>,
     private val mpsLibrariesConfiguration: NamedDomainObjectProvider<ResolvableConfiguration>,
+    private val exportedMpsLibrariesConfiguration: NamedDomainObjectProvider<ResolvableConfiguration>,
     /** The `setup` task, which sets up the Gradle project and those it depends on to be opened in MPS. */
     val setupTask: TaskProvider<Task>,
     /** The `resolveMpsLibraries` task, which extracts the external libraries into the library directory. */
     val resolveTask: TaskProvider<Sync>,
 ) {
+    private val moduleOutputViews = ConcurrentHashMap<ModuleId, Provider<FileCollection>>()
+    private val exportedModuleOutputViews = ConcurrentHashMap<ModuleId, Provider<FileCollection>>()
+
     /** The library directory, into which `resolveMpsLibraries` extracts the external libraries. */
     val libraryDirectory: Provider<Directory>
         get() = resolveTask.flatMap { it.destinationDirectory }
@@ -42,11 +50,52 @@ internal class MpsLibraries(
         get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_ARTIFACTS, ArtifactTypeDefinition.DIRECTORY_TYPE)
 
     /**
+     * The artifacts directories of the published main builds of the Gradle project dependencies that don't opt in to
+     * `makeModulesSeparately()`.
+     */
+    val nonOptedInGradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
+        get() = projectArtifactView {
+            attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
+            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
+            attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, MPS_MAKES_MODULES_SEPARATELY_FALSE)
+        }
+
+    /**
      * The sources that the Gradle project dependencies publish for the build solutions of their published main builds
      * and the modules that they depend on: their descriptors, model roots and Java libraries.
      */
     val gradleProjectDependencyBuildSolutions: Provider<FileCollection>
         get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_BUILD_SOLUTIONS)
+
+    /** Whether any exported (`api` or `embedded`) scope of this Gradle project declares a Gradle project dependency. */
+    fun hasExportedGradleProjectDependencies(): Boolean = exportedScopes.any {
+        it.get().allDependencies.withType(ProjectDependency::class.java).isNotEmpty()
+    }
+
+    /**
+     * The descriptors, sources and outputs of the external module [moduleId] and its export closure from opted-in
+     * Gradle project dependencies across all dependency scopes, cached per [moduleId].
+     */
+    fun gradleProjectDependencyModuleOutputs(moduleId: ModuleId): Provider<FileCollection> =
+        moduleOutputViews.computeIfAbsent(moduleId) { moduleOutputsView(mpsLibrariesConfiguration, moduleId) }
+
+    /**
+     * The descriptors, sources and outputs of the external module [moduleId] and its export closure from opted-in `api`
+     * or `embedded` Gradle project dependencies, cached per [moduleId], excluding `testImplementation`.
+     */
+    fun exportedGradleProjectDependencyModuleOutputs(moduleId: ModuleId): Provider<FileCollection> =
+        exportedModuleOutputViews.computeIfAbsent(moduleId) {
+            moduleOutputsView(exportedMpsLibrariesConfiguration, moduleId)
+        }
+
+    private fun moduleOutputsView(
+        configuration: NamedDomainObjectProvider<ResolvableConfiguration>,
+        moduleId: ModuleId,
+    ): Provider<FileCollection> =
+        projectArtifactView(configuration) {
+            attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_MODULE_OUTPUTS)
+            attribute(MPS_MODULE_ATTRIBUTE, moduleId.value())
+        }
 
     /**
      * The artifacts with [contents], in the form of [artifactType] if given, that the Gradle project dependencies offer
@@ -55,12 +104,19 @@ internal class MpsLibraries(
     private fun gradleProjectDependencyArtifacts(
         contents: String,
         artifactType: String? = null,
-    ): Provider<FileCollection> = mpsLibrariesConfiguration.map { configuration ->
-        configuration.incoming
+    ): Provider<FileCollection> = projectArtifactView {
+        attribute(MPS_CONTENTS_ATTRIBUTE, contents)
+        artifactType?.let { attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, it) }
+    }
+
+    private fun projectArtifactView(
+        configuration: NamedDomainObjectProvider<ResolvableConfiguration> = mpsLibrariesConfiguration,
+        configure: AttributeContainer.() -> Unit,
+    ): Provider<FileCollection> = configuration.map { resolved ->
+        resolved.incoming
             .artifactView {
                 componentFilter { it is ProjectComponentIdentifier }
-                attributes.attribute(MPS_CONTENTS_ATTRIBUTE, contents)
-                artifactType?.let { attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, it) }
+                attributes(configure)
             }
             .files
     }
@@ -81,12 +137,18 @@ internal fun Project.registerMpsLibraries(
             extendsFrom(api.get())
         }
     val embedded = configurations.dependencyScope(ConfigurationNames.EMBEDDED)
+    val exportedScopes = listOf(api, embedded)
     val dependencyScopes = listOf(api, testImplementation, embedded)
 
     val mpsLibraries =
         configurations.resolvable(ConfigurationNames.MPS_LIBRARIES) {
             extendsFrom(*dependencyScopes.map { it.get() }.toTypedArray())
             // Packaged modules. Artifact views ask for other contents, or pick the form by artifact type.
+            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
+        }
+    val exportedMpsLibraries =
+        configurations.resolvable(ConfigurationNames.EXPORTED_MPS_LIBRARIES) {
+            extendsFrom(*exportedScopes.map { it.get() }.toTypedArray())
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
         }
 
@@ -128,5 +190,5 @@ internal fun Project.registerMpsLibraries(
             description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
         }
 
-    return MpsLibraries(api, mpsLibraries, setupTask, resolveTask)
+    return MpsLibraries(api, exportedScopes, mpsLibraries, exportedMpsLibraries, setupTask, resolveTask)
 }

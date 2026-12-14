@@ -95,7 +95,14 @@ constructor(
                 mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
             )
             registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
-            configurePublication(mpsBuilds, libraries.api, makeTaskPlan, bundledDependencies, softwareComponentFactory)
+            configurePublication(
+                mpsBuilds,
+                libraries,
+                makeModulesSeparatelyOptIn,
+                makeTaskPlan,
+                bundledDependencies,
+                softwareComponentFactory,
+            )
             registerTestTask(tasks, mpsBuilds)
         }
     }

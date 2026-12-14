@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsJsonFixture
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
@@ -8,7 +9,9 @@ import java.io.File
 import java.util.UUID
 import java.util.zip.ZipFile
 import org.gradle.api.GradleException
+import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Project
+import org.gradle.api.attributes.Attribute
 import org.gradle.api.internal.TaskInternal
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.testfixtures.ProjectBuilder
@@ -358,5 +361,139 @@ class MakeTaskTest {
 
         val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as TaskInternal
         assertTrue(generateBuildScripts.reasonNotToTrackState.isPresent)
+    }
+
+    @Test
+    fun `non-opted-in project exposes no per-module variants and marks artifactDirectories false`(
+        @TempDir workDir: File
+    ) {
+        val project = mpsJsonProject(workDir)
+        (project as ProjectInternal).evaluate()
+
+        val variants = project.configurations.getByName("apiElements").outgoing.variants
+        val makesSeparately = Attribute.of("com.specificlanguages.mps.makes-modules-separately", String::class.java)
+        assertEquals("false", variants.getByName("artifactDirectories").attributes.getAttribute(makesSeparately))
+        assertEquals(emptyList<String>(), variants.names.filter { it.startsWith("mpsModule_") })
+    }
+
+    @Test
+    fun `opted-in project exposes per-module variants for published main builds and marks artifactDirectories true`(
+        @TempDir tempDir: File
+    ) {
+        val workDir = tempDir.canonicalFile
+        MpsProjectBuilder()
+            .apply {
+                language("l")
+                solution("a", dependsOn = "l")
+                solution("extLib")
+                testSolution("t", dependsOn = "a")
+            }
+            .writeTo(workDir, workDir.resolve("build-cache"))
+        // Mark extLib compile="ext" to confirm unmade published modules still get variants without outputs.
+        val extDescriptor = workDir.resolve("solutions/extLib/extLib.msd")
+        extDescriptor.writeText(extDescriptor.readText().replace("compile=\"mps\"", "compile=\"ext\""))
+
+        val project = pluginProject(workDir)
+        createScenarioBuilds(project, workDir)
+        @Suppress("UNCHECKED_CAST")
+        val bundledDeps =
+            project.extensions.getByName("bundledDependencies") as NamedDomainObjectContainer<BundledDependency>
+        bundledDeps.create("extLibs") { destinationDir.set(workDir.resolve("solutions/sub/../extLib/lib")) }
+
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val variants = project.configurations.getByName("apiElements").outgoing.variants
+        val contentsAttr = Attribute.of("com.specificlanguages.mps.contents", String::class.java)
+        val moduleAttr = Attribute.of("com.specificlanguages.mps.module", String::class.java)
+        val makesSeparately = Attribute.of("com.specificlanguages.mps.makes-modules-separately", String::class.java)
+
+        assertEquals("true", variants.getByName("artifactDirectories").attributes.getAttribute(makesSeparately))
+
+        val lId = UUID.nameUUIDFromBytes("l".toByteArray()).toString()
+        val aId = UUID.nameUUIDFromBytes("a".toByteArray()).toString()
+        val extId = UUID.nameUUIDFromBytes("extLib".toByteArray()).toString()
+        val tId = UUID.nameUUIDFromBytes("t".toByteArray()).toString()
+
+        assertTrue("mpsModule_$lId" in variants.names)
+        assertTrue("mpsModule_$aId" in variants.names)
+        assertTrue("mpsModule_$extId" in variants.names)
+        assertNull(variants.findByName("mpsModule_$tId"))
+
+        val aVariant = variants.getByName("mpsModule_$aId")
+        assertEquals("module-outputs", aVariant.attributes.getAttribute(contentsAttr))
+        assertEquals(aId, aVariant.attributes.getAttribute(moduleAttr))
+        assertThat(
+            aVariant.artifacts.files.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
+            hasItems("solutions/a/a.msd", "solutions/a/models", "solutions/a/classes_gen", "languages/l/l.mpl"),
+        )
+        assertThat(
+            aVariant.artifacts.buildDependencies.getDependencies(null).map { it.name },
+            hasItems("make_a", "make_l"),
+        )
+
+        val extVariant = variants.getByName("mpsModule_$extId")
+        assertEquals(
+            setOf("solutions/extLib/extLib.msd", "solutions/extLib/models"),
+            extVariant.artifacts.files.files.map { it.relativeTo(workDir).invariantSeparatorsPath }.toSet(),
+        )
+        assertEquals(
+            listOf("resolveExtLibs"),
+            extVariant.artifacts.buildDependencies.getDependencies(null).map { it.name },
+        )
+    }
+
+    @Test
+    fun `foreign module IDs get escaped variant names while preserving the raw module attribute`(
+        @TempDir tempDir: File
+    ) {
+        val workDir = tempDir.canonicalFile
+        val modules = TestModules(workDir)
+        val foreignId = "~foo.bar:baz/qux"
+        val foreign = modules.solution("foreign", id = foreignId)
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(foreign)))
+
+        val project = pluginProject(workDir)
+        mpsBuilds(project).create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve("main.xml"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val variants = project.configurations.getByName("apiElements").outgoing.variants
+        val moduleAttr = Attribute.of("com.specificlanguages.mps.module", String::class.java)
+        val foreignVariant = variants.getByName("mpsModule_%7Efoo%2Ebar%3Abaz%2Fqux")
+        assertEquals(foreignId, foreignVariant.attributes.getAttribute(moduleAttr))
+    }
+
+    @Test
+    fun `published variant including a build solution depends on generateBuildScripts`(@TempDir tempDir: File) {
+        val workDir = tempDir.canonicalFile
+        val modules = TestModules(workDir)
+        val helper = modules.solution("helper")
+        val initialBuild = modules.buildSolution(buildProjects = mapOf("main" to listOf(helper)))
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listOf(helper, initialBuild)),
+                dependencies = listOf("helper"),
+            )
+
+        val project = pluginProject(workDir)
+        mpsBuilds(project).create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve("main.xml"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val buildVariant =
+            project.configurations.getByName("apiElements").outgoing.variants.getByName("mpsModule_build")
+        assertEquals(
+            setOf("generateBuildScripts", "make_helper"),
+            buildVariant.artifacts.buildDependencies.getDependencies(null).map { it.name }.toSet(),
+        )
     }
 }
