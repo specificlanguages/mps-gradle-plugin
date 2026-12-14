@@ -49,24 +49,16 @@ internal class MakeTaskPlan(
     val moduleCyclePlans: List<ModuleCycleMakeTaskPlan> by lazy(moduleCyclePlans)
 }
 
-/**
- * The build solution make task: what it makes, loads, reads and writes ([files]), and the files that the Gradle project
- * exports ([exports]).
- */
+/** Plan for the build solution make task (`generateBuildScripts`) and the `buildSolutions` variant exports. */
 internal class BuildSolutionMakeTaskPlan(
-    /**
-     * The files of the task. It makes the build solutions of all MPS builds, also those whose descriptor doesn't exist,
-     * so that the task fails on them; loads the generation closure of the build solutions; doesn't read the outputs of
-     * the modules it loads; and writes the Ant build scripts besides directories.
-     */
     val files: MakeTaskFiles,
+    /** The IDs of the build solutions to make. */
+    val moduleIds: List<ModuleId>,
     private val graph: ModuleGraph,
 ) {
     /**
-     * The files that the Gradle project exports for other Gradle projects to load the build solutions [published] as
-     * source modules: the descriptors of [published] and of their runtime closure, with the source files of these
-     * modules. The descriptors of build solutions that don't exist are exported too. [published] are the build solution
-     * descriptors of the published main builds, which are read when the exports are queried.
+     * The files exported for other Gradle projects to load the build solutions [published] as source modules: the
+     * descriptors of [published] and their runtime closure, together with their source files.
      */
     fun exports(published: Collection<File>): List<File> {
         val descriptors = published.distinct()
@@ -187,14 +179,16 @@ private fun planBuildSolutionMakeTask(
         graph
             .generationClosure(buildSolutions)
             .let { makeTaskFiles(buildSolutions, it.modules) }
-            .copy(
-                moduleDescriptors = descriptors,
-                dependencyOutputs = emptyList(),
-                buildModuleDescriptors =
-                    buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
-                antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
-            )
-    return BuildSolutionMakeTaskPlan(files, graph)
+            .let { files ->
+                files.copy(
+                    modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
+                    dependencyOutputs = emptyList(),
+                    buildModuleDescriptors =
+                        buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
+                    antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
+                )
+            }
+    return BuildSolutionMakeTaskPlan(files, buildSolutions.map { it.id() }, graph)
 }
 
 private fun planModuleCycleMakeTasks(

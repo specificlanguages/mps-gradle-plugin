@@ -168,7 +168,7 @@ class MakeTaskTest {
         val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
         assertThat(
             generateBuildScripts.modulesToLoad.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
-            containsInAnyOrder("languages/l/l.mpl", "solutions/a/a.msd"),
+            containsInAnyOrder(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR, "languages/l/l.mpl", "solutions/a/a.msd"),
         )
         val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
         val published = variant.artifacts.files.files.map { it.relativeTo(workDir).invariantSeparatorsPath }

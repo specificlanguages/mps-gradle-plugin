@@ -314,7 +314,7 @@ class ProjectDependenciesTest {
 
         val lines = runner(":a:printModulesToLoad", "-x", ":b:setup").build().output.lines()
 
-        assertThat(lines, hasItem("modulesToLoad=[b/b.msd]"))
+        assertThat(lines, hasItem("modulesToLoad=[a/a.msd, b/b.msd]"))
     }
 
     @Test

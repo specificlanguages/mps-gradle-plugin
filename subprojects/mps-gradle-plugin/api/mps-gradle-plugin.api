@@ -17,7 +17,6 @@ public abstract class com/specificlanguages/mps/MakeBuildSolutions : com/specifi
 	public fun <init> ()V
 	public abstract fun getAntBuildScripts ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getBuildModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
-	public abstract fun getBuildSolutionDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public final fun make ()V
 }
 
@@ -34,8 +33,6 @@ public abstract class com/specificlanguages/mps/MakeModuleCycle : com/specificla
 	public fun <init> ()V
 	public abstract fun getGeneratorOptions ()Lcom/specificlanguages/mps/MakeGeneratorOptions;
 	public abstract fun getJavaLevel ()Lorg/gradle/api/provider/Property;
-	public abstract fun getModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
-	public abstract fun getModuleIds ()Lorg/gradle/api/provider/ListProperty;
 	public final fun make ()V
 }
 
@@ -47,6 +44,7 @@ public abstract class com/specificlanguages/mps/MakeTask : org/gradle/api/Defaul
 	protected abstract fun getFileSystemOperations ()Lorg/gradle/api/file/FileSystemOperations;
 	public abstract fun getJavaLauncher ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxHeapSize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getModuleIds ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getModuleSources ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getModulesToLoad ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getMpsDistribution ()Lorg/gradle/api/file/ConfigurableFileCollection;

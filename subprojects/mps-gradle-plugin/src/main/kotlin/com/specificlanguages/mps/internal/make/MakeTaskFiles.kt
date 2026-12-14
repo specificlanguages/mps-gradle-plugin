@@ -11,18 +11,16 @@ import java.io.File
  * property of the same name, whose annotation sets its path sensitivity.
  */
 internal data class MakeTaskFiles(
-    /** Descriptors of the modules to make, and of the languages of the generators to make. */
-    val moduleDescriptors: List<File>,
-    /** Source files of the modules to make, one entry per module. */
-    val moduleSources: List<ModuleSourceFiles>,
     /**
-     * Descriptors of the modules that the task loads without making them, and of the languages of the generators that
-     * it loads, other than [moduleDescriptors].
+     * Descriptors of the modules that the task loads, including those that it makes, and of the languages of any
+     * generators among them.
      */
     val modulesToLoad: List<File>,
-    /** Source files of the modules that the task loads, one entry per module. */
+    /** Source files of the modules to make, one entry per module. */
+    val moduleSources: List<ModuleSourceFiles>,
+    /** Source files of the modules that the task loads without making them, one entry per module. */
     val dependencySources: List<ModuleSourceFiles>,
-    /** The directories that MPS writes for the modules that the task loads, read by the task. */
+    /** The directories that MPS writes for the modules that the task loads without making them, read by the task. */
     val dependencyOutputs: List<File>,
     /** The directories that the task writes, in the order of the modules to make. */
     val outputDirectories: List<File>,
@@ -50,12 +48,10 @@ internal fun makeTaskFiles(
     modules: Collection<ModuleDescriptor>,
     modulesToLoad: Collection<ModuleDescriptor>,
 ): MakeTaskFiles {
-    val descriptors = modules.map { it.file().toFile() }.distinct()
     val loaded = modulesToLoad.distinct().filter { it !in modules }
     return MakeTaskFiles(
-        moduleDescriptors = descriptors,
+        modulesToLoad = (modules + loaded).map { it.file().toFile() }.distinct(),
         moduleSources = modules.map(::sourcesOf),
-        modulesToLoad = loaded.map { it.file().toFile() }.distinct().filter { it !in descriptors },
         dependencySources = loaded.map(::sourcesOf),
         dependencyOutputs = outputDirectoriesOf(loaded),
         outputDirectories = outputDirectoriesOf(modules),

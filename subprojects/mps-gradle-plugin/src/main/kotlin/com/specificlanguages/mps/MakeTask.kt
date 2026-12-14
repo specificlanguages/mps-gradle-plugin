@@ -42,9 +42,9 @@ import org.gradle.workers.WorkerExecutor
  * Only [javaLauncher], [maxHeapSize] and [workerDirectory] are meant to be configured by the Gradle build; the plugin
  * gives them conventions. The other properties describe what the task makes and loads, and the plugin sets those that
  * apply to the task: the `make_<module>` tasks get theirs when they are registered, and `generateBuildScripts` gets
- * [MakeBuildSolutions.buildSolutionDescriptors], [modulesToLoad] and [outputDirectories] in every project and its other
- * properties only in projects that call `makeModulesSeparately()`. Gradle builds are not meant to create tasks of these
- * types or to subclass them.
+ * [modulesToLoad], [moduleIds] and [outputDirectories] in every Gradle project and its other properties only in Gradle
+ * projects that call `makeModulesSeparately()`. Gradle builds are not meant to create tasks of these types or to
+ * subclass them.
  *
  * File inputs are fingerprinted by their paths relative to their roots, so that outputs can be taken from the build
  * cache in a checkout at another location.
@@ -58,8 +58,11 @@ abstract class MakeTask : DefaultTask() {
 
     @get:Inject protected abstract val objects: ObjectFactory
 
-    /** Descriptors of the modules that the task loads without making them. Set by the plugin. */
+    /** Descriptors of the modules that the task loads, including those that it makes. Set by the plugin. */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val modulesToLoad: ConfigurableFileCollection
+
+    /** IDs of the modules to make, among the modules that [modulesToLoad] describe. Set by the plugin. */
+    @get:Input abstract val moduleIds: ListProperty<String>
 
     /**
      * Model roots and Java libraries of the modules to make, without the directories that MPS writes. Set by the
@@ -67,14 +70,17 @@ abstract class MakeTask : DefaultTask() {
      */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val moduleSources: ConfigurableFileCollection
 
-    /** Model roots and Java libraries of [modulesToLoad], like [moduleSources]. Set by the plugin. */
+    /**
+     * Model roots and Java libraries of the modules that the task loads without making them, like [moduleSources]. Set
+     * by the plugin.
+     */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val dependencySources: ConfigurableFileCollection
 
     /**
-     * The directories that MPS writes for [modulesToLoad]: classes, generated sources and generation caches. Set by the
-     * plugin.
+     * The directories that MPS writes for the modules that the task loads without making them: classes, generated
+     * sources and generation caches. Set by the plugin.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -132,16 +138,23 @@ abstract class MakeTask : DefaultTask() {
     @get:Internal abstract val workerDirectory: DirectoryProperty
 
     /**
-     * Makes the modules with the IDs [moduleIds] among the modules that the descriptor files [modules] describe, or if
-     * [moduleIds] is null, all of them, after deleting [outputDirectories].
+     * Checks that every descriptor file in [modulesToLoad] exists, then loads them and makes the modules among them
+     * with the IDs in [moduleIds], after calling [beforeMake] and deleting [outputDirectories]. Does nothing after the
+     * descriptor check if [moduleIds] is empty.
      */
     internal fun make(
-        modules: List<File>,
-        moduleIds: List<String>?,
         generatorOptions: GeneratorOptions,
         javaLevel: String?,
+        beforeMake: () -> Unit = {},
     ) {
-        for (descriptor in modules) check(descriptor.isFile) { "Module descriptor $descriptor does not exist." }
+        val descriptors = modulesToLoad.files.sorted()
+        for (descriptor in descriptors) check(descriptor.isFile) { "Module descriptor $descriptor does not exist." }
+        val ids = moduleIds.get()
+        if (ids.isEmpty()) {
+            didWork = false
+            return
+        }
+        beforeMake()
         // MPS skips compiling classes that look newer than their sources.
         fileSystemOperations.delete { delete(outputDirectories) }
 
@@ -160,9 +173,8 @@ abstract class MakeTask : DefaultTask() {
             )
         val request =
             MakeRequest(
-                /* modules = */ modules.map { it.absolutePath },
-                /* moduleIds = */ moduleIds,
-                /* dependencies = */ modulesToLoad.files.sorted().map { it.absolutePath },
+                /* descriptors = */ descriptors.map { it.absolutePath },
+                /* moduleIds = */ ids,
                 /* generatorOptions = */ generatorOptions,
                 /* javaLevel = */ javaLevel,
             )
@@ -184,11 +196,6 @@ abstract class MakeTask : DefaultTask() {
 @CacheableTask
 @Incubating
 abstract class MakeBuildSolutions : MakeTask() {
-    /** Descriptors of the build solutions to make. Set by the plugin. */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val buildSolutionDescriptors: ConfigurableFileCollection
-
     /**
      * Descriptors of the modules that the MPS build projects list, which MPS reads when it generates the Ant build
      * scripts. Set by the plugin.
@@ -201,15 +208,8 @@ abstract class MakeBuildSolutions : MakeTask() {
     @get:OutputFiles abstract val antBuildScripts: ConfigurableFileCollection
 
     @TaskAction
-    fun make() {
-        val descriptors = buildSolutionDescriptors.files.sorted()
-        if (descriptors.isEmpty()) {
-            didWork = false
-            return
-        }
-        fileSystemOperations.delete { delete(antBuildScripts) }
-        make(descriptors, moduleIds = null, GeneratorOptions.DEFAULTS, javaLevel = null)
-    }
+    fun make() =
+        make(GeneratorOptions.DEFAULTS, javaLevel = null) { fileSystemOperations.delete { delete(antBuildScripts) } }
 }
 
 /**
@@ -224,14 +224,6 @@ abstract class MakeBuildSolutions : MakeTask() {
 @CacheableTask
 @Incubating
 abstract class MakeModuleCycle : MakeTask() {
-    /** Descriptors of the modules to make, and of the languages of the generators to make. Set by the plugin. */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val moduleDescriptors: ConfigurableFileCollection
-
-    /** IDs of the modules to make. Set by the plugin. */
-    @get:Input abstract val moduleIds: ListProperty<String>
-
     /** The generator options of the MPS build, read from its MPS build project. Set by the plugin. */
     @get:Nested abstract val generatorOptions: MakeGeneratorOptions
 
@@ -241,9 +233,7 @@ abstract class MakeModuleCycle : MakeTask() {
      */
     @get:Input @get:Optional abstract val javaLevel: Property<String>
 
-    @TaskAction
-    fun make() =
-        make(moduleDescriptors.files.sorted(), moduleIds.get(), generatorOptions.toProtocol(), javaLevel.orNull)
+    @TaskAction fun make() = make(generatorOptions.toProtocol(), javaLevel.orNull)
 }
 
 /**

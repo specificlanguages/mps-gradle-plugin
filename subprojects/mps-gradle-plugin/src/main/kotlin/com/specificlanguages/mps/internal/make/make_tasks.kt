@@ -103,8 +103,13 @@ private fun Project.registerGenerateBuildScriptsTask(
             }
 
             val files = plan.map { it.buildSolutionPlan.files }
-            buildSolutionDescriptors.from(files.map { it.moduleDescriptors })
-            modulesToLoad.from(files.map { it.modulesToLoad }, otherProjects.map { it.filter(::isModuleDescriptor) })
+            moduleIds.set(plan.map { it.buildSolutionPlan.moduleIds.map { id -> id.value() } })
+            modulesToLoad.from(
+                files.map { it.modulesToLoad },
+                otherProjects.zip(files) { other, buildSolutionFiles ->
+                    if (buildSolutionFiles.modulesToLoad.isEmpty()) emptyList() else other.filter(::isModuleDescriptor)
+                },
+            )
             outputDirectories.from(files.map { it.outputDirectories })
         }
 
@@ -181,7 +186,6 @@ private fun registerMakeTasks(
                     group = MODULE_CYCLE_MAKE_TASK_GROUP
                     description = "Generates and compiles ${plan.moduleNames.joinToString()}."
 
-                    moduleDescriptors.from(plan.files.moduleDescriptors)
                     moduleIds.set(plan.moduleIds.map { it.value() })
                     modulesToLoad.from(plan.files.modulesToLoad)
                     outputDirectories.from(plan.files.outputDirectories)

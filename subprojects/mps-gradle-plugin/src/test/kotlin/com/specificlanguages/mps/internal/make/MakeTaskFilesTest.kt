@@ -5,7 +5,6 @@ import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.modelparser.ModuleId
-import java.io.File
 import java.nio.file.Path
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.PathSensitive
@@ -81,8 +80,10 @@ class MakeTaskFilesTest {
     fun `the descriptors of the modules to make and of the modules to load are inputs`() {
         val files = makeTaskFiles(listOf(solution), listOf(language, language))
 
-        assertEquals(listOf(solutionDirectory.resolve("s.msd")), files.moduleDescriptors)
-        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.modulesToLoad)
+        assertEquals(
+            listOf(solutionDirectory.resolve("s.msd"), languageDirectory.resolve("l.mpl")),
+            files.modulesToLoad,
+        )
     }
 
     @Test
@@ -102,15 +103,14 @@ class MakeTaskFilesTest {
             ),
             files.moduleSources,
         )
-        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.moduleDescriptors)
+        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.modulesToLoad)
     }
 
     @Test
-    fun `a generator is made through the descriptor of its language, which is not loaded besides`() {
+    fun `a generator is made through the descriptor of its language, which is loaded once`() {
         val files = makeTaskFiles(listOf(generator), listOf(language))
 
-        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.moduleDescriptors)
-        assertEquals(emptyList<File>(), files.modulesToLoad)
+        assertEquals(listOf(languageDirectory.resolve("l.mpl")), files.modulesToLoad)
         assertEquals(
             listOf(ModuleId("11111111-1111-1111-1111-111111111111")),
             files.dependencySources.map { it.moduleId },

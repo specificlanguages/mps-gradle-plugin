@@ -87,7 +87,10 @@ class MakeTaskPlanTest {
 
         val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap(), reader)
 
-        assertEquals(listOf("a", "exported", "kit"), plan.buildSolutionPlan.files.modulesToLoad.names().sorted())
+        assertEquals(
+            listOf("a", "build", "exported", "kit"),
+            plan.buildSolutionPlan.files.modulesToLoad.names().sorted(),
+        )
         assertEquals(
             listOf(buildSolution, a, lang, engaged, templates, kit, exported).map { it.canonicalFile }.sorted(),
             read.filter { it.extension != "mps" }.sorted(),
@@ -108,10 +111,10 @@ class MakeTaskPlanTest {
 
         assertEquals(listOf("make_x", "make_a_cycle", "make_c"), plan.taskNames())
         assertEquals(listOf("a", "b"), plan.task("make_a_cycle").moduleNames)
-        assertEquals(listOf("a", "b"), plan.task("make_a_cycle").files.moduleDescriptors.names())
+        assertEquals(setOf("a", "b", "x"), plan.task("make_a_cycle").files.modulesToLoad.names().toSet())
         assertEquals(listOf("make_x"), plan.task("make_a_cycle").predecessors)
         assertEquals(setOf("make_a_cycle", "make_x"), plan.task("make_c").predecessors.toSet())
-        assertEquals(setOf("a", "b", "x"), plan.task("make_c").files.modulesToLoad.names().toSet())
+        assertEquals(setOf("a", "b", "c", "x"), plan.task("make_c").files.modulesToLoad.names().toSet())
         assertEquals("main", plan.task("make_c").mpsBuildName)
     }
 
@@ -127,7 +130,7 @@ class MakeTaskPlanTest {
             )
 
         assertEquals(listOf("make_lang", "make_lang.generator", "make_user"), plan.taskNames().sorted())
-        assertEquals(setOf("lib", "lang", "kit"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(setOf("user", "lib", "lang", "kit"), plan.task("make_user").files.modulesToLoad.names().toSet())
         assertEquals(setOf("make_lang", "make_lang.generator"), plan.task("make_user").predecessors.toSet())
     }
 
@@ -137,7 +140,7 @@ class MakeTaskPlanTest {
         modules.model(user, "user.main", devKits = listOf("kit"))
         val plan = plan(user, modules.devkit("kit", exportedSolutions = listOf("plan")), modules.solution("plan"))
 
-        assertEquals(setOf("kit", "plan"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(setOf("user", "kit", "plan"), plan.task("make_user").files.modulesToLoad.names().toSet())
         assertEquals(listOf("make_plan"), plan.task("make_user").predecessors)
     }
 
@@ -151,7 +154,7 @@ class MakeTaskPlanTest {
             )
 
         assertEquals(listOf("make_lang.generator", "make_user"), plan.taskNames().sorted())
-        assertEquals(setOf("plain", "lang"), plan.task("make_user").files.modulesToLoad.names().toSet())
+        assertEquals(setOf("user", "plain", "lang"), plan.task("make_user").files.modulesToLoad.names().toSet())
     }
 
     @Test
@@ -164,8 +167,7 @@ class MakeTaskPlanTest {
         val generator = plan.task("make_lang.generator")
         assertEquals(listOf(ModuleId("lang-generator")), generator.moduleIds)
         assertEquals(setOf("make_lang", "make_runtime"), generator.predecessors.toSet())
-        assertEquals(listOf(lang), generator.files.moduleDescriptors)
-        assertEquals(listOf("runtime"), generator.files.modulesToLoad.names())
+        assertEquals(listOf("lang", "runtime"), generator.files.modulesToLoad.names())
         assertEquals(listOf(ModuleId("lang-generator")), generator.files.moduleSources.map { it.moduleId })
         assertEquals(
             setOf(ModuleId("lang"), ModuleId("runtime")),
@@ -215,7 +217,7 @@ class MakeTaskPlanTest {
         )
         assertEquals(listOf("lang.generator", "rt"), plan.task("make_lang.generator_cycle").moduleNames)
         assertEquals(listOf("make_plain"), plan.task("make_plain-rt").predecessors)
-        assertEquals(emptyList<File>(), plan.task("make_plain").files.modulesToLoad)
+        assertEquals(listOf("plain"), plan.task("make_plain").files.modulesToLoad.names())
     }
 
     @Test
@@ -229,8 +231,7 @@ class MakeTaskPlanTest {
         assertTrue(plan.task("make_user").runsAfterBuildSolutionMakeTask)
 
         val files = plan.buildSolutionPlan.files
-        assertEquals(listOf("build"), files.moduleDescriptors.names())
-        assertEquals(listOf("lang"), files.modulesToLoad.names())
+        assertEquals(listOf("build", "lang"), files.modulesToLoad.names())
         assertEquals(listOf(ModuleId("lang")), files.dependencySources.map { it.moduleId })
         assertEquals(emptyList<File>(), files.dependencyOutputs)
         assertEquals(listOf(dir.resolve("main.xml")), files.antBuildScripts)
@@ -327,7 +328,7 @@ class MakeTaskPlanTest {
 
         val plan = planMakeTasks(builds, emptyMap())
 
-        assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionPlan.files.moduleDescriptors)
+        assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionPlan.files.modulesToLoad)
         val e = assertThrows<GradleException> { plan.moduleCyclePlans }
         assertThat(e.message, containsString("Build solution of MPS build main not found"))
     }
@@ -354,7 +355,7 @@ class MakeTaskPlanTest {
 
         val plan = planMakeTasks(listOf(ResolvedMpsBuild("main", buildSolution, null)), emptyMap())
 
-        assertEquals(listOf(buildSolution), plan.buildSolutionPlan.files.moduleDescriptors)
+        assertEquals(listOf(buildSolution), plan.buildSolutionPlan.files.modulesToLoad)
         val e = assertThrows<GradleException> { plan.moduleCyclePlans }
         assertThat(e.message, containsString("MPS build main has no buildFile"))
     }
@@ -399,7 +400,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf("make_lang", "make_lang.generator", "make_plan", "make_user"), plan.taskNames().sorted())
         assertEquals(setOf("make_lang", "make_lang.generator"), plan.task("make_user").predecessors.toSet())
         assertEquals(
-            listOf("lang/lang.mpl"),
+            listOf("user/user.msd", "lang/lang.mpl"),
             plan.task("make_user").files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
         )
     }
@@ -412,7 +413,7 @@ class MakeTaskPlanTest {
         val makeA = plan.task("make_a")
         assertEquals(listOf("make_b"), makeA.predecessors)
         assertEquals(
-            listOf("b/b.msd"),
+            listOf("a/a.msd", "b/b.msd"),
             makeA.files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
         )
         assertEquals(
