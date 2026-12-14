@@ -499,6 +499,135 @@ class ModuleGraphTest {
         assertEquals("$binary is a model in binary persistence, which is not supported.", failure.message)
     }
 
+    @Test
+    fun `export closure of a solution has itself, its runtime closure and external IDs`() {
+        val sol =
+            modules.solution(
+                "sol",
+                dependencies = listOf("dep", "ext-dep"),
+                design = listOf("design-dep"),
+                usedLanguages = listOf("used-ext"),
+            )
+        val dep = modules.solution("dep", dependencies = listOf("trans"))
+        val trans = modules.solution("trans")
+        val designDep = modules.solution("design-dep")
+        val graph = graph(sol, dep, trans, designDep)
+
+        val closure = graph.exportClosure(graph.module(ModuleId("sol"))!!)
+
+        assertEquals(listOf(sol, dep, trans).sorted(), closure.files())
+        assertEquals(ids("ext-dep", "used-ext"), closure.external)
+    }
+
+    @Test
+    fun `export closure of a language includes itself, extended languages, generators, used languages and runtimes`() {
+        val lang =
+            modules.language(
+                "lang",
+                runtimes = listOf("rt"),
+                extended = listOf("base", "ext-lang"),
+                generateInto = listOf("target"),
+                generatorDependencies = listOf("gen-dep"),
+                generatorUsedLanguages = listOf("tmpl-lang", "ext-tmpl-lang"),
+                generatorExternalTemplates = listOf("ext-gen-tmpl"),
+            )
+        val base = modules.language("base", generator = false, runtimes = listOf("base-rt"))
+        val target = modules.language("target", generator = false, runtimes = listOf("target-rt"))
+        val tmplLang = modules.language("tmpl-lang", runtimes = listOf("tmpl-rt"))
+        val rt = modules.solution("rt")
+        val baseRt = modules.solution("base-rt")
+        val targetRt = modules.solution("target-rt")
+        val genDep = modules.solution("gen-dep")
+        val tmplRt = modules.solution("tmpl-rt")
+        val unrelated = modules.solution("unrelated")
+        val graph = graph(lang, base, target, tmplLang, rt, baseRt, targetRt, genDep, tmplRt, unrelated)
+
+        val closure = graph.exportClosure(graph.module(ModuleId("lang"))!!)
+
+        assertEquals(
+            listOf(lang, base, tmplLang, rt, baseRt, targetRt, genDep, tmplRt).sorted(),
+            closure.files(),
+        )
+        assertEquals(ids("lang-generator", "tmpl-lang-generator"), closure.generators().toSet())
+        assertEquals(ids("ext-lang", "ext-tmpl-lang", "ext-gen-tmpl"), closure.external)
+    }
+
+    @Test
+    fun `export closure of a generator includes its language, language runtimes, dependencies and external templates`() {
+        val lang =
+            modules.language(
+                "lang",
+                runtimes = listOf("rt"),
+                extended = listOf("base"),
+                generateInto = listOf("target"),
+                generatorDependencies = listOf("gen-dep"),
+                generatorDesign = listOf("gen-design"),
+                generatorExternalTemplates = listOf("ext-gen-generator", "missing-gen"),
+            )
+        val base = modules.language("base", generator = true, runtimes = listOf("base-rt"))
+        val target = modules.language("target", generator = false, runtimes = listOf("target-rt"))
+        val extGen = modules.language("ext-gen", runtimes = listOf("ext-gen-rt"))
+        val rt = modules.solution("rt")
+        val baseRt = modules.solution("base-rt")
+        val targetRt = modules.solution("target-rt")
+        val genDep = modules.solution("gen-dep")
+        val genDesign = modules.solution("gen-design")
+        val extGenRt = modules.solution("ext-gen-rt")
+        val graph = graph(lang, base, target, extGen, rt, baseRt, targetRt, genDep, genDesign, extGenRt)
+
+        val closure = graph.exportClosure(graph.module(ModuleId("lang-generator"))!!)
+
+        assertEquals(
+            listOf(lang, base, extGen, rt, baseRt, targetRt, genDep, extGenRt).sorted(),
+            closure.files(),
+        )
+        assertEquals(ids("lang-generator", "ext-gen-generator"), closure.generators().toSet())
+        assertEquals(ids("missing-gen"), closure.external)
+    }
+
+    @Test
+    fun `export closure of a devkit includes extended devkits, exported languages, exported solutions and external IDs`() {
+        val kit =
+            modules.devkit(
+                "kit",
+                exportedLanguages = listOf("lang", "missing-lang"),
+                exportedSolutions = listOf("sol", "missing-sol"),
+                extended = listOf("base-kit", "missing-kit"),
+            )
+        val baseKit =
+            modules.devkit("base-kit", exportedLanguages = listOf("base-lang"), exportedSolutions = listOf("base-sol"))
+        val lang = modules.language("lang", generator = false, runtimes = listOf("lang-rt"))
+        val baseLang = modules.language("base-lang", runtimes = listOf("base-lang-rt"))
+        val sol = modules.solution("sol", dependencies = listOf("sol-dep"))
+        val solDep = modules.solution("sol-dep")
+        val baseSol = modules.solution("base-sol")
+        val langRt = modules.solution("lang-rt")
+        val baseLangRt = modules.solution("base-lang-rt")
+        val graph = graph(kit, baseKit, lang, baseLang, sol, solDep, baseSol, langRt, baseLangRt)
+
+        val closure = graph.exportClosure(graph.module(ModuleId("kit"))!!)
+
+        assertEquals(
+            listOf(kit, baseKit, lang, baseLang, sol, solDep, baseSol, langRt, baseLangRt).sorted(),
+            closure.files(),
+        )
+        assertEquals(ids("base-lang-generator"), closure.generators().toSet())
+        assertEquals(ids("missing-lang", "missing-sol", "missing-kit"), closure.external)
+    }
+
+    @Test
+    fun `export closure of a language includes extended-language runtimes of external template generators`() {
+        val tmplBaseRt = modules.solution("tmpl-base-rt")
+        val tmplBase = modules.language("tmpl-base", generator = false, runtimes = listOf("tmpl-base-rt"))
+        val tmpl = modules.language("tmpl", extended = listOf("tmpl-base"))
+        val lang = modules.language("lang", generatorExternalTemplates = listOf("tmpl-generator"))
+        val graph = graph(lang, tmpl, tmplBase, tmplBaseRt)
+
+        val closure = graph.exportClosure(graph.module(lang)!!)
+
+        assertEquals(listOf(lang, tmpl, tmplBase, tmplBaseRt).sorted(), closure.files())
+    }
+
     /** A graph of the modules [descriptors] with the languages and devkits that their models use. */
     private fun graph(vararg descriptors: File): ModuleGraph {
         val reader = reader()

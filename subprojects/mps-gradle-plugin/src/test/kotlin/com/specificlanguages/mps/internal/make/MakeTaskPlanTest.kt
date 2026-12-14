@@ -457,6 +457,102 @@ class MakeTaskPlanTest {
         assertThat(e.message, containsString("which MPS writes for module a"))
     }
 
+    @Test
+    fun `make tasks list sorted external module IDs from generation closure`() {
+        val user = modules.solution("user", dependencies = listOf("ext-b", "ext-a"), usedLanguages = listOf("ext-lang"))
+        val plan = plan(user)
+
+        assertEquals(
+            listOf(ModuleId("ext-a"), ModuleId("ext-b"), ModuleId("ext-lang")),
+            plan.task("make_user").externalModuleIds,
+        )
+    }
+
+    @Test
+    fun `module variant plans cover only published main builds, with export closures and helper builds`() {
+        val helper = modules.solution("helper", dependencies = listOf("ext-helper"))
+        val lib = modules.solution("lib", dependencies = listOf("helper", "ext-lib"))
+        val extOnly = modules.solution("ext-only", compile = "ext")
+        val lang = modules.language("lang", generatorDependencies = listOf("helper"))
+        val kit = modules.devkit("kit", exportedLanguages = listOf("lang"), exportedSolutions = listOf("lib"))
+        val testOnly = modules.solution("test-only", dependencies = listOf("lib"))
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects =
+                    mapOf(
+                        "main" to listOf(lib, extOnly, lang, kit),
+                        "internal" to listOf(helper),
+                        "tests" to listOf(testOnly),
+                    )
+            )
+        val builds =
+            listOf(
+                ResolvedMpsBuild("main", buildSolution, dir.resolve("main.xml"), published = true),
+                ResolvedMpsBuild("internal", buildSolution, dir.resolve("internal.xml"), published = false),
+                ResolvedMpsBuild("tests", buildSolution, dir.resolve("tests.xml"), published = false),
+            )
+
+        val plan = planMakeTasks(builds, emptyMap())
+        val variantsById = plan.moduleVariantPlans.associateBy { it.moduleId }
+
+        assertEquals(
+            setOf(
+                ModuleId("lib"),
+                ModuleId("ext-only"),
+                ModuleId("lang"),
+                ModuleId("lang-generator"),
+                ModuleId("kit"),
+            ),
+            variantsById.keys,
+        )
+
+        val libVariant = variantsById.getValue(ModuleId("lib"))
+        assertEquals(listOf("make_helper", "make_lib"), libVariant.makeTaskNames.sorted())
+        assertEquals(listOf(ModuleId("ext-helper"), ModuleId("ext-lib")), libVariant.externalModuleIds)
+        assertThat(
+            libVariant.files.map { it.relativeTo(dir).invariantSeparatorsPath },
+            org.hamcrest.Matchers.hasItems(
+                "lib/lib.msd",
+                "lib/models",
+                "lib/classes_gen",
+                "helper/helper.msd",
+                "helper/classes_gen",
+            ),
+        )
+
+        val extOnlyVariant = variantsById.getValue(ModuleId("ext-only"))
+        assertEquals(emptyList<String>(), extOnlyVariant.makeTaskNames)
+        assertEquals(
+            listOf("ext-only/ext-only.msd", "ext-only/models"),
+            extOnlyVariant.files.map { it.relativeTo(dir).invariantSeparatorsPath },
+        )
+
+        val langVariant = variantsById.getValue(ModuleId("lang"))
+        assertEquals(listOf("make_helper", "make_lang", "make_lang.generator"), langVariant.makeTaskNames.sorted())
+    }
+
+    @Test
+    fun `a published build solution listed in a main build gets a variant that marks includesBuildSolutions`() {
+        val helper = modules.solution("helper")
+        val buildSolution =
+            modules.buildSolution(buildProjects = mapOf("main" to listOf(helper)), dependencies = listOf("helper"))
+        // Rebuild the build solution so it lists itself in main as well.
+        val selfListingBuild =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listOf(helper, buildSolution)),
+                dependencies = listOf("helper"),
+            )
+        val plan = planMakeTasks(modules.builds(selfListingBuild, "main"), emptyMap())
+        val variant = plan.moduleVariantPlans.single { it.moduleId == ModuleId("build") }
+
+        assertTrue(variant.includesBuildSolutions)
+        assertEquals(listOf("make_helper"), variant.makeTaskNames)
+        assertThat(
+            variant.files.map { it.relativeTo(dir).invariantSeparatorsPath },
+            org.hamcrest.Matchers.hasItems("build/build.msd", "build/classes_gen", "helper/classes_gen"),
+        )
+    }
+
     private fun assertPlanningFails(builds: List<ResolvedMpsBuild>): GradleException =
         assertThrows<GradleException> { planMakeTasks(builds, emptyMap()).moduleCyclePlans }
 

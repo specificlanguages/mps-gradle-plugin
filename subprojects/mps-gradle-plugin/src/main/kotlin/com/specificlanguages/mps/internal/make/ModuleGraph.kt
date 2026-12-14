@@ -24,10 +24,11 @@ internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readByte
  * A generator is a module of its own, as in MPS: a language doesn't need its generators, a generator needs its
  * language. A language and its generators share a descriptor file.
  *
- * Three queries are available:
+ * Queries are available for:
  * - [runtimeClosure]: the modules that loading modules needs, like MPS's dependencies of kind `EXECUTE` but without
  *   dependencies that MPS leaves off the class path;
  * - [generationClosure]: the modules that generating modules needs in addition;
+ * - [exportClosure]: the modules needed by another **Gradle project** that uses or depends on a published module;
  * - [stronglyConnectedComponents] and [reachableFrom]: the order in which modules are made.
  */
 internal class ModuleGraph(
@@ -94,26 +95,13 @@ internal class ModuleGraph(
      */
     fun generationClosure(roots: Collection<ModuleDescriptor>): ModuleClosure {
         val external = mutableSetOf<ModuleId>()
-        val languagesAndGenerators = linkedSetOf<ModuleDescriptor>()
-        val pending = ArrayDeque(roots.flatMap { usedAndEngagedLanguages.getValue(it.id()) })
-        val seen = mutableSetOf<ModuleId>()
-        while (pending.isNotEmpty()) {
-            val id = pending.removeFirst()
-            if (!seen.add(id)) continue
-            when (val module = modulesById[id]) {
-                null -> external.add(id)
-                is Generator -> {
-                    languagesAndGenerators.add(module)
-                    pending.addAll(usedAndEngagedLanguages.getValue(module.id()) + module.externalTemplateGenerators())
-                }
-                is Language -> {
-                    languagesAndGenerators.add(module)
-                    pending.addAll(module.extendedLanguages() + module.generators())
-                }
-                is Solution,
-                is DevKit -> languagesAndGenerators.add(module)
-            }
-        }
+        val languagesAndGenerators =
+            languagesAndGeneratorsOf(
+                roots.flatMap { usedAndEngagedLanguages.getValue(it.id()) },
+                modulesById,
+                usedAndEngagedLanguages,
+                external,
+            )
         // The roots are generated, not run, but generating them needs their dependencies: generators resolve
         // references from the models of the roots into the models of those dependencies, and the generated code is
         // compiled against the dependencies and the runtimes of the languages that the roots use. The runtime closure
@@ -121,6 +109,53 @@ internal class ModuleGraph(
         // computed anyway for the languages, so the roots are added to its start for simplicity.
         val closure = closure(roots + languagesAndGenerators, roots)
         return ModuleClosure(closure.modules, closure.external + external)
+    }
+
+    /**
+     * The modules that another **Gradle project** needs from this **Gradle project** when its modules depend on or use
+     * [module], together with [module] itself, and the **module IDs** of **external modules** to forward from upstream
+     * **Gradle projects**:
+     * - for a [Solution]: `[module]` and its [runtimeClosure];
+     * - for a [Language], [Generator], or [DevKit]: extended devkits (when starting from a [DevKit]), active languages
+     *   and generators reachable from the module or devkit-exported languages (through `extendedLanguages`, owned
+     *   `generators`, `external-templates`, and languages used or engaged by those generators), explicit runtimes of
+     *   every language in that set and every generator's `sourceLanguage` (walking `extendedLanguages` and
+     *   `generate-into` dependencies), and the runtime closure of all of them.
+     *
+     * Because per-module variants are keyed solely by **module ID** rather than how a consumer references the module,
+     * `exportClosure` for a [Language], [Generator], or [DevKit] is an intentional safe superset that covers any
+     * downstream usage (using or engaging a language, importing a devkit, referencing an external template generator,
+     * or declaring a runtime dependency) — including transitive runtimes of `external-templates` generators' source
+     * languages beyond immediate `sourceLanguage.runtimes()`.
+     */
+    fun exportClosure(module: ModuleDescriptor): ModuleClosure {
+        val external = mutableSetOf<ModuleId>()
+        val (devKits, startIds) =
+            when (module) {
+                is Solution -> return closure(listOf(module), emptyList())
+                is DevKit -> {
+                    val kits = extendedDevKitsClosure(listOf(module.id()), modulesById, external)
+                    kits to kits.flatMap { it.exportedLanguages() }
+                }
+                is Language,
+                is Generator -> emptySet<DevKit>() to listOf(module.id())
+            }
+        val languagesAndGenerators = languagesAndGeneratorsOf(startIds, modulesById, usedAndEngagedLanguages, external)
+        // runtimeNeeds omits L.runtimes() and closure() only follows runtimes of usedAndEngagedLanguages, so
+        // runtimes of languages in the set and generators' source languages are collected explicitly.
+        val runtimeLanguageIds = buildSet {
+            for (entry in languagesAndGenerators) {
+                when (entry) {
+                    is Language -> add(entry.id())
+                    is Generator -> add(entry.sourceLanguage())
+                    is Solution,
+                    is DevKit -> {}
+                }
+            }
+        }
+        val runtimes = runtimeLanguageIds.flatMap { runtimesOf(it, modulesById, external) }
+        val result = closure(devKits + languagesAndGenerators + runtimes, emptyList())
+        return ModuleClosure(result.modules, result.external + external)
     }
 
     /** The modules that [start] need at runtime, and [start], without [excluded]. */
@@ -131,64 +166,17 @@ internal class ModuleGraph(
         while (pending.isNotEmpty()) {
             val next = pending.removeFirst()
             if (!reached.add(next)) continue
-            for (id in runtimeNeeds(next)) {
+            for (id in runtimeNeeds(next, modulesById, modelDevKits)) {
                 val needed = modulesById[id]
                 if (needed == null) external.add(id) else pending.add(needed)
             }
             for (language in usedAndEngagedLanguages.getValue(next.id())) {
-                pending.addAll(runtimesOf(language, external))
+                pending.addAll(runtimesOf(language, modulesById, external))
             }
         }
         val excludedSet = excluded.toSet()
         val modules = reached.filter { it !in excludedSet }.sortedWith(compareBy({ it.file() }, { it.id() }))
         return ModuleClosure(modules, external)
-    }
-
-    /**
-     * The IDs of the modules that [module] refers to and needs at runtime, as MPS declares them, and the devkits that
-     * its models use. A language needs the languages it extends, not its generators. A generator needs its language,
-     * the runtimes of its language and the generators whose templates it uses.
-     */
-    private fun runtimeNeeds(module: ModuleDescriptor): List<ModuleId> = buildList {
-        addAll(directNeeds(module, modulesById, modelDevKits))
-        when (module) {
-            is DevKit -> {}
-            is ModelModule ->
-                for ((scope, ids) in module.dependencies()) {
-                    if (scope !in NON_RUNTIME_DEPENDENCY_SCOPES) {
-                        addAll(ids)
-                    }
-                }
-        }
-    }
-
-    /**
-     * The runtimes of the language [id], including those of the languages it extends and generates into. Languages that
-     * the graph doesn't have go into [external].
-     */
-    private fun runtimesOf(id: ModuleId, external: MutableSet<ModuleId>): List<ModuleDescriptor> {
-        val runtimes = mutableListOf<ModuleDescriptor>()
-        val seen = mutableSetOf<ModuleId>()
-        val pending = ArrayDeque(listOf(id))
-        while (pending.isNotEmpty()) {
-            val next = pending.removeFirst()
-            if (!seen.add(next)) continue
-            when (val language = module(next)) {
-                null -> external.add(next)
-                is Language -> {
-                    for (runtime in language.runtimes()) {
-                        module(runtime)?.let(runtimes::add) ?: external.add(runtime)
-                    }
-                    pending.addAll(
-                        language.extendedLanguages() + language.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
-                    )
-                }
-                is Generator,
-                is Solution,
-                is DevKit -> {}
-            }
-        }
-        return runtimes
     }
 
     /** Modules reachable from [start] (IDs of modules) along the edges of the make order, without [start] itself. */
@@ -249,16 +237,13 @@ internal class ModuleGraph(
             for (language in languages) {
                 add(language)
                 (module(language) as? Language)?.let { addAll(it.generators()) }
-                runtimesOf(language, ignored).mapTo(this) { it.id() }
+                runtimesOf(language, modulesById, ignored).mapTo(this) { it.id() }
             }
         }
         return referenced.filter { it in modulesById && it != module.id() }.toSet()
     }
 
     companion object {
-        private val NON_RUNTIME_DEPENDENCY_SCOPES =
-            setOf(ModuleDescriptor.SCOPE_DESIGN, ModuleDescriptor.SCOPE_GENERATE_INTO)
-
         /** Identifies the file, also through symbolic links. */
         private fun key(file: File): File = file.canonicalFile
     }
@@ -314,14 +299,8 @@ private fun usedLanguagesOf(
     if (modelLanguageImports == null) return emptyList()
     val languages = linkedSetOf<ModuleId>()
     languages.addAll(modelLanguageImports.languages())
-    val seen = mutableSetOf<ModuleId>()
-    val pending = ArrayDeque(modelLanguageImports.devKits())
-    while (pending.isNotEmpty()) {
-        val devKit = modulesById[pending.removeFirst()]
-        if (devKit is DevKit && seen.add(devKit.id())) {
-            languages.addAll(devKit.exportedLanguages())
-            pending.addAll(devKit.extendedDevKits())
-        }
+    for (devKit in extendedDevKitsClosure(modelLanguageImports.devKits(), modulesById)) {
+        languages.addAll(devKit.exportedLanguages())
     }
     return languages.toList()
 }
@@ -370,4 +349,118 @@ private fun componentsDependenciesFirst(
 /** Reads files through [providers], so that the configuration cache sees them. */
 internal fun gradleFileReader(providers: ProviderFactory, objects: ObjectFactory): FileReader = { file ->
     providers.fileContents(objects.fileProperty().fileValue(file)).asBytes.orNull
+}
+
+/** The [DevKit]s reachable from [startIds] through `extendedDevKits`. Missing **module IDs** go into [external]. */
+private fun extendedDevKitsClosure(
+    startIds: Collection<ModuleId>,
+    modulesById: Map<ModuleId, ModuleDescriptor>,
+    external: MutableSet<ModuleId> = mutableSetOf(),
+): Set<DevKit> {
+    val devKits = linkedSetOf<DevKit>()
+    val seen = mutableSetOf<ModuleId>()
+    val pending = ArrayDeque(startIds)
+    while (pending.isNotEmpty()) {
+        val id = pending.removeFirst()
+        if (!seen.add(id)) continue
+        when (val module = modulesById[id]) {
+            null -> external.add(id)
+            is DevKit -> {
+                devKits.add(module)
+                pending.addAll(module.extendedDevKits())
+            }
+            is ModelModule -> {}
+        }
+    }
+    return devKits
+}
+
+/**
+ * The languages and generators reachable from [startIds] through language extension, owned generators, template
+ * generators, and languages that generators use or engage. Missing **module IDs** go into [external].
+ */
+private fun languagesAndGeneratorsOf(
+    startIds: Collection<ModuleId>,
+    modulesById: Map<ModuleId, ModuleDescriptor>,
+    usedAndEngagedLanguages: Map<ModuleId, List<ModuleId>>,
+    external: MutableSet<ModuleId>,
+): Set<ModuleDescriptor> {
+    val result = linkedSetOf<ModuleDescriptor>()
+    val pending = ArrayDeque(startIds)
+    val seen = mutableSetOf<ModuleId>()
+    while (pending.isNotEmpty()) {
+        val id = pending.removeFirst()
+        if (!seen.add(id)) continue
+        when (val module = modulesById[id]) {
+            null -> external.add(id)
+            is Generator -> {
+                result.add(module)
+                pending.addAll(usedAndEngagedLanguages.getValue(module.id()) + module.externalTemplateGenerators())
+            }
+            is Language -> {
+                result.add(module)
+                pending.addAll(module.extendedLanguages() + module.generators())
+            }
+            is Solution,
+            is DevKit -> result.add(module)
+        }
+    }
+    return result
+}
+
+private val NON_RUNTIME_DEPENDENCY_SCOPES = setOf(ModuleDescriptor.SCOPE_DESIGN, ModuleDescriptor.SCOPE_GENERATE_INTO)
+
+/**
+ * The IDs of the modules that [module] refers to and needs at runtime, as MPS declares them, and the devkits that its
+ * models use. A language needs the languages it extends, not its generators. A generator needs its language, the
+ * runtimes of its language and the generators whose templates it uses.
+ */
+private fun runtimeNeeds(
+    module: ModuleDescriptor,
+    modulesById: Map<ModuleId, ModuleDescriptor>,
+    modelDevKits: Map<ModuleId, Set<ModuleId>>,
+): List<ModuleId> = buildList {
+    addAll(directNeeds(module, modulesById, modelDevKits))
+    when (module) {
+        is DevKit -> {}
+        is ModelModule ->
+            for ((scope, ids) in module.dependencies()) {
+                if (scope !in NON_RUNTIME_DEPENDENCY_SCOPES) {
+                    addAll(ids)
+                }
+            }
+    }
+}
+
+/**
+ * The runtimes of the language [id], including those of the languages it extends and generates into. Languages that the
+ * graph doesn't have go into [external].
+ */
+private fun runtimesOf(
+    id: ModuleId,
+    modulesById: Map<ModuleId, ModuleDescriptor>,
+    external: MutableSet<ModuleId>,
+): List<ModuleDescriptor> {
+    val runtimes = mutableListOf<ModuleDescriptor>()
+    val seen = mutableSetOf<ModuleId>()
+    val pending = ArrayDeque(listOf(id))
+    while (pending.isNotEmpty()) {
+        val next = pending.removeFirst()
+        if (!seen.add(next)) continue
+        when (val language = modulesById[next]) {
+            null -> external.add(next)
+            is Language -> {
+                for (runtime in language.runtimes()) {
+                    modulesById[runtime]?.let(runtimes::add) ?: external.add(runtime)
+                }
+                pending.addAll(
+                    language.extendedLanguages() + language.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
+                )
+            }
+            is Generator,
+            is Solution,
+            is DevKit -> {}
+        }
+    }
+    return runtimes
 }

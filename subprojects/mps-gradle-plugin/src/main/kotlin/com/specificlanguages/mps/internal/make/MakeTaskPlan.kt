@@ -1,5 +1,7 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.modelparser.DevKit
@@ -8,14 +10,15 @@ import com.specificlanguages.mps.modelparser.Language
 import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
-import com.specificlanguages.mps.modelparser.build.BuildGeneratorOptions
 import com.specificlanguages.mps.modelparser.build.BuildProject
 import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
+import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
+import org.gradle.api.tasks.Sync
 
 /** An **MPS build** with the values of its properties that planning the make tasks uses. */
 internal class ResolvedMpsBuild(
@@ -23,6 +26,8 @@ internal class ResolvedMpsBuild(
     val buildSolutionDescriptor: File,
     /** The `buildFile` of the MPS build, if set. Without it, the modules of the MPS build can't be planned. */
     val buildFile: File?,
+    /** Whether consumers may depend on the build's modules: published main builds only. */
+    val published: Boolean = true,
 )
 
 /** The **MPS builds** [mpsBuilds] with the values of their properties. */
@@ -31,25 +36,42 @@ internal fun resolvedMpsBuilds(mpsBuilds: Collection<MpsBuild>): List<ResolvedMp
         build.name,
         build.buildSolutionDescriptor.get().asFile,
         build.buildFile.orNull?.asFile,
+        published = (build as? MainBuild)?.published?.get() ?: false,
     )
 }
 
 /**
- * The make tasks of a Gradle project, planned by [planMakeTasks]: the build solution make task, and the module cycle
- * make tasks of the modules that the MPS builds list.
+ * The make tasks and published module variants of a Gradle project, planned by [planMakeTasks]: the build solution make
+ * task, the module cycle make tasks of the modules that the MPS builds list, and the module variants of published main
+ * builds.
  */
 internal class MakeTaskPlan(
     /** The build solution make task, `generateBuildScripts`. */
     val buildSolutionPlan: BuildSolutionMakeTaskPlan,
-    moduleCyclePlans: () -> List<ModuleCycleMakeTaskPlan>,
+    modulePlans: () -> ModulePlans,
 ) {
+    private val modulePlans: ModulePlans by lazy(modulePlans)
+
     /**
      * The module cycle make tasks, dependencies first. Planned when first queried, because planning them reads all
      * listed modules and fails on MPS builds that Gradle projects without `makeModulesSeparately()` may have, such as
      * one without a `buildFile`.
      */
-    val moduleCyclePlans: List<ModuleCycleMakeTaskPlan> by lazy(moduleCyclePlans)
+    val moduleCyclePlans: List<ModuleCycleMakeTaskPlan>
+        get() = modulePlans.cyclePlans
+
+    /**
+     * The published module variants of published main builds, with their export closures and building tasks. Planned
+     * alongside [moduleCyclePlans].
+     */
+    val moduleVariantPlans: List<ModuleVariantPlan>
+        get() = modulePlans.variantPlans
 }
+
+internal class ModulePlans(
+    val cyclePlans: List<ModuleCycleMakeTaskPlan>,
+    val variantPlans: List<ModuleVariantPlan>,
+)
 
 /** Plan for the build solution make task (`generateBuildScripts`) and the `buildSolutions` variant exports. */
 internal class BuildSolutionMakeTaskPlan(
@@ -94,10 +116,36 @@ internal class ModuleCycleMakeTaskPlan(
     val predecessors: List<String>,
     /** Whether the task loads a build solution, which the build solution make task makes and must run before it. */
     val runsAfterBuildSolutionMakeTask: Boolean,
+    /** Sorted IDs of external modules in the generation closure of the modules to make. */
+    val externalModuleIds: List<ModuleId>,
     private val moduleDirectories: ModuleDirectories,
 ) {
     /** Whether [directory] is in the directory of a module that the task makes or loads. */
     fun hasModuleDirectoryContaining(directory: File): Boolean = moduleDirectories.contains(directory)
+
+    /** The resolve tasks of [bundledDependencies] whose destination is in a module that the task makes or loads. */
+    fun bundledDependencyTasks(
+        bundledDependencies: Collection<BundledDependency>
+    ): List<NamedDomainObjectProvider<Sync>> = moduleDirectories.resolveTasksOf(bundledDependencies)
+}
+
+/**
+ * What a published module exposes to other Gradle projects: the descriptors, sources and make outputs of the module and
+ * its export closure, the tasks that build them, and external modules to forward from upstream Gradle projects.
+ */
+internal class ModuleVariantPlan(
+    val moduleId: ModuleId,
+    val moduleName: String,
+    val files: List<File>,
+    val makeTaskNames: List<String>,
+    val includesBuildSolutions: Boolean,
+    val externalModuleIds: List<ModuleId>,
+    private val moduleDirectories: ModuleDirectories,
+) {
+    /** The resolve tasks of [bundledDependencies] whose destination is in a module included in this variant. */
+    fun bundledDependencyTasks(
+        bundledDependencies: Collection<BundledDependency>
+    ): List<NamedDomainObjectProvider<Sync>> = moduleDirectories.resolveTasksOf(bundledDependencies)
 }
 
 /**
@@ -137,7 +185,7 @@ internal fun planMakeTasks(
     val reachedGraph = reader.reachableGraph(buildSolutions, listedDescriptors)
     return MakeTaskPlan(planBuildSolutionMakeTask(builds, buildSolutions, reachedGraph, mpsBuildProjects)) {
         val graph = reader.graph(buildSolutions + reader.modules(listedModules.map { it.descriptor().toFile() }))
-        planModuleCycleMakeTasks(builds, buildSolutions, graph, mpsBuildProjects)
+        planModuleCyclesAndVariants(builds, buildSolutions, graph, mpsBuildProjects)
     }
 }
 
@@ -193,12 +241,12 @@ private fun planBuildSolutionMakeTask(
     return BuildSolutionMakeTaskPlan(files, buildSolutions.map { it.id() }, graph)
 }
 
-private fun planModuleCycleMakeTasks(
+private fun planModuleCyclesAndVariants(
     builds: List<ResolvedMpsBuild>,
     buildSolutions: List<ModuleDescriptor>,
     graph: ModuleGraph,
     mpsBuildProjects: MpsBuildProjects,
-): List<ModuleCycleMakeTaskPlan> {
+): ModulePlans {
     val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
     val buildOf = mpsBuildsOfListedModules(buildProjects, graph)
     val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
@@ -209,7 +257,7 @@ private fun planModuleCycleMakeTasks(
     checkOutputsDontOverlap(outputs)
 
     val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
-    val result = mutableListOf<ModuleCycleMakeTaskPlan>()
+    val cyclePlans = mutableListOf<ModuleCycleMakeTaskPlan>()
     for (component in graph.stronglyConnectedComponents()) {
         val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name() }
         if (targets.isEmpty()) continue
@@ -239,16 +287,58 @@ private fun planModuleCycleMakeTasks(
                 moduleNames = targets.map { it.name() },
                 moduleIds = targets.map { it.id() },
                 files = makeTaskFiles(targets, loaded),
-                generatorOptions = buildProject.generatorOptions()?.toProtocol() ?: GeneratorOptions.DEFAULTS,
+                generatorOptions =
+                    buildProject.generatorOptions()?.let {
+                        GeneratorOptions(
+                            it.strict(),
+                            it.parallelThreads(),
+                            it.inplace(),
+                            it.hideWarnings(),
+                            it.createStaticRefs(),
+                        )
+                    } ?: GeneratorOptions.DEFAULTS,
                 javaLevel = buildProject.javaLevel(),
                 predecessors = predecessors.map { it.gradleTaskName },
                 runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
+                externalModuleIds = closure.external.sortedBy { it.value() },
                 moduleDirectories = ModuleDirectories(targets + loaded),
             )
-        result.add(plan)
+        cyclePlans.add(plan)
         targets.forEach { taskByModule[it.id()] = plan }
     }
-    return result
+    val variantPlans = planModuleVariants(builds, buildOf, graph, madeIds, buildSolutionIds, taskByModule)
+    return ModulePlans(cyclePlans, variantPlans)
+}
+
+private fun planModuleVariants(
+    builds: List<ResolvedMpsBuild>,
+    buildOf: Map<ModuleId, String>,
+    graph: ModuleGraph,
+    madeIds: Set<ModuleId>,
+    buildSolutionIds: Set<ModuleId>,
+    taskByModule: Map<ModuleId, ModuleCycleMakeTaskPlan>,
+): List<ModuleVariantPlan> {
+    val publishedBuilds = builds.filter { it.published }.map { it.name }.toSet()
+    return buildOf.entries
+        .filter { (_, buildName) -> buildName in publishedBuilds }
+        .map { (moduleId, _) ->
+            val module = graph.module(moduleId)!!
+            val closure = graph.exportClosure(module)
+            val closedModules = closure.modules
+            val descriptors = closure.files
+            val sources = closedModules.flatMap { sourcesOf(it).locations }.distinct()
+            val exportedOutputs =
+                outputDirectoriesOf(closedModules.filter { it.id() in madeIds || it.id() in buildSolutionIds })
+            ModuleVariantPlan(
+                moduleId = moduleId,
+                moduleName = module.name(),
+                files = (descriptors + sources + exportedOutputs).distinct(),
+                makeTaskNames = closedModules.mapNotNull { taskByModule[it.id()]?.gradleTaskName }.distinct(),
+                includesBuildSolutions = closedModules.any { it.id() in buildSolutionIds },
+                externalModuleIds = closure.external.sortedBy { it.value() },
+                moduleDirectories = ModuleDirectories(closedModules),
+            )
+        }
 }
 
 /**
@@ -340,9 +430,6 @@ private fun checkOutputsOutsideSources(
     }
 }
 
-private fun BuildGeneratorOptions.toProtocol() =
-    GeneratorOptions(strict(), parallelThreads(), inplace(), hideWarnings(), createStaticRefs())
-
 /**
  * Canonical directories of MPS modules, to match directories such as `bundledDependencies` destinations against them.
  */
@@ -353,4 +440,10 @@ internal class ModuleDirectories(modules: Collection<ModuleDescriptor>) {
         val canonical = directory.canonicalFile
         return directories.any(canonical::startsWith)
     }
+
+    /** The resolve tasks of [bundledDependencies] whose destination directory is inside a directory of this set. */
+    fun resolveTasksOf(bundledDependencies: Collection<BundledDependency>): List<NamedDomainObjectProvider<Sync>> =
+        bundledDependencies
+            .filter { dependency -> dependency.destinationDir.orNull?.asFile?.let(::contains) ?: false }
+            .map { it.resolveTask }
 }
