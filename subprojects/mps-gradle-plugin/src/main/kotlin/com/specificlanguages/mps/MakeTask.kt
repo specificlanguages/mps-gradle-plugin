@@ -58,7 +58,10 @@ abstract class MakeTask : DefaultTask() {
 
     @get:Inject protected abstract val objects: ObjectFactory
 
-    /** Descriptors of the modules that the task loads, including those that it makes. Set by the plugin. */
+    /**
+     * Descriptors of the modules that the task loads, including those that it makes and, for [MakeModuleCycle], those
+     * loaded from opted-in Gradle project dependencies. Set by the plugin.
+     */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val modulesToLoad: ConfigurableFileCollection
 
     /** IDs of the modules to make, among the modules that [modulesToLoad] describe. Set by the plugin. */
@@ -79,8 +82,9 @@ abstract class MakeTask : DefaultTask() {
     abstract val dependencySources: ConfigurableFileCollection
 
     /**
-     * The directories that MPS writes for the modules that the task loads without making them: classes, generated
-     * sources and generation caches. Set by the plugin.
+     * The directories that MPS writes for the modules that the task loads without making them (classes, generated
+     * sources and generation caches), and for [MakeModuleCycle] the sources and outputs of modules loaded from opted-in
+     * Gradle project dependencies. Set by the plugin.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -112,7 +116,8 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * The artifact roots, which the make worker searches recursively for the packaged modules to load. Set by the
-     * plugin to the library directory.
+     * plugin to the library directory and, for [MakeModuleCycle], the artifacts directories of Gradle project
+     * dependencies that don't call `makeModulesSeparately()`.
      */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val artifactRoots: ConfigurableFileCollection
 

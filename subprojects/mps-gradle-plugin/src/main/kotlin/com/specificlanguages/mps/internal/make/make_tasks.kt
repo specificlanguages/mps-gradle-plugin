@@ -46,7 +46,7 @@ internal fun Project.configureMakeTasks(
 ) {
     configureMakeTaskDefaults(mpsDefaults, libraries)
     val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mpsBuilds, optIn, libraries, plan)
-    configureModuleCycleMakeTasks(mpsBuilds, optIn, plan, generateBuildScriptsTask, bundledDependencies)
+    configureModuleCycleMakeTasks(mpsBuilds, optIn, libraries, plan, generateBuildScriptsTask, bundledDependencies)
     optIn.whenRequested {
         generateBuildScriptsTask.configure {
             // Loaded as source modules, so their models are inputs too.
@@ -128,6 +128,7 @@ private fun Project.registerGenerateBuildScriptsTask(
 private fun Project.configureModuleCycleMakeTasks(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     optIn: MakeModulesSeparatelyOptIn,
+    libraries: MpsLibraries,
     plan: Provider<MakeTaskPlan>,
     generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
@@ -139,7 +140,8 @@ private fun Project.configureModuleCycleMakeTasks(
                 "MPS build $name cannot be created after mpsDefaults.makeModulesSeparately() was called."
             )
         }
-        makeTasksByBuild = registerMakeTasks(tasks, objects, plan.get(), generateBuildScriptsTask, bundledDependencies)
+        makeTasksByBuild =
+            registerMakeTasks(tasks, objects, libraries, plan.get(), generateBuildScriptsTask, bundledDependencies)
     }
 
     mpsBuilds.configureEach {
@@ -168,11 +170,14 @@ private fun Project.configureModuleCycleMakeTasks(
 private fun registerMakeTasks(
     tasks: TaskContainer,
     objects: ObjectFactory,
+    libraries: MpsLibraries,
     plan: MakeTaskPlan,
     generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
 ): Map<String, List<TaskProvider<MakeModuleCycle>>> {
     val sources = SourceFileCollections(objects)
+    val externalViews = ExternalModuleViews(libraries)
+    val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
     val buildSolutionFiles = plan.buildSolutionPlan.files
     generateBuildScriptsTask.configure {
         buildModuleDescriptors.from(buildSolutionFiles.buildModuleDescriptors)
@@ -190,24 +195,38 @@ private fun registerMakeTasks(
                     modulesToLoad.from(plan.files.modulesToLoad)
                     outputDirectories.from(plan.files.outputDirectories)
                     declareInputs(plan.files, sources)
+                    artifactRoots.from(nonOptedInArtifacts)
+                    for (externalId in plan.externalModuleIds) {
+                        modulesToLoad.from(externalViews.descriptorsOf(externalId))
+                        dependencyOutputs.from(externalViews.nonDescriptorsOf(externalId))
+                    }
                     generatorOptions.set(plan.generatorOptions)
                     javaLevel.set(plan.javaLevel)
 
                     dependsOn(plan.predecessors)
                     if (plan.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
-                    dependsOn(
-                        Callable {
-                            bundledDependencies
-                                .filter { dependency ->
-                                    dependency.destinationDir.orNull?.asFile?.let(plan::hasModuleDirectoryContaining)
-                                        ?: false
-                                }
-                                .map { it.resolveTask }
-                        }
-                    )
+                    dependsOn(Callable { plan.bundledDependencyTasks(bundledDependencies) })
                 }
         }
     return registered.groupBy({ it.first.mpsBuildName }, { it.second })
+}
+
+/** Cached per-module artifact views of external modules, split into descriptors and everything else. */
+private class ExternalModuleViews(private val libraries: MpsLibraries) {
+    private val descriptors = mutableMapOf<ModuleId, Provider<FileCollection>>()
+    private val outputs = mutableMapOf<ModuleId, Provider<FileCollection>>()
+
+    fun descriptorsOf(moduleId: ModuleId): Provider<FileCollection> =
+        descriptors.getOrPut(moduleId) {
+            libraries.gradleProjectDependencyModuleOutputs(moduleId).map { it.filter(::isModuleDescriptor) }
+        }
+
+    fun nonDescriptorsOf(moduleId: ModuleId): Provider<FileCollection> =
+        outputs.getOrPut(moduleId) {
+            libraries.gradleProjectDependencyModuleOutputs(moduleId).map {
+                it.filter { file -> !isModuleDescriptor(file) }
+            }
+        }
 }
 
 /** Declares the source inputs of [files] and the outputs of the modules that the make task loads. */
