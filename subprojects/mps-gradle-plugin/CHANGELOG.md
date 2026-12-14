@@ -19,7 +19,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `artifacts.<directory name>` property. Only their paths are task inputs.
 - `mpsDefaults.makeModulesSeparately()` (experimental): makes the modules of the main and test builds in separate,
   cacheable tasks instead of running the Ant `generate` step, in the order in which MPS makes them. Generators are made
-  by tasks of their own. It needs a stricter project layout, see the requirements in
+  by tasks of their own, and opted-in Gradle projects expose per-module variants (with transitive forwarding across
+  `api` and `embedded` Gradle project chains) so downstream make tasks load only needed upstream modules directly
+  without assembling upstream MPS builds, while mixing with non-opted-in Gradle project dependencies falls back to
+  artifacts directories. Make tasks check at execution time that every required external module ID is loaded. It needs a
+  stricter project layout, see the requirements in
   [Making modules separately](README.md#making-modules-separately-experimental).
 - `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
   by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
@@ -57,6 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- `mps-model-parser`: `generatorOutputPath` and generated `<classes>` paths referencing path variables other than
+  `${module}` are now ignored when planning module output directories.
 - Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax, which
   Gradle 10 removes.
 

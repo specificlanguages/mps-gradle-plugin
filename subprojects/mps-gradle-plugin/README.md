@@ -254,16 +254,32 @@ its MPS build.
 
 Modules are made in the order in which MPS makes them, as far as it follows from the module descriptors and model
 headers of the Gradle project. A make task depends on the make tasks of the modules that are made before its own, and
-loads those modules and the modules that generating its own needs. Modules of external libraries are loaded from the
-extracted libraries, modules of other Gradle projects aren't loaded. Make tasks run one at a time.
+loads those modules and the modules that generating its own needs.
+
+Modules of other Gradle projects in the same Gradle build are loaded according to whether the Gradle project dependency
+calls `makeModulesSeparately()`:
+
+- When the Gradle project dependency also calls `makeModulesSeparately()`, each module listed in a published `MainBuild`
+  (and its export closure, including transitive dependencies forwarded across intermediate `api` or `embedded` Gradle
+  project dependencies) is exposed through per-module variants and loaded directly from its sources and make outputs.
+  Only the needed upstream make tasks and `bundledDependencies` resolve tasks run, without assembling the upstream MPS
+  build. Modules in unpublished `MainBuild`s (`published = false`) or `TestBuild`s are not exposed directly, though a
+  published module pulls any modules in unpublished helper MPS builds that it depends on transitively.
+- When the Gradle project dependency does not call `makeModulesSeparately()`, `MakeModuleCycle` tasks load its packaged
+  modules from its artifacts directories instead (built by its `assemble<Name>` tasks).
+
+Modules of external libraries are loaded from the extracted libraries. Make tasks verify at execution time that every
+required external module ID is loaded (from loaded descriptors or artifact roots) and fail naming the missing module if
+not. Make tasks run one at a time.
 
 #### Caching
 
-The make tasks are cacheable. Their inputs are the sources of the modules they make and load, the outputs of the make
-tasks they depend on, the extracted external libraries, the MPS distribution, the JDK and the worker code, and the
-generator options and Java level. Files are compared by their paths relative to their roots, so a checkout at another
-location can take make tasks from the build cache. Files outside model roots that models refer to, such as icons and
-other resources, are not inputs.
+The make tasks are cacheable. Their inputs are the sources of the modules they make and load, the outputs and sources of
+the make tasks and modules of Gradle project dependencies that they depend on, the artifacts directories of non-opted-in
+Gradle project dependencies, the extracted external libraries, the MPS distribution, the JDK and the worker code, and
+the generator options and Java level. Files are compared by their paths relative to their roots, so a checkout at
+another location can take make tasks from the build cache. Files outside model roots that models refer to, such as icons
+and other resources, are not inputs.
 
 Each make task caches the directories that MPS writes for its modules, where the module descriptors put them
 (`source_gen`, `classes_gen`, `test_gen`, …, with their `.caches` siblings), and deletes them before it runs.
