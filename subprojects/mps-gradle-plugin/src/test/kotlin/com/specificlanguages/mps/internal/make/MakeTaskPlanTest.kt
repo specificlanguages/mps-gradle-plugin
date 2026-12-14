@@ -289,6 +289,8 @@ class MakeTaskPlanTest {
         val plan = plan(modules.solution("a", dependencies = listOf("b")), modules.solution("b"))
 
         assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("a/lib")))
+        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("sub/../a/lib")))
+        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.canonicalFile.resolve("a/lib")))
         assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("b/lib")))
         assertFalse(plan.task("make_b").hasModuleDirectoryContaining(dir.resolve("a/lib")))
         assertFalse(plan.task("make_b").hasModuleDirectoryContaining(dir))

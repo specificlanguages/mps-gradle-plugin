@@ -94,10 +94,10 @@ internal class ModuleCycleMakeTaskPlan(
     val predecessors: List<String>,
     /** Whether the task loads a build solution, which the build solution make task makes and must run before it. */
     val runsAfterBuildSolutionMakeTask: Boolean,
-    private val moduleDirectories: List<File>,
+    private val moduleDirectories: ModuleDirectories,
 ) {
     /** Whether [directory] is in the directory of a module that the task makes or loads. */
-    fun hasModuleDirectoryContaining(directory: File): Boolean = moduleDirectories.any(directory::startsWith)
+    fun hasModuleDirectoryContaining(directory: File): Boolean = moduleDirectories.contains(directory)
 }
 
 /**
@@ -243,7 +243,7 @@ private fun planModuleCycleMakeTasks(
                 javaLevel = buildProject.javaLevel(),
                 predecessors = predecessors.map { it.gradleTaskName },
                 runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
-                moduleDirectories = (targets + loaded).map { it.moduleDirectory().toFile() },
+                moduleDirectories = ModuleDirectories(targets + loaded),
             )
         result.add(plan)
         targets.forEach { taskByModule[it.id()] = plan }
@@ -342,3 +342,15 @@ private fun checkOutputsOutsideSources(
 
 private fun BuildGeneratorOptions.toProtocol() =
     GeneratorOptions(strict(), parallelThreads(), inplace(), hideWarnings(), createStaticRefs())
+
+/**
+ * Canonical directories of MPS modules, to match directories such as `bundledDependencies` destinations against them.
+ */
+internal class ModuleDirectories(modules: Collection<ModuleDescriptor>) {
+    private val directories: List<File> = modules.map { it.moduleDirectory().toFile().canonicalFile }.distinct()
+
+    fun contains(directory: File): Boolean {
+        val canonical = directory.canonicalFile
+        return directories.any(canonical::startsWith)
+    }
+}
