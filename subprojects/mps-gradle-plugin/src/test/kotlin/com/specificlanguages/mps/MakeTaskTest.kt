@@ -496,4 +496,25 @@ class MakeTaskTest {
             buildVariant.artifacts.buildDependencies.getDependencies(null).map { it.name }.toSet(),
         )
     }
+
+    @Test
+    fun `MakeModuleCycle sets externalModuleIds while generateBuildScripts leaves them empty`(@TempDir workDir: File) {
+        val modules = TestModules(workDir)
+        val a = modules.solution("a", dependencies = listOf("ext-b", "ext-a"), usedLanguages = listOf("ext-lang"))
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(a)))
+
+        val project = pluginProject(workDir)
+        mpsBuilds(project).create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve("main.xml"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        assertEquals(listOf("ext-a", "ext-b", "ext-lang"), makeA.externalModuleIds.get())
+        assertEquals(emptyList<String>(), generateBuildScripts.externalModuleIds.get())
+    }
 }

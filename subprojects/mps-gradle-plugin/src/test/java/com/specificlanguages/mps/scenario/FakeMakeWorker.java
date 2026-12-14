@@ -20,49 +20,128 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * A make worker that stands in for MPS in tests of make tasks. For each module to make it writes {@code source_gen}
- * and {@code classes_gen} next to the module descriptor, and {@code test_gen} if the module has the tests facet, with a
- * digest of the module's model files. It fails if a module that the request loads but doesn't make has no
- * {@code classes_gen}, which MPS would need to load it. It finds the modules to make by the {@code uuid} attributes of
- * their descriptors, so it doesn't make generators, and fails if no loaded module has an ID of the request.
+ * and {@code classes_gen} next to the module descriptor (or under {@code generator/} for nested generators), and
+ * {@code test_gen} if the module has the tests facet, with a digest of the module's model files. It fails if a module
+ * that the request loads but doesn't make has no {@code classes_gen} (unless {@code compile="ext"}), if no loaded
+ * module has an ID of {@code moduleIds}, or if an ID in {@code externalModuleIds} is not among the loaded descriptors
+ * or packaged modules in {@code artifactRoots}.
  *
  * <p>The plugin loads it as the {@link MakeWorker} service of the {@code mpsMakeWorker} configuration. It runs in a
  * class loader without Kotlin, so it is written in Java.
  */
 public final class FakeMakeWorker implements MakeWorker {
-    /** The module ID in a descriptor: the first {@code uuid} attribute, which is that of the module element. */
     private static final Pattern MODULE_ID = Pattern.compile("uuid=\"([^\"]+)\"");
+
+    private record MakeTarget(Path descriptor, boolean generator) {}
 
     @Override
     public MakeResult make(WorkerIdentity identity, MakeRequest request) throws Exception {
         List<String> errors = new ArrayList<>();
         Set<String> missing = new LinkedHashSet<>(request.moduleIds());
-        List<Path> modulesToMake = new ArrayList<>();
+        Set<String> loadedIds = new LinkedHashSet<>();
+        List<MakeTarget> targets = new ArrayList<>();
         for (String file : request.descriptors()) {
             Path descriptor = Path.of(file);
             String content = Files.readString(descriptor);
-            Matcher id = MODULE_ID.matcher(content);
-            if (id.find() && missing.remove(id.group(1))) {
-                modulesToMake.add(descriptor);
-            } else if (content.contains("classes_gen") && !Files.isDirectory(descriptor.resolveSibling("classes_gen"))) {
+            List<String> ids = extractModuleIds(content);
+            loadedIds.addAll(ids);
+            String topId = ids.isEmpty() ? null : ids.get(0);
+            boolean topMade = topId != null && missing.remove(topId);
+            if (topMade) {
+                targets.add(new MakeTarget(descriptor, false));
+            } else if (!content.contains("compile=\"ext\"")
+                    && content.contains("${module}/classes_gen")
+                    && !isBuildSolution(descriptor)
+                    && !Files.isDirectory(descriptor.resolveSibling("classes_gen"))) {
                 errors.add("Module " + descriptor.getFileName() + " is loaded but was not made.");
             }
+            for (int i = 1; i < ids.size(); i++) {
+                if (missing.remove(ids.get(i))) {
+                    targets.add(new MakeTarget(descriptor, true));
+                }
+            }
         }
+        collectPackagedModuleIds(identity.artifactRoots(), loadedIds);
         for (String id : missing) errors.add("No module with the ID " + id + " is loaded.");
+        for (String externalId : request.externalModuleIds()) {
+            if (!loadedIds.contains(externalId)) {
+                errors.add("Required external module " + externalId + " is not loaded.");
+            }
+        }
         if (!errors.isEmpty()) return new MakeResult(errors);
 
-        for (Path module : modulesToMake) {
-            Path moduleDirectory = module.getParent();
-            String digest = digestOfModels(moduleDirectory);
-            write(moduleDirectory.resolve("source_gen/Generated.java"), "// models " + digest + "\n");
-            write(moduleDirectory.resolve("classes_gen/Generated.class"), digest);
-            if (Files.readString(module).contains("<facet type=\"tests\"")) {
+        for (MakeTarget target : targets) {
+            Path moduleDirectory = target.descriptor().getParent();
+            Path outputBase = target.generator() ? moduleDirectory.resolve("generator") : moduleDirectory;
+            String digest = digestOfModels(outputBase);
+            write(outputBase.resolve("source_gen/Generated.java"), "// models " + digest + "\n");
+            write(outputBase.resolve("classes_gen/Generated.class"), digest);
+            if (!target.generator() && Files.readString(target.descriptor()).contains("<facet type=\"tests\"")) {
                 write(moduleDirectory.resolve("test_gen/GeneratedTest.java"), "// models " + digest + "\n");
             }
         }
         return new MakeResult(List.of());
+    }
+
+    private static boolean isBuildSolution(Path descriptor) throws IOException {
+        Path models = descriptor.resolveSibling("models");
+        if (!Files.isDirectory(models)) return false;
+        try (Stream<Path> files = Files.walk(models)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".mps")).toList()) {
+                if (Files.readString(file).contains("jetbrains.mps.build")) return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> extractModuleIds(String content) {
+        List<String> ids = new ArrayList<>();
+        Matcher matcher = MODULE_ID.matcher(content);
+        while (matcher.find()) ids.add(matcher.group(1));
+        return ids;
+    }
+
+    private static void collectPackagedModuleIds(List<String> artifactRoots, Set<String> loadedIds) throws IOException {
+        for (String rootPath : artifactRoots) {
+            Path root = Path.of(rootPath);
+            if (!Files.isDirectory(root)) continue;
+            try (Stream<Path> files = Files.walk(root)) {
+                for (Path path : files.filter(Files::isRegularFile).toList()) {
+                    String name = path.getFileName().toString();
+                    if (isDescriptorName(name)) {
+                        loadedIds.addAll(extractModuleIds(Files.readString(path)));
+                    } else if (name.endsWith(".jar")) {
+                        collectPackagedModuleIdsFromJar(path, loadedIds);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void collectPackagedModuleIdsFromJar(Path jarPath, Set<String> loadedIds) throws IOException {
+        try (ZipFile zip = new ZipFile(jarPath.toFile())) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (!entry.isDirectory() && isDescriptorName(entry.getName())) {
+                    String content = new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+                    loadedIds.addAll(extractModuleIds(content));
+                }
+            }
+        }
+    }
+
+    private static boolean isDescriptorName(String name) {
+        return name.endsWith(".msd")
+                || name.endsWith(".mpl")
+                || name.endsWith(".devkit")
+                || name.equals("module.xml")
+                || name.endsWith("/module.xml");
     }
 
     @Override

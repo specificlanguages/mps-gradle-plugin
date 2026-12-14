@@ -41,6 +41,7 @@ public abstract class com/specificlanguages/mps/MakeTask : org/gradle/api/Defaul
 	public abstract fun getArtifactRoots ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getDependencyOutputs ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getDependencySources ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getExternalModuleIds ()Lorg/gradle/api/provider/ListProperty;
 	protected abstract fun getFileSystemOperations ()Lorg/gradle/api/file/FileSystemOperations;
 	public abstract fun getJavaLauncher ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxHeapSize ()Lorg/gradle/api/provider/Property;

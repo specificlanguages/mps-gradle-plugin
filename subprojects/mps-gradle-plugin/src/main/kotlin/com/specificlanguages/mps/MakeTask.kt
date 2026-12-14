@@ -68,6 +68,12 @@ abstract class MakeTask : DefaultTask() {
     @get:Input abstract val moduleIds: ListProperty<String>
 
     /**
+     * IDs of external modules that the task needs MPS to have loaded, checked when the task runs. Set by the plugin on
+     * [MakeModuleCycle] tasks.
+     */
+    @get:Input abstract val externalModuleIds: ListProperty<String>
+
+    /**
      * Model roots and Java libraries of the modules to make, without the directories that MPS writes. Set by the
      * plugin.
      */
@@ -180,6 +186,7 @@ abstract class MakeTask : DefaultTask() {
             MakeRequest(
                 /* descriptors = */ descriptors.map { it.absolutePath },
                 /* moduleIds = */ ids,
+                /* externalModuleIds = */ externalModuleIds.get(),
                 /* generatorOptions = */ generatorOptions,
                 /* javaLevel = */ javaLevel,
             )

@@ -21,9 +21,14 @@ import jetbrains.mps.messages.MessageKind;
 import jetbrains.mps.progress.EmptyProgressMonitor;
 import jetbrains.mps.project.AbstractModule;
 import jetbrains.mps.project.Project;
+import jetbrains.mps.project.structure.modules.DevkitDescriptor;
+import jetbrains.mps.project.structure.modules.GeneratorDescriptor;
+import jetbrains.mps.project.structure.modules.LanguageDescriptor;
+import jetbrains.mps.project.structure.modules.ModuleDescriptor;
 import jetbrains.mps.smodel.Language;
 import jetbrains.mps.smodel.MPSModuleRepository;
 import jetbrains.mps.smodel.ModelAccessHelper;
+import jetbrains.mps.smodel.adapter.ids.SLanguageId;
 import jetbrains.mps.smodel.language.LanguageRegistry;
 import jetbrains.mps.smodel.resources.ModelsToResources;
 import jetbrains.mps.tool.environment.Environment;
@@ -34,7 +39,11 @@ import jetbrains.mps.vfs.IFileSystem;
 import jetbrains.mps.vfs.VFSManager;
 import org.jetbrains.mps.openapi.language.SLanguage;
 import org.jetbrains.mps.openapi.model.SModel;
+import org.jetbrains.mps.openapi.module.SDependency;
 import org.jetbrains.mps.openapi.module.SModule;
+import org.jetbrains.mps.openapi.module.SModuleId;
+import org.jetbrains.mps.openapi.module.SModuleReference;
+import org.jetbrains.mps.openapi.persistence.PersistenceFacade;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -42,6 +51,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -83,6 +93,8 @@ final class MakeRequestRunner {
     private void make(Project project) {
         ModelAccessHelper modelAccess = new ModelAccessHelper(project.getModelAccess());
         List<SModule> modules = modelAccess.runReadAction(() -> modulesToMake(project));
+        if (!errors.isEmpty()) return;
+        modelAccess.runReadAction(() -> checkExternalModules(project));
         if (!errors.isEmpty()) return;
         String missingRuntime = modelAccess.runReadAction(() -> findLanguageWithoutRuntime(modules));
         if (missingRuntime != null) {
@@ -150,6 +162,103 @@ final class MakeRequestRunner {
             }
             return null;
         });
+    }
+
+    /**
+     * Checks that every required external module ID in the request is present in the MPS repository (or registered
+     * as a deployed language). Must run in a read action.
+     */
+    private void checkExternalModules(Project project) {
+        if (request.externalModuleIds().isEmpty()) return;
+        MPSModuleRepository repository = component(env, MPSModuleRepository.class);
+        LanguageRegistry registry = LanguageRegistry.getInstance(repository);
+        for (String id : request.externalModuleIds()) {
+            SModuleId moduleId = parseModuleId(id);
+            if (moduleId != null && repository.getModule(moduleId) != null) continue;
+            if (isRegisteredLanguage(registry, id)) continue;
+            String nameHint = findModuleNameHint(project, id);
+            String label = nameHint != null ? nameHint + " (" + id + ")" : id;
+            errors.add("Required external module " + label + " is not loaded. "
+                    + "Check that the Gradle project or external library providing it is declared as a dependency and published.");
+        }
+    }
+
+    private static @Nullable SModuleId parseModuleId(String id) {
+        if (id.isEmpty()) return null;
+        try {
+            return PersistenceFacade.getInstance().createModuleId(id);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isRegisteredLanguage(LanguageRegistry registry, String id) {
+        try {
+            return registry.getLanguage(new SLanguageId(UUID.fromString(id))) != null;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private static @Nullable String findModuleNameHint(Project project, String id) {
+        for (SModule module : project.getProjectModulesWithGenerators()) {
+            for (SDependency dep : module.getDeclaredDependencies()) {
+                String hint = hintFromReference(dep.getTargetModule(), id);
+                if (hint != null) return hint;
+            }
+            for (SLanguage lang : module.getUsedLanguages()) {
+                String hint = hintFromLanguage(lang, id);
+                if (hint != null) return hint;
+            }
+            if (!(module instanceof AbstractModule abstractModule)) continue;
+            ModuleDescriptor descriptor = abstractModule.getModuleDescriptor();
+            if (descriptor == null) continue;
+            String descriptorHint = findHintInDescriptor(descriptor, id);
+            if (descriptorHint != null) return descriptorHint;
+        }
+        return null;
+    }
+
+    private static @Nullable String findHintInDescriptor(ModuleDescriptor descriptor, String id) {
+        for (SLanguage lang : descriptor.getLanguageVersions().keySet()) {
+            String hint = hintFromLanguage(lang, id);
+            if (hint != null) return hint;
+        }
+        List<SModuleReference> refs = new ArrayList<>();
+        refs.addAll(descriptor.getUsedDevkits());
+        refs.addAll(descriptor.getDependencyVersions().keySet());
+        if (descriptor instanceof LanguageDescriptor ld) {
+            refs.addAll(ld.getExtendedLanguages());
+            refs.addAll(ld.getRuntimeModules());
+        } else if (descriptor instanceof GeneratorDescriptor gd) {
+            refs.addAll(gd.getDepGenerators());
+        } else if (descriptor instanceof DevkitDescriptor dd) {
+            refs.addAll(dd.getExtendedDevkits());
+            refs.addAll(dd.getExportedLanguages());
+            refs.addAll(dd.getExportedSolutions());
+        }
+        for (SModuleReference ref : refs) {
+            String hint = hintFromReference(ref, id);
+            if (hint != null) return hint;
+        }
+        return null;
+    }
+
+    private static @Nullable String hintFromLanguage(SLanguage language, String id) {
+        SModuleReference ref = language.getSourceModuleReference();
+        if (ref == null) return null;
+        String fromRef = hintFromReference(ref, id);
+        if (fromRef != null) return fromRef;
+        SModuleId moduleId = ref.getModuleId();
+        return moduleId != null && id.equals(moduleId.toString()) ? language.getQualifiedName() : null;
+    }
+
+    private static @Nullable String hintFromReference(@Nullable SModuleReference ref, String id) {
+        if (ref == null) return null;
+        SModuleId moduleId = ref.getModuleId();
+        if (moduleId == null || !id.equals(moduleId.toString())) return null;
+        String name = ref.getModuleName();
+        return name != null && !name.isEmpty() ? name : null;
     }
 
     /**

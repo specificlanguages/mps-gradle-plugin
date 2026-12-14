@@ -1,9 +1,11 @@
 package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.make.TestModules
+import com.specificlanguages.mps.scenario.FakeMps
 import java.io.File
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
+import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
@@ -135,6 +137,48 @@ class CrossProjectVariantsTest {
             hasItem("dependencyOutputs=[b/lib/classes_gen, b/lib/models, b/lib/source_gen, b/lib/source_gen.caches]"),
         )
         assertThat(inputsLines, hasItem("artifactRoots=[a/build/dependencies, c/build/artifacts/cLibs]"))
+    }
+
+    @Test
+    fun `make task fails at execution time when a required external module is not loaded`() {
+        val modules = TestModules(projectDir)
+        val a = modules.solution("a", dependencies = listOf("missing-ext-id"))
+        val buildSol = modules.buildSolution(buildProjects = mapOf("main" to listOf(a)))
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.MainBuild
+
+                plugins {
+                    `java-base`
+                    id("com.specificlanguages.mps")
+                }
+
+                dependencies {
+                    mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))
+                }
+
+                mpsDefaults {
+                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
+                    javaLauncher = javaToolchains.launcherFor { }
+                }
+
+                mpsBuilds {
+                    create<MainBuild>("main") {
+                        buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir).invariantSeparatorsPath}")
+                        buildFile = file("main.xml")
+                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                    }
+                }
+
+                mpsDefaults.makeModulesSeparately()
+                """
+                    .trimIndent()
+            )
+
+        val result = runner(":make_a").buildAndFail()
+        assertThat(result.output, containsString("missing-ext-id"))
     }
 
     private fun runner(vararg arguments: String): GradleRunner =
