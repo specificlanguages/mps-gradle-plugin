@@ -204,7 +204,10 @@ internal class CacheScenarioBuilder {
             }
         }
 
-        private fun isMakeTask(path: String) = path.startsWith(":make_") || path == ":generateBuildScripts"
+        private fun isMakeTask(path: String): Boolean {
+            val name = path.substringAfterLast(':')
+            return name.startsWith("make_") || name == "generateBuildScripts"
+        }
     }
 }
 

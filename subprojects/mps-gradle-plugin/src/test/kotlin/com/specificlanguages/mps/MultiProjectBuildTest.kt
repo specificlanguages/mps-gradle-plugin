@@ -110,6 +110,132 @@ class MultiProjectBuildTest {
         )
     }
 
+    @Test
+    fun `opted-in dependent project builds against opted-in project make tasks cleanly and incrementally`(
+        @TempDir workDir: File
+    ) {
+        TEST_PROJECTS_DIR.copyRecursively(workDir)
+        val rootDir = workDir.resolve("multi-project")
+        writeGradleProperties(rootDir)
+        workDir.resolve("mps-json/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+
+        val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+        assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        assertNull(generateScripts.task(":mps-json:make_com.specificlanguages.json"))
+        assertNull(generateScripts.task(":mps-json:assembleMain"))
+
+        val generateMainResult = runner(rootDir, ":mps-to-json-exporter:generateMain").build()
+        assertEquals(TaskOutcome.SUCCESS, generateMainResult.task(":mps-json:make_com.specificlanguages.json")?.outcome)
+        assertNull(generateMainResult.task(":mps-json:make_com.specificlanguages.json.build.common"))
+        assertNull(generateMainResult.task(":mps-json:assembleMain"))
+        assertNull(generateMainResult.task(":mps-to-json-exporter:antGenerateMain"))
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            generateMainResult.task(":mps-to-json-exporter:make_com.specificlanguages.model2json.generator")?.outcome,
+        )
+
+        workDir
+            .resolve("mps-json/languages/com.specificlanguages.json/models/com.specificlanguages.json.editor.mps")
+            .appendText("\n")
+        val incrementalResult = runner(rootDir, ":mps-to-json-exporter:generateMain").build()
+        assertEquals(TaskOutcome.SUCCESS, incrementalResult.task(":mps-json:make_com.specificlanguages.json")?.outcome)
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            incrementalResult.task(":mps-to-json-exporter:make_com.specificlanguages.model2json.generator")?.outcome,
+        )
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            incrementalResult
+                .task(":mps-to-json-exporter:make_com.specificlanguages.metamodel2jsonschema.generator")
+                ?.outcome,
+        )
+        assertEquals(
+            TaskOutcome.UP_TO_DATE,
+            incrementalResult.task(":mps-to-json-exporter:make_com.specificlanguages.model2json")?.outcome,
+        )
+        assertEquals(
+            TaskOutcome.UP_TO_DATE,
+            incrementalResult.task(":mps-to-json-exporter:make_com.specificlanguages.metamodel2java")?.outcome,
+        )
+        assertEquals(
+            TaskOutcome.UP_TO_DATE,
+            incrementalResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome,
+        )
+        assertNull(incrementalResult.task(":mps-json:assembleMain"))
+
+        val assembleResult = runner(rootDir, ":mps-to-json-exporter:assemble").build()
+        assertNull(assembleResult.task(":mps-json:zip"))
+        assertEquals(TaskOutcome.SUCCESS, assembleResult.task(":mps-to-json-exporter:assembleMain")?.outcome)
+        assertFalse(
+            workDir.resolve("mps-to-json-exporter/build/dependencies/com.specificlanguages.json").exists(),
+            "the project dependency should not be extracted",
+        )
+
+        val zipFile = workDir.resolve("mps-to-json-exporter/build/distributions/mps-to-json-exporter-1.0.0-test.zip")
+        val jarNames =
+            ZipFile(zipFile).use { zip ->
+                zip.entries()
+                    .asSequence()
+                    .map { it.name }
+                    .filter { it.endsWith(".jar") }
+                    .map { it.substringAfterLast("/") }
+                    .toSet()
+            }
+        assertThat(jarNames, hasItem(containsString("com.specificlanguages.model2json")))
+    }
+
+    @Test
+    fun `opted-in dependent project fails in MPS when an external module is not published`(@TempDir workDir: File) {
+        TEST_PROJECTS_DIR.copyRecursively(workDir)
+        val rootDir = workDir.resolve("multi-project")
+        writeGradleProperties(rootDir)
+        workDir
+            .resolve("mps-json/build.gradle.kts")
+            .appendText(
+                "\n" +
+                    """
+                    mpsBuilds.named<com.specificlanguages.mps.MainBuild>("main") { published = false }
+                    mpsDefaults.makeModulesSeparately()
+                    """
+                        .trimIndent() +
+                    "\n"
+            )
+        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+        val exporterLangDescriptor =
+            workDir.resolve(
+                "mps-to-json-exporter/languages/com.specificlanguages.model2json/com.specificlanguages.model2json.mpl"
+            )
+        exporterLangDescriptor.writeText(
+            exporterLangDescriptor
+                .readText()
+                .replace(
+                    """<dependency reexport="false">f3f42ddf-d692-4c29-90fb-7360196f01ab(com.specificlanguages.json)</dependency>""",
+                    """
+                    <dependency reexport="false">f3f42ddf-d692-4c29-90fb-7360196f01ab(com.specificlanguages.json)</dependency>
+                            <dependency reexport="false">c1111111-1111-1111-1111-111111111111(com.example.missing.solution)</dependency>
+                    """
+                        .trimIndent(),
+                )
+        )
+
+        val result =
+            runner(rootDir, ":mps-to-json-exporter:make_com.specificlanguages.model2json.generator").buildAndFail()
+
+        assertThat(
+            result.output,
+            containsString(
+                "Required external module com.specificlanguages.json (f3f42ddf-d692-4c29-90fb-7360196f01ab) is not loaded."
+            ),
+        )
+        assertThat(
+            result.output,
+            containsString(
+                "Required external module com.example.missing.solution (c1111111-1111-1111-1111-111111111111) is not loaded."
+            ),
+        )
+    }
+
     private fun runner(projectDir: File, vararg arguments: String): GradleRunner =
         GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 
