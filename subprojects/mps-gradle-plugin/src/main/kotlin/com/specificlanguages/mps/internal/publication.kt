@@ -83,9 +83,9 @@ private fun Project.registerMpsComponent(
     softwareComponentFactory: SoftwareComponentFactory,
 ) {
     val mpsComponent = softwareComponentFactory.adhoc("mps")
-    val unpublished = setOf(ARTIFACT_DIRECTORIES_VARIANT, BUILD_SOLUTIONS_VARIANT)
+    val primaryVariantName = apiElements.name
     mpsComponent.addVariantsFromConfiguration(apiElements.get()) {
-        if (configurationVariant.name in unpublished) {
+        if (configurationVariant.name != primaryVariantName) {
             skip()
         } else {
             mapToMavenScope("compile")
