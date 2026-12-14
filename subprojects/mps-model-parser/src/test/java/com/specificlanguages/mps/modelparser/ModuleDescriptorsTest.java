@@ -131,6 +131,20 @@ class ModuleDescriptorsTest {
     }
 
     @Test
+    void fallsBackToGeneratorUidForOldStyleGeneratorNames() {
+        Path file = PROJECT.resolve("languages/l/l.mpl");
+        List<ModuleDescriptor> modules = parseAll(file, """
+                <language namespace="l" uuid="11111111-1111-1111-1111-111111111111">
+                  <generators>
+                    <generator name="main" generatorUID="l#12345" uuid="22222222-2222-2222-2222-222222222222" />
+                  </generators>
+                </language>
+                """);
+
+        assertEquals("l#12345", modules.get(1).name());
+    }
+
+    @Test
     void readsTheOutputDirectoriesOfAGeneratorOutsideTheGeneratorDirectory() {
         Path file = PROJECT.resolve("languages/l/l.mpl");
         String content = """

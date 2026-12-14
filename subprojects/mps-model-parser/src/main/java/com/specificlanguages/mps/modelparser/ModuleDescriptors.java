@@ -132,14 +132,14 @@ public final class ModuleDescriptors {
         ModuleId id = new ModuleId(element.getAttribute("uuid"));
         List<ModuleDescriptor> generators = Xml.grandchildElements(element, "generators", "generator").stream()
                 .map(generator -> {
-                    String namespace = generator.getAttribute("namespace");
-                    return readModule(
-                            generator,
-                            file,
-                            ModuleKind.GENERATOR,
-                            namespace.isEmpty() ? generator.getAttribute("name") : namespace,
-                            id,
-                            List.of());
+                    String name = generator.getAttribute("namespace");
+                    if (name.isEmpty()) {
+                        name = generator.getAttribute("generatorUID");
+                    }
+                    if (name.isEmpty()) {
+                        name = generator.getAttribute("name");
+                    }
+                    return readModule(generator, file, ModuleKind.GENERATOR, name, id, List.of());
                 })
                 .toList();
         List<ModuleDescriptor> result = new ArrayList<>(1 + generators.size());
