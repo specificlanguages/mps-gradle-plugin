@@ -52,7 +52,7 @@ internal fun registerBuildSolutionsVariant(
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_BUILD_SOLUTIONS)
             artifacts.addAllLater(
                 plan.map { plan ->
-                    plan.buildSolutionMakeTask.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
+                    plan.buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
                         SourceArtifact(file, bundledDependencies)
                     }
                 }

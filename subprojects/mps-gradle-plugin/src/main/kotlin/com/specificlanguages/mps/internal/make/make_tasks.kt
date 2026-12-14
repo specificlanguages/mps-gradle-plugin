@@ -102,7 +102,7 @@ private fun Project.registerGenerateBuildScriptsTask(
                 doNotTrackState("The Ant build scripts are declared only after mpsDefaults.makeModulesSeparately()")
             }
 
-            val files = plan.map { it.buildSolutionMakeTask.files }
+            val files = plan.map { it.buildSolutionPlan.files }
             buildSolutionDescriptors.from(files.map { it.moduleDescriptors })
             modulesToLoad.from(files.map { it.modulesToLoad }, otherProjects.map { it.filter(::isModuleDescriptor) })
             outputDirectories.from(files.map { it.outputDirectories })
@@ -168,42 +168,41 @@ private fun registerMakeTasks(
     bundledDependencies: Collection<BundledDependency>,
 ): Map<String, List<TaskProvider<MakeModuleCycle>>> {
     val sources = SourceFileCollections(objects)
-    val buildSolutionFiles = plan.buildSolutionMakeTask.files
+    val buildSolutionFiles = plan.buildSolutionPlan.files
     generateBuildScriptsTask.configure {
         buildModuleDescriptors.from(buildSolutionFiles.buildModuleDescriptors)
         antBuildScripts.from(buildSolutionFiles.antBuildScripts)
         declareInputs(buildSolutionFiles, sources)
     }
     val registered =
-        plan.moduleCycleMakeTasks.map { makeTask ->
-            makeTask to
-                tasks.register(makeTask.name, MakeModuleCycle::class.java) {
+        plan.moduleCyclePlans.map { plan ->
+            plan to
+                tasks.register(plan.gradleTaskName, MakeModuleCycle::class.java) {
                     group = MODULE_CYCLE_MAKE_TASK_GROUP
-                    description = "Generates and compiles ${makeTask.moduleNames.joinToString()}."
+                    description = "Generates and compiles ${plan.moduleNames.joinToString()}."
 
-                    moduleDescriptors.from(makeTask.files.moduleDescriptors)
-                    modulesToLoad.from(makeTask.files.modulesToLoad)
-                    outputDirectories.from(makeTask.files.outputDirectories)
-                    declareInputs(makeTask.files, sources)
-                    generatorOptions.set(makeTask.generatorOptions)
-                    javaLevel.set(makeTask.javaLevel)
+                    moduleDescriptors.from(plan.files.moduleDescriptors)
+                    modulesToLoad.from(plan.files.modulesToLoad)
+                    outputDirectories.from(plan.files.outputDirectories)
+                    declareInputs(plan.files, sources)
+                    generatorOptions.set(plan.generatorOptions)
+                    javaLevel.set(plan.javaLevel)
 
-                    dependsOn(makeTask.predecessors)
-                    if (makeTask.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
+                    dependsOn(plan.predecessors)
+                    if (plan.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
                     dependsOn(
                         Callable {
                             bundledDependencies
                                 .filter { dependency ->
-                                    dependency.destinationDir.orNull
-                                        ?.asFile
-                                        ?.let(makeTask::hasModuleDirectoryContaining) ?: false
+                                    dependency.destinationDir.orNull?.asFile?.let(plan::hasModuleDirectoryContaining)
+                                        ?: false
                                 }
                                 .map { it.resolveTask }
                         }
                     )
                 }
         }
-    return registered.groupBy({ it.first.buildName }, { it.second })
+    return registered.groupBy({ it.first.mpsBuildName }, { it.second })
 }
 
 /** Declares the source inputs of [files] and the outputs of the modules that the make task loads. */

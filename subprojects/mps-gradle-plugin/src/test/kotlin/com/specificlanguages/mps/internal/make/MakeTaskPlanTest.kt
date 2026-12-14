@@ -30,9 +30,9 @@ class MakeTaskPlanTest {
         return planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
     }
 
-    private fun MakeTaskPlan.task(name: String) = moduleCycleMakeTasks.single { it.name == name }
+    private fun MakeTaskPlan.task(name: String) = moduleCyclePlans.single { it.gradleTaskName == name }
 
-    private fun MakeTaskPlan.taskNames() = moduleCycleMakeTasks.map { it.name }
+    private fun MakeTaskPlan.taskNames() = moduleCyclePlans.map { it.gradleTaskName }
 
     private fun List<File>.names() = map { it.nameWithoutExtension }
 
@@ -62,7 +62,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf("make_l", "make_a", "make_t"), plan.taskNames())
         assertEquals(
             listOf("build.xml", "tests.xml"),
-            plan.buildSolutionMakeTask.files.antBuildScripts.map { it.relativeTo(projectDir).path }.sorted(),
+            plan.buildSolutionPlan.files.antBuildScripts.map { it.relativeTo(projectDir).path }.sorted(),
         )
         assertEquals(emptyMap<File, Int>(), reads.filterValues { it > 1 })
     }
@@ -83,7 +83,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf("make_x"), plan.task("make_a_cycle").predecessors)
         assertEquals(setOf("make_a_cycle", "make_x"), plan.task("make_c").predecessors.toSet())
         assertEquals(setOf("a", "b", "x"), plan.task("make_c").files.modulesToLoad.names().toSet())
-        assertEquals("main", plan.task("make_c").buildName)
+        assertEquals("main", plan.task("make_c").mpsBuildName)
     }
 
     @Test
@@ -165,7 +165,7 @@ class MakeTaskPlanTest {
         assertFalse(plan.task("make_lang").runsAfterBuildSolutionMakeTask)
         assertTrue(plan.task("make_user").runsAfterBuildSolutionMakeTask)
 
-        val files = plan.buildSolutionMakeTask.files
+        val files = plan.buildSolutionPlan.files
         assertEquals(listOf("build"), files.moduleDescriptors.names())
         assertEquals(listOf("lang"), files.modulesToLoad.names())
         assertEquals(listOf(ModuleId("lang"), ModuleId("lang-generator")), files.dependencySources.map { it.moduleId })
@@ -185,7 +185,7 @@ class MakeTaskPlanTest {
             )
         val builds = modules.builds(buildSolution, "main", "tests")
 
-        val exports = planMakeTasks(builds, emptyMap()).buildSolutionMakeTask.exports(listOf(buildSolution))
+        val exports = planMakeTasks(builds, emptyMap()).buildSolutionPlan.exports(listOf(buildSolution))
 
         assertEquals(
             listOf("build/build.msd", "a/a.msd", "build/models", "a/models"),
@@ -199,7 +199,7 @@ class MakeTaskPlanTest {
 
         assertEquals(
             emptyList<File>(),
-            planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()).buildSolutionMakeTask.exports(emptyList()),
+            planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()).buildSolutionPlan.exports(emptyList()),
         )
     }
 
@@ -264,8 +264,8 @@ class MakeTaskPlanTest {
 
         val plan = planMakeTasks(builds, emptyMap())
 
-        assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionMakeTask.files.moduleDescriptors)
-        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionPlan.files.moduleDescriptors)
+        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
         assertThat(e.message, containsString("Build solution of MPS build main not found"))
     }
 
@@ -291,8 +291,8 @@ class MakeTaskPlanTest {
 
         val plan = planMakeTasks(listOf(ResolvedMpsBuild("main", buildSolution, null)), emptyMap())
 
-        assertEquals(listOf(buildSolution), plan.buildSolutionMakeTask.files.moduleDescriptors)
-        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        assertEquals(listOf(buildSolution), plan.buildSolutionPlan.files.moduleDescriptors)
+        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
         assertThat(e.message, containsString("MPS build main has no buildFile"))
     }
 
@@ -317,7 +317,7 @@ class MakeTaskPlanTest {
     fun `fails when a model root contains a directory that MPS writes`() {
         val plan = plan(modules.solution("a", modelRoot = "."))
 
-        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
 
         assertThat(e.message, containsString("a model root or Java library of module a, contains"))
         assertThat(e.message, containsString("which MPS writes for module a"))
@@ -363,14 +363,14 @@ class MakeTaskPlanTest {
         val a = modules.solution("a")
         val library =
             assertThrows<GradleException> {
-                plan(a, modules.solution("b", javaLibraries = listOf("../a"))).moduleCycleMakeTasks
+                plan(a, modules.solution("b", javaLibraries = listOf("../a"))).moduleCyclePlans
             }
         assertThat(library.message, containsString("a model root or Java library of module b, contains"))
         assertThat(library.message, containsString("which MPS writes for module a"))
 
         val modelRoot =
             assertThrows<GradleException> {
-                plan(a, modules.solution("c", modelRoot = "../a")).moduleCycleMakeTasks
+                plan(a, modules.solution("c", modelRoot = "../a")).moduleCyclePlans
             }
         assertThat(modelRoot.message, containsString("of module c, contains"))
     }
@@ -386,14 +386,14 @@ class MakeTaskPlanTest {
     fun `fails when a model root is a directory that MPS writes`() {
         val plan = plan(modules.solution("a", modelRoot = "source_gen"))
 
-        val e = assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
 
         assertThat(e.message, containsString("which MPS writes for module a"))
     }
 
     private fun assertPlanningFails(builds: List<ResolvedMpsBuild>): GradleException =
-        assertThrows<GradleException> { planMakeTasks(builds, emptyMap()).moduleCycleMakeTasks }
+        assertThrows<GradleException> { planMakeTasks(builds, emptyMap()).moduleCyclePlans }
 
     private fun assertPlanningFails(plan: MakeTaskPlan): GradleException =
-        assertThrows<GradleException> { plan.moduleCycleMakeTasks }
+        assertThrows<GradleException> { plan.moduleCyclePlans }
 }

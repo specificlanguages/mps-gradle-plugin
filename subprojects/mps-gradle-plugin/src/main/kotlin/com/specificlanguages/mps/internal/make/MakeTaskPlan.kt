@@ -38,14 +38,14 @@ internal fun resolvedMpsBuilds(mpsBuilds: Collection<MpsBuild>): List<ResolvedMp
  */
 internal class MakeTaskPlan(
     /** The build solution make task, `generateBuildScripts`. */
-    val buildSolutionMakeTask: BuildSolutionMakeTaskPlan,
-    moduleCycleMakeTasks: () -> List<ModuleCycleMakeTaskPlan>,
+    val buildSolutionPlan: BuildSolutionMakeTaskPlan,
+    moduleCyclePlans: () -> List<ModuleCycleMakeTaskPlan>,
 ) {
     /**
      * The module cycle make tasks, dependencies first. Planned when first queried, because planning them fails on MPS
      * builds that Gradle projects without `makeModulesSeparately()` may have, such as one without a `buildFile`.
      */
-    val moduleCycleMakeTasks: List<ModuleCycleMakeTaskPlan> by lazy(moduleCycleMakeTasks)
+    val moduleCyclePlans: List<ModuleCycleMakeTaskPlan> by lazy(moduleCyclePlans)
 }
 
 /**
@@ -80,9 +80,9 @@ internal class BuildSolutionMakeTaskPlan(
 /** A module cycle make task: makes one module, or the modules of one module cycle. */
 internal class ModuleCycleMakeTaskPlan(
     /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
-    val name: String,
+    val gradleTaskName: String,
     /** The name of the MPS build that lists the modules. */
-    val buildName: String,
+    val mpsBuildName: String,
     /** The names of the modules to make, sorted. */
     val moduleNames: List<String>,
     val files: MakeTaskFiles,
@@ -234,13 +234,13 @@ private fun planModuleCycleMakeTasks(
         val buildProject = buildProjects.getValue(buildName)
         val plan =
             ModuleCycleMakeTaskPlan(
-                name = makeTaskName(targets),
-                buildName = buildName,
+                gradleTaskName = makeTaskName(targets),
+                mpsBuildName = buildName,
                 moduleNames = targets.map { it.name() },
                 files = makeTaskFiles(graph.withGenerators(targets), graph.withGenerators(loaded)),
                 generatorOptions = buildProject.generatorOptions()?.toProtocol() ?: GeneratorOptions.DEFAULTS,
                 javaLevel = buildProject.javaLevel(),
-                predecessors = predecessors.map { it.name },
+                predecessors = predecessors.map { it.gradleTaskName },
                 runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
                 moduleDirectories = (targets + loaded).map { it.moduleDirectory().toFile() },
             )
