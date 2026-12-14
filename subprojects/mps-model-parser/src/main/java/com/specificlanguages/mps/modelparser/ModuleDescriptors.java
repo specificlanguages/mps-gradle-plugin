@@ -219,7 +219,7 @@ public final class ModuleDescriptors {
         String outputPath = element.hasAttribute("generatorOutputPath")
                 ? element.getAttribute("generatorOutputPath")
                 : defaultOutputPath;
-        Path outputRoot = outputPath.isBlank() ? null : expand(outputPath, moduleDirectory);
+        Path outputRoot = outputPath.isBlank() ? null : expandInModule(outputPath, moduleDirectory);
 
         List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
         JavaFacet javaFacet = null;
@@ -318,7 +318,7 @@ public final class ModuleDescriptors {
         for (Element classes : Xml.childElements(javaFacet, "classes")) {
             if (Boolean.parseBoolean(classes.getAttribute("generated"))) {
                 String path = classes.getAttribute("path");
-                return path.isEmpty() ? null : expand(path, moduleDirectory);
+                return path.isEmpty() ? null : expandInModule(path, moduleDirectory);
             }
         }
         return null;

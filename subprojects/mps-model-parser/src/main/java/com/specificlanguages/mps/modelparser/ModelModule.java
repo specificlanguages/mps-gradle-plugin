@@ -46,8 +46,8 @@ public sealed interface ModelModule extends ModuleDescriptor permits Language, G
     /**
      * The directory that MPS generates sources into ({@code generatorOutputPath}), with {@code ${module}} expanded; by
      * default {@code ${module}/generator/source_gen} for a generator and {@code ${module}/source_gen} for a language or
-     * solution. Null if the attribute is blank. MPS keeps generation caches in a sibling directory with the suffix
-     * {@code .caches}.
+     * solution. Null if the attribute is blank or if the path uses a path variable other than {@code ${module}}. MPS
+     * keeps generation caches in a sibling directory with the suffix {@code .caches}.
      */
     @Nullable Path outputRoot();
 

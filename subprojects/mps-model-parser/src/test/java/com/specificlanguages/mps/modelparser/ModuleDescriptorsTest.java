@@ -245,6 +245,25 @@ class ModuleDescriptorsTest {
     }
 
     @Test
+    void ignoresOutputRootAndClassesDirectoryUnderOtherPathVariables() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        Solution solution = assertInstanceOf(
+                Solution.class,
+                parse(file, """
+                <solution name="s" uuid="u" generatorOutputPath="${other}/source_gen">
+                  <facets>
+                    <facet type="java" compile="mps">
+                      <classes generated="true" path="${other}/classes_gen" />
+                    </facet>
+                  </facets>
+                </solution>
+                """));
+
+        assertNull(solution.outputRoot());
+        assertNull(Objects.requireNonNull(solution.javaFacet()).classesDirectory());
+    }
+
+    @Test
     void readsASolution() {
         Path file = PROJECT.resolve("solutions/s/s.msd");
         String content = """

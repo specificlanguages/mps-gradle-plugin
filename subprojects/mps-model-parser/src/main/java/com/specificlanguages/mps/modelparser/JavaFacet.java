@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param classesDirectory the path of the first {@code classes} entry marked {@code generated="true"}, with
  *     {@code ${module}} expanded, or {@code ${module}/classes_gen} for a facet without attributes and children, as MPS
- *     does; null if there is neither
+ *     does; null if there is neither or if the path uses a path variable other than {@code ${module}}
  * @param libraries jars and directories of the {@code <library>} entries; paths that start with a path variable other
  *     than {@code ${module}} are left out
  */
