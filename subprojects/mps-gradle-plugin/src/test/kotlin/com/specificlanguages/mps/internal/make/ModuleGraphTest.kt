@@ -352,6 +352,27 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `a file-per-root model directly at a model root counts`() {
+        val user = modules.solution("user", "1")
+        dir.resolve("user/models/.model").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                <model ref="r:user.main(user.main)" content="header">
+                  <persistence version="9" />
+                  <languages><devkit ref="kit(kit)" /></languages>
+                </model>
+                """
+                    .trimIndent()
+            )
+        }
+        val kit = modules.devkit("kit", "kit")
+        val graph = graph(user, kit)
+
+        assertEquals(listOf(kit), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+    }
+
+    @Test
     fun `binary models fail`() {
         val user = modules.solution("user", "1")
         val binary = dir.resolve("user/models/user.main.mpb")

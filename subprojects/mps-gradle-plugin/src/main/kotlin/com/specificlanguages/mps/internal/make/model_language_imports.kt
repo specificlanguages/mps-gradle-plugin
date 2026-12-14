@@ -44,7 +44,7 @@ private fun readModelLanguageImports(modelRoots: Map<ModuleId, List<String>>): M
         .mapValues { (_, roots) ->
             val languages = sortedSetOf<ModuleId>()
             val devKits = sortedSetOf<ModuleId>()
-            for (file in roots.asSequence().flatMap { modelFiles(File(it)) }) {
+            for (file in roots.flatMap { modelFiles(File(it)) }) {
                 val used = ModelXmlParser.readLanguageImports(file.toPath())
                 languages.addAll(used.languages())
                 devKits.addAll(used.devKits())
@@ -54,19 +54,24 @@ private fun readModelLanguageImports(modelRoots: Map<ModuleId, List<String>>): M
         .filterValues { it != ModelLanguageImports.NONE }
 
 /**
- * The files below [root] with model headers: `.mps` files and the `.model` header files of the file-per-root
- * persistence. Fails on binary models (`.mpb`).
+ * The files in [directory] and below with model headers: `.mps` files and the `.model` header files of the
+ * file-per-root persistence. Fails on binary models (`.mpb`). Lists directories with `File.listFiles`, which the
+ * configuration cache records as an input outside a value source.
  */
-private fun modelFiles(root: File): Sequence<File> =
-    root
-        .walkTopDown()
-        .filter { it.isFile }
-        .onEach {
-            if (it.name.endsWith(".mpb")) {
-                throw GradleException("$it is a model in binary persistence, which is not supported.")
-            }
+internal fun modelFiles(directory: File): List<File> {
+    val header = directory.resolve(".model")
+    if (header.isFile) return listOf(header)
+    val result = mutableListOf<File>()
+    for (child in directory.listFiles().orEmpty().sortedBy { it.name }) {
+        when {
+            child.isDirectory -> result += modelFiles(child)
+            child.name.endsWith(".mpb") ->
+                throw GradleException("$child is a model in binary persistence, which is not supported.")
+            child.name.endsWith(".mps") -> result += child
         }
-        .filter { it.name.endsWith(".mps") || it.name == ".model" }
+    }
+    return result
+}
 
 /**
  * The languages and devkits that the models of modules use, and the languages that they engage on generation, by module
