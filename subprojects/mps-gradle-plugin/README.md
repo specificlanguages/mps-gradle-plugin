@@ -265,8 +265,8 @@ calls `makeModulesSeparately()`:
   Only the needed upstream make tasks and `bundledDependencies` resolve tasks run, without assembling the upstream MPS
   build. Modules in unpublished `MainBuild`s (`published = false`) or `TestBuild`s are not exposed directly, though a
   published module pulls any modules in unpublished helper MPS builds that it depends on transitively.
-- When the Gradle project dependency does not call `makeModulesSeparately()`, `MakeModuleCycle` tasks load its packaged
-  modules from its artifacts directories instead (built by its `assemble<Name>` tasks).
+- When the Gradle project dependency does not call `makeModulesSeparately()`, make tasks load its packaged modules from
+  its artifacts directories instead (built by its `assemble<Name>` tasks).
 
 Modules of external libraries are loaded from the extracted libraries. Make tasks verify at execution time that every
 required external module ID is loaded (from loaded descriptors or artifact roots) and fail naming the missing module if
@@ -275,11 +275,11 @@ not. Make tasks run one at a time.
 #### Caching
 
 The make tasks are cacheable. Their inputs are the sources of the modules they make and load, the outputs and sources of
-the make tasks and modules of Gradle project dependencies that they depend on, the artifacts directories of non-opted-in
-Gradle project dependencies, the extracted external libraries, the MPS distribution, the JDK and the worker code, and
-the generator options and Java level. Files are compared by their paths relative to their roots, so a checkout at
-another location can take make tasks from the build cache. Files outside model roots that models refer to, such as icons
-and other resources, are not inputs.
+the make tasks and modules of Gradle project dependencies that they depend on, the artifacts directories of Gradle
+project dependencies that generate with Ant, the extracted external libraries, the MPS distribution, the JDK and the
+worker code, and the generator options and Java level. Files are compared by their paths relative to their roots, so a
+checkout at another location can take make tasks from the build cache. Files outside model roots that models refer to,
+such as icons and other resources, are not inputs.
 
 Each make task caches the directories that MPS writes for its modules, where the module descriptors put them
 (`source_gen`, `classes_gen`, `test_gen`, …, with their `.caches` siblings), and deletes them before it runs.
@@ -316,21 +316,28 @@ descriptors, the languages and devkits that models use or engage from the header
 built. A language that a build solution uses must therefore not come from the same Gradle project.
 
 Build solutions of other Gradle projects that the build solutions depend on are loaded as source modules from those
-projects, together with the modules of those projects that loading them needs: the modules that they depend on and the
-runtimes of the languages that they use, and the solutions exported by the devkits that their models use. Nothing in
-those projects is built for this, only their bundled dependencies are resolved. The languages that those modules use are
-not loaded, so none of them may use a language of its own Gradle project. Build solutions of external libraries are
-loaded in packaged form from the extracted libraries.
+projects (except from Gradle project dependencies that generate with Ant when this Gradle project makes modules
+separately), together with the modules of those projects that loading them needs: the modules that they depend on and
+the runtimes of the languages that they use, and the solutions exported by the devkits that their models use. External
+modules that generating the build solutions needs (such as build-language extensions) are also loaded from Gradle
+project dependencies that make modules separately through their per-module variants. When this Gradle project makes
+modules separately, Gradle project dependencies that generate with Ant are instead loaded in packaged form from their
+artifacts directories, so their build solutions and build-language extensions must be packaged inside an IDEA plugin
+(just like external libraries). Build solutions of external libraries are loaded in packaged form from the extracted
+libraries.
 
 Before making the build solutions, `generateBuildScripts` deletes the `source_gen`, `source_gen.caches` and
-`classes_gen` directories of the build solutions.
+`classes_gen` directories of the build solutions. Existing Ant build scripts are kept on disk until MPS overwrites them,
+so a failing run does not leave tracked scripts deleted.
 
-In a project that calls `makeModulesSeparately()`, `generateBuildScripts` is cacheable like the `make_<module>` tasks.
-Its inputs are the descriptors and model roots of the build solutions, the descriptors of the modules that their build
-projects list (MPS reads them when it generates the build scripts), the model roots of the modules it loads, including
-build solutions of other Gradle projects, and the same MPS distribution, JDK and worker code as the `make_<module>`
-tasks. Its outputs are the directories of the build solutions and the build script of each build project in their
-models, which it also deletes before making them. In other projects, `generateBuildScripts` runs every time.
+In a Gradle project that makes modules separately (`makeModulesSeparately()`), `generateBuildScripts` is cacheable like
+the `make_<module>` tasks. Its inputs are the descriptors and model roots of the build solutions, the descriptors of the
+modules that their MPS build projects list (MPS reads them when it generates the Ant build scripts), the model roots of
+the modules it loads, including build solutions of Gradle project dependencies that make modules separately, the outputs
+and sources of external modules loaded from those Gradle project dependencies, the artifacts directories of Gradle
+project dependencies that generate with Ant, and the same MPS distribution, JDK and worker code as the `make_<module>`
+tasks. Its outputs are the directories of the build solutions and the Ant build script of each MPS build project in
+their models. In Gradle projects that generate with Ant, `generateBuildScripts` runs every time.
 
 When MPS fails to make the build solutions, the task shows the errors that MPS reported. MPS writes its other messages
 to the `idea.log` of the worker in `build/tmp/mpsMakeWorker/system/log`. The task names that file when making fails, and
