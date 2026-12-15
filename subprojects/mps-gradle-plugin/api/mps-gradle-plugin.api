@@ -7,6 +7,15 @@ public abstract class com/specificlanguages/mps/BundledDependency : org/gradle/a
 	public final fun getResolveTask ()Lorg/gradle/api/NamedDomainObjectProvider;
 }
 
+public abstract interface class com/specificlanguages/mps/ExtraOutputDirectories {
+	public abstract fun directory (Ljava/lang/String;)V
+}
+
+public abstract interface class com/specificlanguages/mps/ExtraOutputs {
+	public abstract fun language (Ljava/lang/String;Lorg/gradle/api/Action;)V
+	public abstract fun module (Ljava/lang/String;Lorg/gradle/api/Action;)V
+}
+
 public abstract class com/specificlanguages/mps/MainBuild : com/specificlanguages/mps/MpsBuild {
 	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun getAssembleTask ()Lorg/gradle/api/tasks/TaskProvider;
@@ -36,12 +45,17 @@ public abstract class com/specificlanguages/mps/MakeModuleCycle : com/specificla
 	public final fun make ()V
 }
 
+public abstract interface class com/specificlanguages/mps/MakeModulesSeparatelyOptions {
+	public abstract fun extraOutputs (Lorg/gradle/api/Action;)V
+}
+
 public abstract class com/specificlanguages/mps/MakeTask : org/gradle/api/DefaultTask {
 	public fun <init> ()V
 	public abstract fun getArtifactRoots ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getDependencyOutputs ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getDependencySources ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getExternalModuleIds ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getExtraOutputPathsByModule ()Lorg/gradle/api/provider/MapProperty;
 	protected abstract fun getFileSystemOperations ()Lorg/gradle/api/file/FileSystemOperations;
 	public abstract fun getJavaLauncher ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxHeapSize ()Lorg/gradle/api/provider/Property;
@@ -82,6 +96,7 @@ public abstract interface class com/specificlanguages/mps/MpsExtension {
 	public abstract fun getMpsHome ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getPathVariables ()Lorg/gradle/api/provider/MapProperty;
 	public abstract fun makeModulesSeparately ()V
+	public abstract fun makeModulesSeparately (Lorg/gradle/api/Action;)V
 }
 
 public class com/specificlanguages/mps/MpsPlugin : org/gradle/api/Plugin {

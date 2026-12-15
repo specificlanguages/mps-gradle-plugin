@@ -30,23 +30,6 @@ class MakeTaskTest {
         private const val LANGUAGE_JAR = "com.specificlanguages.json.jar"
     }
 
-    /**
-     * A project in [workDir], which holds an MPS project, with the plugin applied and no MPS builds. The project is
-     * configured by the test; evaluating it must not run a build script that came with the MPS project.
-     */
-    private fun mps(project: Project) = project.extensions.getByType(MpsExtension::class.java)
-
-    private fun pluginProject(workDir: File): Project {
-        workDir.resolve("build.gradle.kts").delete()
-        workDir.resolve("settings.gradle.kts").delete()
-        val project = ProjectBuilder.builder().withProjectDir(workDir).build()
-        project.plugins.apply("com.specificlanguages.mps")
-        mps(project).mpsHome.set(workDir.resolve("fake-mps"))
-        return project
-    }
-
-    private fun mpsBuilds(project: Project) = mps(project).builds
-
     private fun mpsJsonProject(workDir: File): Project {
         MpsJsonFixture.directory.copyRecursively(workDir)
         val project = pluginProject(workDir)
@@ -197,24 +180,6 @@ class MakeTaskTest {
 
         val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
         assertEquals(emptySet<File>(), variant.artifacts.files.files)
-    }
-
-    /** The MPS builds that [MpsProjectBuilder] declares in the build script that [pluginProject] deletes. */
-    private fun createScenarioBuilds(project: Project, workDir: File) {
-        val mpsBuilds = mpsBuilds(project)
-        val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
-        val main =
-            mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
-                buildSolutionDescriptor.set(buildSolution)
-                antBuildScript.set(workDir.resolve(MpsBuildProject.MAIN.antBuildScript))
-                artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
-            }
-        mpsBuilds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
-            dependsOn(main)
-            buildSolutionDescriptor.set(buildSolution)
-            antBuildScript.set(workDir.resolve(MpsBuildProject.TESTS.antBuildScript))
-            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
-        }
     }
 
     private fun dependencyNames(project: Project, task: String) =
@@ -627,5 +592,40 @@ class MakeTaskTest {
             }
         }
         return visited
+    }
+}
+
+internal fun mps(project: Project) = project.extensions.getByType(MpsExtension::class.java)
+
+/**
+ * A project in [workDir], which holds an MPS project, with the plugin applied and no MPS builds. The project is
+ * configured by the test; evaluating it must not run a build script that came with the MPS project.
+ */
+internal fun pluginProject(workDir: File): Project {
+    workDir.resolve("build.gradle.kts").delete()
+    workDir.resolve("settings.gradle.kts").delete()
+    val project = ProjectBuilder.builder().withProjectDir(workDir).build()
+    project.plugins.apply("com.specificlanguages.mps")
+    mps(project).mpsHome.set(workDir.resolve("fake-mps"))
+    return project
+}
+
+internal fun mpsBuilds(project: Project) = mps(project).builds
+
+/** The MPS builds that [MpsProjectBuilder] declares in the build script that [pluginProject] deletes. */
+internal fun createScenarioBuilds(project: Project, workDir: File) {
+    val builds = mpsBuilds(project)
+    val buildSolution = workDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
+    val main =
+        builds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
+            buildSolutionDescriptor.set(buildSolution)
+            antBuildScript.set(workDir.resolve(MpsBuildProject.MAIN.antBuildScript))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+    builds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
+        dependsOn(main)
+        buildSolutionDescriptor.set(buildSolution)
+        antBuildScript.set(workDir.resolve(MpsBuildProject.TESTS.antBuildScript))
+        artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
     }
 }

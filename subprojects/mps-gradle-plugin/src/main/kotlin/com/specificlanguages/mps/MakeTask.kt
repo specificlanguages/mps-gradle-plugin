@@ -100,6 +100,12 @@ abstract class MakeTask : DefaultTask() {
     @get:OutputDirectories abstract val outputDirectories: ConfigurableFileCollection
 
     /**
+     * Normalized relative paths of extra output directories configured for each target module of this make task, keyed
+     * by module ID. Included as a task input so rule changes invalidate affected tasks selectively. Set by the plugin.
+     */
+    @get:Input abstract val extraOutputPathsByModule: MapProperty<String, List<String>>
+
+    /**
      * The MPS home of the make worker. Set by the plugin from `mps.mpsHome`.
      *
      * Not an input itself: [mpsDistribution] fingerprints it, so the two must describe the same MPS. The plugin sets

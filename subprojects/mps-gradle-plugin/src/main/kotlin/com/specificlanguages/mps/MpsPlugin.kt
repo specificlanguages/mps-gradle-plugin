@@ -88,7 +88,14 @@ constructor(
 
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
             val makeTaskPlan =
-                projectMakeTaskPlan(mpsBuilds, mps.pathVariables, providers, moduleReader, mpsBuildProjects)
+                projectMakeTaskPlan(
+                    mpsBuilds,
+                    mps.pathVariables,
+                    providers,
+                    moduleReader,
+                    mpsBuildProjects,
+                    makeModulesSeparatelyOptIn,
+                )
 
             configureMbeddrIntegration(project, mps)
 
@@ -100,7 +107,7 @@ constructor(
                     libraries,
                     mpsDistribution(mps, mpsConfiguration, mpsPlatformCache),
                 )
-            registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
+            registerCleanMpsGeneratedTask(mpsBuilds, makeModulesSeparatelyOptIn, makeTaskPlan, fileSystemOperations)
             configurePublication(
                 mpsBuilds,
                 libraries,

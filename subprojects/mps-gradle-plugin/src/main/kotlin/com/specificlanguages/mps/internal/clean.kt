@@ -1,6 +1,8 @@
 package com.specificlanguages.mps.internal
 
+import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
+import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
 import java.nio.file.Files
 import org.gradle.api.DomainObjectCollection
@@ -8,6 +10,7 @@ import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.plugins.BasePlugin
+import org.gradle.api.provider.Provider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 private const val CLEAN_MPS_GENERATED_TASK_NAME = "cleanMpsGenerated"
@@ -23,21 +26,27 @@ internal fun Task.mustRunAfterCleanTasks() {
 
 /**
  * Registers the `cleanMpsGenerated` task, which deletes the directories with MPS-generated files in the MPS projects of
- * [mpsBuilds], and makes `clean` depend on it.
+ * [mpsBuilds] plus any planned extra output directories when [optIn] is requested, and makes `clean` depend on it.
  *
- * The directories are searched for when the task runs, so that the search does not make the files of the MPS projects
- * inputs of the configuration cache. Directories of subprojects are skipped, they belong to the subprojects.
+ * The standard directories are searched for when the task runs, so that the search does not make the files of the MPS
+ * projects inputs of the configuration cache. Directories of subprojects are skipped, they belong to the subprojects.
  */
 internal fun Project.registerCleanMpsGeneratedTask(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
+    optIn: MakeModulesSeparatelyOptIn,
+    plan: Provider<MakeTaskPlan>,
     fileSystemOperations: FileSystemOperations,
 ) {
+    val extraOutputDirectories = objects.listProperty(File::class.java).convention(emptyList())
+    optIn.whenRequested { extraOutputDirectories.set(plan.get().extraOutputDirectories) }
+
     val cleanMpsGeneratedTask =
         tasks.register(CLEAN_MPS_GENERATED_TASK_NAME) {
             group = LifecycleBasePlugin.BUILD_GROUP
             description =
                 "Deletes directories with MPS-generated files (source_gen, source_gen.caches, " +
-                    "classes_gen, test_gen, test_gen.caches) in the MPS projects of all MPS builds."
+                    "classes_gen, test_gen, test_gen.caches) in the MPS projects of all MPS builds, and any " +
+                    "configured extra output directories."
 
             val mpsProjectDirectories = provider { mpsBuilds.map { it.mpsProjectDirectory.get().asFile }.toSet() }
             val buildDirectory = layout.buildDirectory.asFile
@@ -47,7 +56,7 @@ internal fun Project.registerCleanMpsGeneratedTask(
                     allGeneratedDirs(
                         mpsProjectDirectories.get(),
                         subprojectDirectories + buildDirectory.get(),
-                    )
+                    ) + extraOutputDirectories.get()
                 fileSystemOperations.delete { delete(generatedDirs) }
             }
         }
