@@ -22,7 +22,7 @@ not just the pull request title.
 
 For the same reason, fold each review fix into the commit it corrects before pushing: `git commit --fixup=<commit>`,
 then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/main`. After rewriting history, check that every commit
-builds: `git rebase -x "./gradlew build" origin/main`.
+compiles (including tests, without running them): `git rebase -x "./gradlew testClasses" origin/main`.
 
 Split a change into small commits that are each easy to review. Put useful refactorings (renames, moves, extracted types
 or functions) first, each in a commit of its own that does not change behaviour. Put the commits that change behaviour
