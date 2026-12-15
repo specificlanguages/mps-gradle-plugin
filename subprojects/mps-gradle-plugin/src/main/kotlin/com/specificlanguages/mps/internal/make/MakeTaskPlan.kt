@@ -78,6 +78,8 @@ internal class BuildSolutionMakeTaskPlan(
     val files: MakeTaskFiles,
     /** The IDs of the build solutions to make. */
     val moduleIds: List<ModuleId>,
+    /** Sorted IDs of external modules in the generation closure of the build solutions. */
+    val externalModuleIds: List<ModuleId>,
     private val graph: ModuleGraph,
 ) {
     /**
@@ -225,20 +227,23 @@ private fun planBuildSolutionMakeTask(
         graph
             .modulesOf(builds.filter { it.buildFile != null }.map { it.buildSolutionDescriptor })
             .flatMap(mpsBuildProjects::of)
+    val closure = graph.generationClosure(buildSolutions)
     val files =
-        graph
-            .generationClosure(buildSolutions)
-            .let { makeTaskFiles(buildSolutions, it.modules) }
-            .let { files ->
-                files.copy(
-                    modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
-                    dependencyOutputs = emptyList(),
-                    buildModuleDescriptors =
-                        buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
-                    antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
-                )
-            }
-    return BuildSolutionMakeTaskPlan(files, buildSolutions.map { it.id() }, graph)
+        makeTaskFiles(buildSolutions, closure.modules).let { files ->
+            files.copy(
+                modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
+                dependencyOutputs = emptyList(),
+                buildModuleDescriptors =
+                    buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
+                antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
+            )
+        }
+    return BuildSolutionMakeTaskPlan(
+        files,
+        buildSolutions.map { it.id() },
+        closure.external.sortedBy { it.value() },
+        graph,
+    )
 }
 
 private fun planModuleCyclesAndVariants(

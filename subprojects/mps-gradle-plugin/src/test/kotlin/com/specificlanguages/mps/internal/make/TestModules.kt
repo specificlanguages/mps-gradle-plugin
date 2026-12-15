@@ -169,9 +169,10 @@ internal class TestModules(private val dir: File) {
         name: String = "build",
         buildProjects: Map<String, List<File>>,
         dependencies: List<String> = emptyList(),
+        usedLanguages: List<String> = emptyList(),
         settings: Map<String, BuildSettings> = emptyMap(),
     ): File {
-        val descriptor = solution(name, dependencies = dependencies)
+        val descriptor = solution(name, dependencies = dependencies, usedLanguages = usedLanguages)
         val mpsBuildProjects = buildProjects.map { (mpsBuildProject, modules) ->
             // The base directory is [dir], the parent of the build solution directory.
             BuildModelXml.MpsBuildProject(

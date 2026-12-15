@@ -498,10 +498,17 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `MakeModuleCycle sets externalModuleIds while generateBuildScripts leaves them empty`(@TempDir workDir: File) {
+    fun `MakeModuleCycle and generateBuildScripts set externalModuleIds from generation closure`(
+        @TempDir workDir: File
+    ) {
         val modules = TestModules(workDir)
         val a = modules.solution("a", dependencies = listOf("ext-b", "ext-a"), usedLanguages = listOf("ext-lang"))
-        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(a)))
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listOf(a)),
+                dependencies = listOf("ext-dep"),
+                usedLanguages = listOf("ext-build-lang"),
+            )
 
         val project = pluginProject(workDir)
         mpsBuilds(project).create("main", MainBuild::class.java) {
@@ -515,7 +522,7 @@ class MakeTaskTest {
         val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
         val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
         assertEquals(listOf("ext-a", "ext-b", "ext-lang"), makeA.externalModuleIds.get())
-        assertEquals(emptyList<String>(), generateBuildScripts.externalModuleIds.get())
+        assertEquals(listOf("ext-build-lang", "ext-dep"), generateBuildScripts.externalModuleIds.get())
     }
 
     @Test

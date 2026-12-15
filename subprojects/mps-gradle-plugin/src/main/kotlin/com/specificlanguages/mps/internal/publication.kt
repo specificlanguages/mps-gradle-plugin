@@ -48,7 +48,7 @@ internal fun Project.configurePublication(
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
         }
     registerArtifactDirectoriesVariant(apiElements, mpsBuilds, optIn, providers)
-    registerBuildSolutionsVariant(apiElements, mpsBuilds, plan, bundledDependencies)
+    registerBuildSolutionsVariant(apiElements, mpsBuilds, optIn, plan, bundledDependencies)
     registerModuleOutputsVariants(apiElements, optIn, plan, libraries, bundledDependencies)
 
     configurations[Dependency.DEFAULT_CONFIGURATION].apply {

@@ -59,8 +59,8 @@ abstract class MakeTask : DefaultTask() {
     @get:Inject protected abstract val objects: ObjectFactory
 
     /**
-     * Descriptors of the modules that the task loads, including those that it makes and, for [MakeModuleCycle], those
-     * loaded from opted-in Gradle project dependencies. Set by the plugin.
+     * Descriptors of the modules that the task loads, including those that it makes and those loaded from Gradle
+     * project dependencies that make modules separately. Set by the plugin.
      */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val modulesToLoad: ConfigurableFileCollection
 
@@ -68,8 +68,8 @@ abstract class MakeTask : DefaultTask() {
     @get:Input abstract val moduleIds: ListProperty<String>
 
     /**
-     * IDs of external modules that the task needs MPS to have loaded, checked when the task runs. Set by the plugin on
-     * [MakeModuleCycle] tasks.
+     * IDs of external modules that the task needs MPS to have loaded, checked when the task runs. Set by the plugin
+     * once `makeModulesSeparately()` is called.
      */
     @get:Input abstract val externalModuleIds: ListProperty<String>
 
@@ -89,8 +89,8 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * The directories that MPS writes for the modules that the task loads without making them (classes, generated
-     * sources and generation caches), and for [MakeModuleCycle] the sources and outputs of modules loaded from opted-in
-     * Gradle project dependencies. Set by the plugin.
+     * sources and generation caches), and the sources and outputs of modules loaded from Gradle project dependencies
+     * that make modules separately. Set by the plugin.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -122,8 +122,8 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * The artifact roots, which the make worker searches recursively for the packaged modules to load. Set by the
-     * plugin to the library directory and, for [MakeModuleCycle], the artifacts directories of Gradle project
-     * dependencies that don't call `makeModulesSeparately()`.
+     * plugin to the library directory and, when `makeModulesSeparately()` is called and the task references external
+     * modules, the artifacts directories of Gradle project dependencies that don't call `makeModulesSeparately()`.
      */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val artifactRoots: ConfigurableFileCollection
 

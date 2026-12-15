@@ -469,6 +469,23 @@ class MakeTaskPlanTest {
     }
 
     @Test
+    fun `build solution plan lists sorted external module IDs from generation closure`() {
+        val a = modules.solution("a")
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects = mapOf("main" to listOf(a)),
+                dependencies = listOf("ext-b", "ext-a"),
+                usedLanguages = listOf("ext-build-lang"),
+            )
+        val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
+
+        assertEquals(
+            listOf(ModuleId("ext-a"), ModuleId("ext-b"), ModuleId("ext-build-lang")),
+            plan.buildSolutionPlan.externalModuleIds,
+        )
+    }
+
+    @Test
     fun `module variant plans cover only published main builds, with export closures and helper builds`() {
         val helper = modules.solution("helper", dependencies = listOf("ext-helper"))
         val lib = modules.solution("lib", dependencies = listOf("helper", "ext-lib"))

@@ -43,12 +43,19 @@ public final class FakeMakeWorker implements MakeWorker {
     public MakeResult make(WorkerIdentity identity, MakeRequest request) throws Exception {
         List<String> errors = new ArrayList<>();
         Set<String> missing = new LinkedHashSet<>(request.moduleIds());
-        Set<String> loadedIds = new LinkedHashSet<>();
+        Set<String> packagedIds = new LinkedHashSet<>();
+        collectPackagedModuleIds(identity.artifactRoots(), packagedIds);
+        Set<String> loadedIds = new LinkedHashSet<>(packagedIds);
         List<MakeTarget> targets = new ArrayList<>();
         for (String file : request.descriptors()) {
             Path descriptor = Path.of(file);
             String content = Files.readString(descriptor);
             List<String> ids = extractModuleIds(content);
+            for (String id : ids) {
+                if (packagedIds.contains(id)) {
+                    errors.add("Module " + id + " from " + file + " is also loaded from a packaged library or plugin.");
+                }
+            }
             loadedIds.addAll(ids);
             String topId = ids.isEmpty() ? null : ids.get(0);
             boolean topMade = topId != null && missing.remove(topId);
@@ -66,7 +73,6 @@ public final class FakeMakeWorker implements MakeWorker {
                 }
             }
         }
-        collectPackagedModuleIds(identity.artifactRoots(), loadedIds);
         for (String id : missing) errors.add("No module with the ID " + id + " is loaded.");
         for (String externalId : request.externalModuleIds()) {
             if (!loadedIds.contains(externalId)) {

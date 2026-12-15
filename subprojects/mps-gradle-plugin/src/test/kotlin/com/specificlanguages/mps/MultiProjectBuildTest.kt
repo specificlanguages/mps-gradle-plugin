@@ -122,12 +122,19 @@ class MultiProjectBuildTest {
 
         val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
         assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            generateScripts.task(":mps-json:make_com.specificlanguages.json.build.common")?.outcome,
+        )
         assertNull(generateScripts.task(":mps-json:make_com.specificlanguages.json"))
         assertNull(generateScripts.task(":mps-json:assembleMain"))
 
         val generateMainResult = runner(rootDir, ":mps-to-json-exporter:generateMain").build()
         assertEquals(TaskOutcome.SUCCESS, generateMainResult.task(":mps-json:make_com.specificlanguages.json")?.outcome)
-        assertNull(generateMainResult.task(":mps-json:make_com.specificlanguages.json.build.common"))
+        assertEquals(
+            TaskOutcome.UP_TO_DATE,
+            generateMainResult.task(":mps-json:make_com.specificlanguages.json.build.common")?.outcome,
+        )
         assertNull(generateMainResult.task(":mps-json:assembleMain"))
         assertNull(generateMainResult.task(":mps-to-json-exporter:antGenerateMain"))
         assertEquals(
@@ -232,6 +239,59 @@ class MultiProjectBuildTest {
             result.output,
             containsString(
                 "Required external module com.example.missing.solution (c1111111-1111-1111-1111-111111111111) is not loaded."
+            ),
+        )
+    }
+
+    @Test
+    fun `opted-in dependent Gradle project builds against non-opted-in Gradle project whose plugin packages its build solution`(
+        @TempDir workDir: File
+    ) {
+        TEST_PROJECTS_DIR.copyRecursively(workDir)
+        val rootDir = workDir.resolve("multi-project")
+        writeGradleProperties(rootDir)
+        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+
+        // mps-json is not opted in and packages com.specificlanguages.json.build inside its IDEA plugin,
+        // so opted-in generateBuildScripts loads it from mps-json's artifacts directory without loading
+        // mps-json's buildSolutions variant as a duplicate source module.
+        val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+        assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-json:assembleMain")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+
+        // Modifying an existing Ant build script causes generateBuildScripts to overwrite it cleanly without
+        // pre-deleting tracked scripts before MPS runs.
+        val buildXml = workDir.resolve("mps-to-json-exporter/build.xml")
+        val generatedXml = buildXml.readText()
+        buildXml.writeText("<project name=\"stale\"/>")
+        val regenerated = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+        assertEquals(TaskOutcome.SUCCESS, regenerated.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        assertEquals(generatedXml, buildXml.readText())
+
+        // If the non-opted-in Gradle project does not package its build solution in a plugin, opted-in
+        // generateBuildScripts reports the missing external module cleanly.
+        workDir
+            .resolve("mps-json/build.gradle.kts")
+            .appendText(
+                "\n" +
+                    """
+                    tasks.named("assembleMain") {
+                        val out = layout.buildDirectory.dir("artifacts/com.specificlanguages.json")
+                        setActions(listOf(Action<Task> {
+                            val dir = out.get().asFile
+                            dir.deleteRecursively()
+                            dir.mkdirs()
+                        }))
+                    }
+                    """
+                        .trimIndent() +
+                    "\n"
+            )
+        val missingFailure = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").buildAndFail()
+        assertThat(
+            missingFailure.output,
+            containsString(
+                "Required external module com.specificlanguages.json.build (84f0ad52-c7ca-45dd-99c5-9605c96bf808) is not loaded."
             ),
         )
     }

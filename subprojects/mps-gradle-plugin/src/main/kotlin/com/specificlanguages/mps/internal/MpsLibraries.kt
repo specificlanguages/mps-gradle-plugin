@@ -58,7 +58,7 @@ internal class MpsLibraries(
             gradleProjectDependencyArtifacts(
                 MPS_CONTENTS_ARTIFACTS,
                 ArtifactTypeDefinition.DIRECTORY_TYPE,
-                MPS_MAKES_MODULES_SEPARATELY_FALSE,
+                makesModulesSeparately = false,
             )
 
     /**
@@ -67,6 +67,14 @@ internal class MpsLibraries(
      */
     val gradleProjectDependencyBuildSolutions: Provider<FileCollection>
         get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_BUILD_SOLUTIONS)
+
+    /** The build solution sources published by Gradle project dependencies that opt in to `makeModulesSeparately()`. */
+    val optedInGradleProjectDependencyBuildSolutions: Provider<FileCollection>
+        get() =
+            gradleProjectDependencyArtifacts(
+                MPS_CONTENTS_BUILD_SOLUTIONS,
+                makesModulesSeparately = true,
+            )
 
     /** Whether any exported (`api` or `embedded`) scope of this Gradle project declares a Gradle project dependency. */
     fun hasExportedGradleProjectDependencies(): Boolean = exportedScopes.any {
@@ -99,17 +107,22 @@ internal class MpsLibraries(
         }
 
     /**
-     * The artifacts with [contents], in the form of [artifactType] if given, that the Gradle project dependencies offer
-     * through their `apiElements`.
+     * The artifacts with [contents], in the form of [artifactType] if given, filtered by [makesModulesSeparately] if
+     * given, that the Gradle project dependencies offer through their `apiElements`.
      */
     private fun gradleProjectDependencyArtifacts(
         contents: String,
         artifactType: String? = null,
-        makesModulesSeparately: String? = null,
+        makesModulesSeparately: Boolean? = null,
     ): Provider<FileCollection> = projectArtifactView {
         attribute(MPS_CONTENTS_ATTRIBUTE, contents)
         artifactType?.let { attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, it) }
-        makesModulesSeparately?.let { attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, it) }
+        makesModulesSeparately?.let {
+            attribute(
+                MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE,
+                if (it) MPS_MAKES_MODULES_SEPARATELY_TRUE else MPS_MAKES_MODULES_SEPARATELY_FALSE,
+            )
+        }
     }
 
     private fun projectArtifactView(

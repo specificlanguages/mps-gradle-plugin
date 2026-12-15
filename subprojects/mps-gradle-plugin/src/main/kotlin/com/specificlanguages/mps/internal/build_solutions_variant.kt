@@ -2,6 +2,7 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
+import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
@@ -42,6 +43,7 @@ internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_
 internal fun registerBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: Collection<MpsBuild>,
+    optIn: MakeModulesSeparatelyOptIn,
     plan: Provider<MakeTaskPlan>,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) {
@@ -58,6 +60,7 @@ internal fun registerBuildSolutionsVariant(
             )
         }
     }
+    markVariantMakesModulesSeparately(apiElements, BUILD_SOLUTIONS_VARIANT, optIn)
 }
 
 /** The build solution descriptors of the published main builds among [mpsBuilds]. */

@@ -175,6 +175,69 @@ class CrossProjectMakeScenariosTest {
                     rerun(":legacy:generateBuildScripts")
                 }
             },
+            cacheScenario(
+                "build solution uses build-language extensions from opted-in and non-opted-in Gradle projects"
+            ) {
+                mpsProject(
+                    multiProjectScenario {
+                        project("opted") {
+                            solution("rt")
+                            language("build-lang", runtimes = listOf("rt"))
+                            solution("unused")
+                        }
+                        project("legacy", optedIn = false) {
+                            language("legacy-lang")
+                        }
+                        project("app", api = listOf("opted", "legacy")) {
+                            buildSolutionDependsOn("legacy.build")
+                            buildSolutionUsedLanguages("build-lang", "legacy-lang")
+                            solution("a")
+                        }
+                    }
+                )
+                build(":app:generateMain") {
+                    rerun(
+                        ":opted:make_rt",
+                        ":opted:make_build-lang",
+                        ":opted:make_build-lang.generator",
+                        ":legacy:generateBuildScripts",
+                        ":app:generateBuildScripts",
+                        ":app:make_a",
+                    )
+                }
+                clean()
+                expect {
+                    fromCache(
+                        ":opted:make_rt",
+                        ":opted:make_build-lang",
+                        ":opted:make_build-lang.generator",
+                        ":app:generateBuildScripts",
+                        ":app:make_a",
+                    )
+                    rerun(":legacy:generateBuildScripts")
+                }
+                edit { model("opted", "unused").touch() }
+                expect {
+                    upToDate(
+                        ":opted:make_rt",
+                        ":opted:make_build-lang",
+                        ":opted:make_build-lang.generator",
+                        ":app:generateBuildScripts",
+                        ":app:make_a",
+                    )
+                    rerun(":legacy:generateBuildScripts")
+                }
+                edit { model("opted", "build-lang").touch() }
+                expect {
+                    rerun(
+                        ":opted:make_build-lang",
+                        ":opted:make_build-lang.generator",
+                        ":legacy:generateBuildScripts",
+                        ":app:generateBuildScripts",
+                    )
+                    upToDate(":opted:make_rt", ":app:make_a")
+                }
+            },
         )
 
     @Test
@@ -248,6 +311,16 @@ private class SubprojectBuilder(
     private val solutions = mutableListOf<SolutionSpec>()
     private val languages = mutableListOf<LanguageSpec>()
     private val devKits = mutableListOf<DevKitSpec>()
+    private val buildDependencies = mutableListOf<String>()
+    private val buildUsedLanguages = mutableListOf<String>()
+
+    fun buildSolutionDependsOn(vararg modules: String) {
+        buildDependencies += modules
+    }
+
+    fun buildSolutionUsedLanguages(vararg languages: String) {
+        buildUsedLanguages += languages
+    }
 
     fun solution(
         name: String,
@@ -279,7 +352,18 @@ private class SubprojectBuilder(
         devKits += DevKitSpec(name, exportedLanguages, exportedSolutions, published)
     }
 
-    fun spec() = SubprojectSpec(name, optedIn, api, embedded, solutions, languages, devKits)
+    fun spec() =
+        SubprojectSpec(
+            name,
+            optedIn,
+            api,
+            embedded,
+            solutions,
+            languages,
+            devKits,
+            buildDependencies,
+            buildUsedLanguages,
+        )
 }
 
 private class SubprojectSpec(
@@ -290,6 +374,8 @@ private class SubprojectSpec(
     val solutions: List<SolutionSpec>,
     val languages: List<LanguageSpec>,
     val devKits: List<DevKitSpec>,
+    val buildDependencies: List<String>,
+    val buildUsedLanguages: List<String>,
 )
 
 private class SolutionSpec(
@@ -362,6 +448,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                     runtimes = lang.runtimes,
                     generatorDependencies = lang.generatorDependencies,
                 )
+            modules.model(descriptor, "${lang.name}.m1")
             (if (lang.published) mainModules else internalModules) += descriptor
         }
         for (kit in spec.devKits) {
@@ -378,7 +465,13 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
             put("main", mainModules)
             if (internalModules.isNotEmpty()) put("helper", internalModules)
         }
-        val buildSolution = modules.buildSolution(name = "${spec.name}.build", buildProjects = buildProjects)
+        val buildSolution =
+            modules.buildSolution(
+                name = "${spec.name}.build",
+                buildProjects = buildProjects,
+                dependencies = spec.buildDependencies,
+                usedLanguages = spec.buildUsedLanguages,
+            )
         if (!spec.optedIn) dir.resolve("main.xml").writeText("<project/>")
         writeBuildScript(dir, spec, buildSolution, hasHelper = internalModules.isNotEmpty())
     }
@@ -426,7 +519,9 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                     setActions(listOf(Action<Task> {
                         val dir = out.get().asFile
                         dir.mkdirs()
+                        dir.resolve("${spec.name}.build.msd").writeText("<solution uuid=" + '"' + "${spec.name}.build" + '"' + "/>")
                         ${spec.solutions.joinToString("\n                        ") { """dir.resolve("${it.name}.msd").writeText("<solution uuid=" + '"' + "${it.name}" + '"' + "/>")""" }}
+                        ${spec.languages.joinToString("\n                        ") { """dir.resolve("${it.name}.mpl").writeText("<language namespace=" + '"' + "${it.name}" + '"' + " uuid=" + '"' + "${it.name}" + '"' + "/>")""" }}
                     }))
                 }
                 """
