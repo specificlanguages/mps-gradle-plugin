@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,6 +42,9 @@ class OutputDirectoriesTest {
         )
     private val language = modules[0]
 
+    private fun parseModule(path: String, xml: String): ModuleDescriptor =
+        ModuleDescriptors.parse(Path.of(path).toAbsolutePath(), xml.trimIndent().toByteArray()).single()
+
     @Test
     fun `finds the output directories of a language in its module directory`() {
         assertEquals(
@@ -51,7 +55,7 @@ class OutputDirectoriesTest {
                 directory.resolve("test_gen"),
                 directory.resolve("test_gen.caches"),
             ),
-            outputDirectoriesOf(language).map { it.toFile() },
+            OutputDirectories.STANDARD.of(language).map { it.toFile() },
         )
     }
 
@@ -63,7 +67,7 @@ class OutputDirectoriesTest {
                 directory.resolve("generator/source_gen.caches"),
                 directory.resolve("generator/classes_gen"),
             ),
-            outputDirectoriesOf(modules[1]).map { it.toFile() },
+            OutputDirectories.STANDARD.of(modules[1]).map { it.toFile() },
         )
         assertEquals(
             listOf(
@@ -71,29 +75,25 @@ class OutputDirectoriesTest {
                 directory.resolve("gen2/source_gen.caches"),
                 directory.resolve("gen2/classes_gen"),
             ),
-            outputDirectoriesOf(modules[2]).map { it.toFile() },
+            OutputDirectories.STANDARD.of(modules[2]).map { it.toFile() },
         )
     }
 
     @Test
     fun `includes the output directories of plain text and documentation facets`() {
-        val solutionFile = Path.of("/project/solutions/s/s.msd").toAbsolutePath()
         val solution =
-            ModuleDescriptors.parse(
-                    solutionFile,
-                    """
-                    <solution name="s" uuid="44444444-4444-4444-4444-444444444444">
-                      <facets>
-                        <facet type="plaintext" root="${'$'}{module}/text_gen" />
-                        <facet type="documentation" />
-                      </facets>
-                    </solution>
-                    """
-                        .trimIndent()
-                        .toByteArray(),
-                )
-                .single()
-        val solutionDirectory = solutionFile.parent.toFile()
+            parseModule(
+                "/project/solutions/s/s.msd",
+                """
+                <solution name="s" uuid="44444444-4444-4444-4444-444444444444">
+                  <facets>
+                    <facet type="plaintext" root="${'$'}{module}/text_gen" />
+                    <facet type="documentation" />
+                  </facets>
+                </solution>
+                """,
+            )
+        val solutionDirectory = solution.moduleDirectory().toFile()
 
         assertEquals(
             listOf(
@@ -101,31 +101,29 @@ class OutputDirectoriesTest {
                 solutionDirectory.resolve("text_gen.caches"),
                 solutionDirectory.resolve("doc_gen"),
             ),
-            outputDirectoriesOf(solution).map { it.toFile() },
+            OutputDirectories.STANDARD.of(solution).map { it.toFile() },
         )
     }
 
     @Test
     fun `a module without facets that MPS generates into has no output directories`() {
         val solution =
-            ModuleDescriptors.parse(
-                    Path.of("/project/solutions/s/s.msd").toAbsolutePath(),
-                    """<solution name="s" uuid="44444444-4444-4444-4444-444444444444" />""".toByteArray(),
-                )
-                .single()
+            parseModule(
+                "/project/solutions/s/s.msd",
+                """<solution name="s" uuid="44444444-4444-4444-4444-444444444444" />""",
+            )
 
-        assertEquals(emptyList<Path>(), outputDirectoriesOf(solution))
+        assertEquals(emptyList<Path>(), OutputDirectories.STANDARD.of(solution))
     }
 
     @Test
     fun `a devkit has no output directories`() {
         val devKit =
-            ModuleDescriptors.parse(
-                    Path.of("/project/devkits/d/d.devkit").toAbsolutePath(),
-                    """<dev-kit name="d" uuid="55555555-5555-5555-5555-555555555555" />""".toByteArray(),
-                )
-                .single()
+            parseModule(
+                "/project/devkits/d/d.devkit",
+                """<dev-kit name="d" uuid="55555555-5555-5555-5555-555555555555" />""",
+            )
 
-        assertEquals(emptyList<Path>(), outputDirectoriesOf(devKit))
+        assertEquals(emptyList<Path>(), OutputDirectories.STANDARD.of(devKit))
     }
 }

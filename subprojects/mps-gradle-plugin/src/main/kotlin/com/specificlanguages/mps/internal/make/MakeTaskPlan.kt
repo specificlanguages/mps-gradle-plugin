@@ -198,12 +198,21 @@ internal fun planMakeTasks(
             }
             .toMap()
     val reachedGraph = moduleReader.reachableGraph(buildSolutions, listedDescriptors)
+    val buildSolutionOutputs = OutputDirectories.STANDARD
     return MakeTaskPlan(
-        planBuildSolutionMakeTask(builds, buildSolutions, reachedGraph, mpsBuildProjects, pathVariablePaths)
+        planBuildSolutionMakeTask(
+            builds,
+            buildSolutions,
+            reachedGraph,
+            mpsBuildProjects,
+            pathVariablePaths,
+            buildSolutionOutputs,
+        )
     ) {
         val graph =
             moduleReader.graph(buildSolutions + moduleReader.modules(listedModules.map { it.descriptor().toFile() }))
-        planModuleCyclesAndVariants(builds, buildSolutions, graph, mpsBuildProjects, pathVariablePaths)
+        val moduleOutputs = OutputDirectories.STANDARD
+        ModuleCyclePlanner(builds, buildSolutions, graph, mpsBuildProjects, pathVariablePaths, moduleOutputs).plan()
     }
 }
 
@@ -234,6 +243,7 @@ private fun planBuildSolutionMakeTask(
     graph: ModuleGraph,
     mpsBuildProjects: MpsBuildProjects,
     pathVariables: Map<String, Path>,
+    outputs: OutputDirectories,
 ): BuildSolutionMakeTaskPlan {
     val descriptors = builds.map { it.buildSolutionDescriptor }.distinct()
     val buildProjects =
@@ -242,7 +252,7 @@ private fun planBuildSolutionMakeTask(
             .flatMap(mpsBuildProjects::of)
     val closure = graph.generationClosure(buildSolutions)
     val files =
-        makeTaskFiles(buildSolutions, closure.modules).let { files ->
+        makeTaskFiles(buildSolutions, closure.modules, outputs).let { files ->
             files.copy(
                 modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
                 dependencyOutputs = emptyList(),
@@ -262,105 +272,112 @@ private fun planBuildSolutionMakeTask(
     )
 }
 
-private fun planModuleCyclesAndVariants(
-    builds: List<ResolvedMpsBuild>,
-    buildSolutions: List<ModuleDescriptor>,
-    graph: ModuleGraph,
-    mpsBuildProjects: MpsBuildProjects,
-    pathVariables: Map<String, Path>,
-): ModulePlans {
-    val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
-    val buildOf = mpsBuildsOfListedModules(buildProjects, graph, pathVariables)
-    val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
-    val made = buildOf.keys.filter { it !in buildSolutionIds }.map { graph.module(it)!! }.filter { it.isMade() }
-    val madeIds = made.map { it.id() }.toSet()
-    val outputs = writtenDirectories(buildSolutions + made)
-    checkOutputsOutsideSources(graph.modules, outputs)
-    checkOutputsDontOverlap(outputs)
+private class ModuleCyclePlanner(
+    private val builds: List<ResolvedMpsBuild>,
+    private val buildSolutions: List<ModuleDescriptor>,
+    private val graph: ModuleGraph,
+    private val mpsBuildProjects: MpsBuildProjects,
+    private val pathVariables: Map<String, Path>,
+    private val outputs: OutputDirectories,
+) {
+    fun plan(): ModulePlans {
+        val buildProjects =
+            builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
+        val buildOf = mpsBuildsOfListedModules(buildProjects, graph, pathVariables)
+        val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
+        val made = buildOf.keys.filter { it !in buildSolutionIds }.map { graph.module(it)!! }.filter { it.isMade() }
+        val madeIds = made.map { it.id() }.toSet()
+        val outputsWritten = outputs.writtenDirectories(buildSolutions + made)
+        checkOutputsOutsideSources(graph.modules, outputsWritten)
+        checkOutputsDontOverlap(outputsWritten)
 
-    val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
-    val cyclePlans = mutableListOf<ModuleCycleMakeTaskPlan>()
-    for (component in graph.stronglyConnectedComponents()) {
-        val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name() }
-        if (targets.isEmpty()) continue
-        val buildNames = targets.map { buildOf.getValue(it.id()) }.toSet()
-        if (buildNames.size > 1) {
-            throw GradleException(
-                "Modules ${targets.joinToString { it.name() }} depend on each other cyclically but belong to " +
-                    "different MPS builds (${buildNames.joinToString()})."
-            )
+        val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
+        val cyclePlans = mutableListOf<ModuleCycleMakeTaskPlan>()
+        for (component in graph.stronglyConnectedComponents()) {
+            val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name() }
+            if (targets.isEmpty()) continue
+            val buildNames = targets.map { buildOf.getValue(it.id()) }.toSet()
+            if (buildNames.size > 1) {
+                throw GradleException(
+                    "Modules ${targets.joinToString { it.name() }} depend on each other cyclically but belong to " +
+                        "different MPS builds (${buildNames.joinToString()})."
+                )
+            }
+            val buildName = buildNames.single()
+            // Components come dependencies first, so the make tasks of the modules that this one is made after exist.
+            // The generation closure needs nothing that MPS makes later: its modules are all reachable in the make
+            // order.
+            val madeBefore = graph.reachableFrom(targets.map { it.id() }).map { graph.module(it)!! }
+            val closure = graph.generationClosure(targets)
+            val loaded = (closure.modules + madeBefore).distinct().filter { it !in targets }
+            val predecessors =
+                loaded
+                    .filter { it.id() in madeIds }
+                    .map {
+                        checkNotNull(taskByModule[it.id()]) { "${it.name()} is made after the modules that need it." }
+                    }
+                    .distinct()
+            val buildProject = buildProjects.getValue(buildName)
+            val plan =
+                ModuleCycleMakeTaskPlan(
+                    gradleTaskName = "make_${targets[0].name()}" + if (targets.size > 1) "_cycle" else "",
+                    mpsBuildName = buildName,
+                    moduleNames = targets.map { it.name() },
+                    moduleIds = targets.map { it.id() },
+                    files = makeTaskFiles(targets, loaded, outputs),
+                    generatorOptions = generatorOptionsOf(buildProject),
+                    javaLevel = buildProject.javaLevel(),
+                    predecessors = predecessors.map { it.gradleTaskName },
+                    runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
+                    externalModuleIds = closure.external.sortedBy { it.value() },
+                    moduleDirectories = ModuleDirectories(targets + loaded),
+                )
+            cyclePlans.add(plan)
+            targets.forEach { taskByModule[it.id()] = plan }
         }
-        val buildName = buildNames.single()
-        // Components come dependencies first, so the make tasks of the modules that this one is made after exist.
-        // The generation closure needs nothing that MPS makes later: its modules are all reachable in the make order.
-        val madeBefore = graph.reachableFrom(targets.map { it.id() }).map { graph.module(it)!! }
-        val closure = graph.generationClosure(targets)
-        val loaded = (closure.modules + madeBefore).distinct().filter { it !in targets }
-        val predecessors =
-            loaded
-                .filter { it.id() in madeIds }
-                .map { checkNotNull(taskByModule[it.id()]) { "${it.name()} is made after the modules that need it." } }
-                .distinct()
-        val buildProject = buildProjects.getValue(buildName)
-        val plan =
-            ModuleCycleMakeTaskPlan(
-                gradleTaskName = "make_${targets[0].name()}" + if (targets.size > 1) "_cycle" else "",
-                mpsBuildName = buildName,
-                moduleNames = targets.map { it.name() },
-                moduleIds = targets.map { it.id() },
-                files = makeTaskFiles(targets, loaded),
-                generatorOptions =
-                    buildProject.generatorOptions()?.let {
-                        GeneratorOptions(
-                            it.strict(),
-                            it.parallelThreads(),
-                            it.inplace(),
-                            it.hideWarnings(),
-                            it.createStaticRefs(),
-                        )
-                    } ?: GeneratorOptions.DEFAULTS,
-                javaLevel = buildProject.javaLevel(),
-                predecessors = predecessors.map { it.gradleTaskName },
-                runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
-                externalModuleIds = closure.external.sortedBy { it.value() },
-                moduleDirectories = ModuleDirectories(targets + loaded),
-            )
-        cyclePlans.add(plan)
-        targets.forEach { taskByModule[it.id()] = plan }
+        val variantPlans = planModuleVariants(buildOf, madeIds, buildSolutionIds, taskByModule)
+        return ModulePlans(cyclePlans, variantPlans)
     }
-    val variantPlans = planModuleVariants(builds, buildOf, graph, madeIds, buildSolutionIds, taskByModule)
-    return ModulePlans(cyclePlans, variantPlans)
-}
 
-private fun planModuleVariants(
-    builds: List<ResolvedMpsBuild>,
-    buildOf: Map<ModuleId, String>,
-    graph: ModuleGraph,
-    madeIds: Set<ModuleId>,
-    buildSolutionIds: Set<ModuleId>,
-    taskByModule: Map<ModuleId, ModuleCycleMakeTaskPlan>,
-): List<ModuleVariantPlan> {
-    val publishedBuilds = builds.filter { it.published }.map { it.name }.toSet()
-    return buildOf.entries
-        .filter { (_, buildName) -> buildName in publishedBuilds }
-        .map { (moduleId, _) ->
-            val module = graph.module(moduleId)!!
-            val closure = graph.exportClosure(module)
-            val closedModules = closure.modules
-            val descriptors = closure.files
-            val sources = closedModules.flatMap { sourcesOf(it).locations }.distinct()
-            val exportedOutputs =
-                outputDirectoriesOf(closedModules.filter { it.id() in madeIds || it.id() in buildSolutionIds })
-            ModuleVariantPlan(
-                moduleId = moduleId,
-                moduleName = module.name(),
-                files = (descriptors + sources + exportedOutputs).distinct(),
-                makeTaskNames = closedModules.mapNotNull { taskByModule[it.id()]?.gradleTaskName }.distinct(),
-                includesBuildSolutions = closedModules.any { it.id() in buildSolutionIds },
-                externalModuleIds = closure.external.sortedBy { it.value() },
-                moduleDirectories = ModuleDirectories(closedModules),
+    private fun generatorOptionsOf(buildProject: BuildProject): GeneratorOptions =
+        buildProject.generatorOptions()?.let {
+            GeneratorOptions(
+                it.strict(),
+                it.parallelThreads(),
+                it.inplace(),
+                it.hideWarnings(),
+                it.createStaticRefs(),
             )
-        }
+        } ?: GeneratorOptions.DEFAULTS
+
+    private fun planModuleVariants(
+        buildOf: Map<ModuleId, String>,
+        madeIds: Set<ModuleId>,
+        buildSolutionIds: Set<ModuleId>,
+        taskByModule: Map<ModuleId, ModuleCycleMakeTaskPlan>,
+    ): List<ModuleVariantPlan> {
+        val publishedBuilds = builds.filter { it.published }.map { it.name }.toSet()
+        return buildOf.entries
+            .filter { (_, buildName) -> buildName in publishedBuilds }
+            .map { (moduleId, _) ->
+                val module = graph.module(moduleId)!!
+                val closure = graph.exportClosure(module)
+                val closedModules = closure.modules
+                val descriptors = closure.files
+                val sources = closedModules.flatMap { sourcesOf(it).locations }.distinct()
+                val exportedOutputs =
+                    outputs.of(closedModules.filter { it.id() in madeIds || it.id() in buildSolutionIds })
+                ModuleVariantPlan(
+                    moduleId = moduleId,
+                    moduleName = module.name(),
+                    files = (descriptors + sources + exportedOutputs).distinct(),
+                    makeTaskNames = closedModules.mapNotNull { taskByModule[it.id()]?.gradleTaskName }.distinct(),
+                    includesBuildSolutions = closedModules.any { it.id() in buildSolutionIds },
+                    externalModuleIds = closure.external.sortedBy { it.value() },
+                    moduleDirectories = ModuleDirectories(closedModules),
+                )
+            }
+    }
 }
 
 /**
