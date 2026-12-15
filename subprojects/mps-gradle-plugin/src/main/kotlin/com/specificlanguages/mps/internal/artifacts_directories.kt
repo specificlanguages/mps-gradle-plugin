@@ -30,7 +30,6 @@ internal fun registerArtifactDirectoriesVariant(
         outgoing.variants.create(ARTIFACT_DIRECTORIES_VARIANT) {
             attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
             attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
-            attributes.attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, MPS_MAKES_MODULES_SEPARATELY_FALSE)
             artifacts.addAllLater(
                 providers.provider {
                     mpsBuilds
@@ -41,13 +40,7 @@ internal fun registerArtifactDirectoriesVariant(
             )
         }
     }
-    optIn.whenRequested {
-        apiElements.configure {
-            outgoing.variants.named(ARTIFACT_DIRECTORIES_VARIANT) {
-                attributes.attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, MPS_MAKES_MODULES_SEPARATELY_TRUE)
-            }
-        }
-    }
+    markVariantMakesModulesSeparately(apiElements, ARTIFACT_DIRECTORIES_VARIANT, optIn)
 }
 
 /**

@@ -54,11 +54,12 @@ internal class MpsLibraries(
      * `makeModulesSeparately()`.
      */
     val nonOptedInGradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
-        get() = projectArtifactView {
-            attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
-            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
-            attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, MPS_MAKES_MODULES_SEPARATELY_FALSE)
-        }
+        get() =
+            gradleProjectDependencyArtifacts(
+                MPS_CONTENTS_ARTIFACTS,
+                ArtifactTypeDefinition.DIRECTORY_TYPE,
+                MPS_MAKES_MODULES_SEPARATELY_FALSE,
+            )
 
     /**
      * The sources that the Gradle project dependencies publish for the build solutions of their published main builds
@@ -104,9 +105,11 @@ internal class MpsLibraries(
     private fun gradleProjectDependencyArtifacts(
         contents: String,
         artifactType: String? = null,
+        makesModulesSeparately: String? = null,
     ): Provider<FileCollection> = projectArtifactView {
         attribute(MPS_CONTENTS_ATTRIBUTE, contents)
         artifactType?.let { attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, it) }
+        makesModulesSeparately?.let { attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, it) }
     }
 
     private fun projectArtifactView(

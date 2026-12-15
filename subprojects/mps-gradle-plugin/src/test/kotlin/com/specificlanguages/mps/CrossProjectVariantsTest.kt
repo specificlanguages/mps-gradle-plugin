@@ -25,26 +25,10 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("b/build.gradle.kts")
             .writeText(
-                """
-                import com.specificlanguages.mps.MainBuild
-
-                plugins {
-                    id("com.specificlanguages.mps")
-                }
-
-                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
-
-                mpsBuilds {
-                    create<MainBuild>("bLibs") {
-                        buildSolutionDescriptor = file("${bBuild.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
-                        buildFile = file("bLibs.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
-                    }
-                }
-
-                mpsDefaults.makeModulesSeparately()
-                """
-                    .trimIndent()
+                gradleBuildScript(
+                    bBuild.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath,
+                    "bLibs",
+                )
             )
 
         projectDir.resolve("c").mkdirs()
@@ -147,34 +131,11 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("build.gradle.kts")
             .writeText(
-                """
-                import com.specificlanguages.mps.MainBuild
-
-                plugins {
-                    `java-base`
-                    id("com.specificlanguages.mps")
-                }
-
-                dependencies {
-                    mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))
-                }
-
-                mpsDefaults {
-                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
-                    javaLauncher = javaToolchains.launcherFor { }
-                }
-
-                mpsBuilds {
-                    create<MainBuild>("main") {
-                        buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir).invariantSeparatorsPath}")
-                        buildFile = file("main.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
-                    }
-                }
-
-                mpsDefaults.makeModulesSeparately()
-                """
-                    .trimIndent()
+                gradleBuildScript(
+                    buildSol.relativeTo(projectDir).invariantSeparatorsPath,
+                    "main",
+                    useFakeWorker = true,
+                )
             )
 
         val result = runner(":make_a").buildAndFail()
@@ -191,7 +152,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("base/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     baseBuild.relativeTo(projectDir.resolve("base")).invariantSeparatorsPath,
                     "baseLibs",
                 )
@@ -204,7 +165,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("helper/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     helperBuild.relativeTo(projectDir.resolve("helper")).invariantSeparatorsPath,
                     "helperLibs",
                 )
@@ -216,7 +177,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("mid/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     midBuild.relativeTo(projectDir.resolve("mid")).invariantSeparatorsPath,
                     "midLibs",
                     dependencies =
@@ -234,7 +195,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("app/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     appBuild.relativeTo(projectDir.resolve("app")).invariantSeparatorsPath,
                     "main",
                     dependencies = """api(project(":mid"))""",
@@ -280,7 +241,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("base/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     baseBuild.relativeTo(projectDir.resolve("base")).invariantSeparatorsPath,
                     "baseLibs",
                 )
@@ -292,7 +253,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("mid/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     midBuild.relativeTo(projectDir.resolve("mid")).invariantSeparatorsPath,
                     "midLibs",
                     dependencies = """"customApi"(project(":base"))""",
@@ -311,7 +272,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("app/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     appBuild.relativeTo(projectDir.resolve("app")).invariantSeparatorsPath,
                     "main",
                     dependencies = """api(project(":mid"))""",
@@ -344,7 +305,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("lib/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     libBuild.relativeTo(projectDir.resolve("lib")).invariantSeparatorsPath,
                     "lib",
                     useFakeWorker = true,
@@ -357,7 +318,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("app/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     appBuild.relativeTo(projectDir.resolve("app")).invariantSeparatorsPath,
                     "main",
                     dependencies = """api(project(":lib"))""",
@@ -397,39 +358,11 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("legacyBase/build.gradle.kts")
             .writeText(
-                """
-                import com.specificlanguages.mps.MainBuild
-
-                plugins {
-                    `java-base`
-                    id("com.specificlanguages.mps")
-                }
-                dependencies {
-                    mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))
-                }
-                mpsDefaults {
-                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
-                    javaLauncher = javaToolchains.launcherFor { }
-                }
-                mpsBuilds {
-                    create<MainBuild>("legacyLibs") {
-                        buildSolutionDescriptor = file("legacyBase.msd")
-                        buildFile = file("legacyLibs.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/legacyLibs")
-                    }
-                }
-                tasks.named("antGenerateLegacyLibs") { setActions(emptyList()) }
-                tasks.named("assembleLegacyLibs") {
-                    val out = layout.buildDirectory.dir("artifacts/legacyLibs")
-                    outputs.dir(out)
-                    setActions(listOf(Action<Task> {
-                        val dir = out.get().asFile
-                        dir.mkdirs()
-                        dir.resolve("base-lib.msd").writeText("<solution uuid=\"base-lib\"/>")
-                    }))
-                }
-                """
-                    .trimIndent()
+                nonOptedInGradleBuildScript(
+                    buildName = "legacyLibs",
+                    buildSolutionFile = "legacyBase.msd",
+                    artifactFiles = mapOf("base-lib.msd" to """<solution uuid="base-lib"/>"""),
+                )
             )
 
         val midModules = TestModules(projectDir.resolve("mid"))
@@ -438,7 +371,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("mid/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     midBuild.relativeTo(projectDir.resolve("mid")).invariantSeparatorsPath,
                     "midLibs",
                     dependencies = """api(project(":legacyBase"))""",
@@ -452,7 +385,7 @@ class CrossProjectVariantsTest {
         projectDir
             .resolve("app/build.gradle.kts")
             .writeText(
-                optedInBuildScript(
+                gradleBuildScript(
                     appBuild.relativeTo(projectDir.resolve("app")).invariantSeparatorsPath,
                     "main",
                     dependencies = """api(project(":mid"))""",
@@ -489,56 +422,90 @@ class CrossProjectVariantsTest {
         assertThat(projectDir.resolve("app/a/classes_gen/Generated.class").isFile, org.hamcrest.Matchers.`is`(true))
     }
 
-    private fun optedInBuildScript(
-        buildSolutionPath: String,
-        buildName: String,
-        dependencies: String = "",
-        extraTasks: String = "",
-        useFakeWorker: Boolean = false,
-        preDependencies: String = "",
-    ): String {
-        val workerDependency =
-            if (useFakeWorker) """mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))""" else ""
-        val combinedDependencies = listOfNotNull(workerDependency.ifEmpty { null }, dependencies.ifEmpty { null })
-        val mpsDefaultsBlock =
-            if (useFakeWorker) {
-                """
-                mpsDefaults {
-                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
-                    javaLauncher = javaToolchains.launcherFor { }
-                }
-                """
-                    .trimIndent()
-            } else {
-                """mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")"""
-            }
-        return """
-        import com.specificlanguages.mps.MainBuild
-
-        plugins {
-            ${if (useFakeWorker) "`java-base`" else ""}
-            id("com.specificlanguages.mps")
-        }
-
-        $mpsDefaultsBlock
-
-        $preDependencies
-        ${if (combinedDependencies.isEmpty()) "" else "dependencies {\n    ${combinedDependencies.joinToString("\n    ")}\n}"}
-
-        mpsBuilds {
-            create<MainBuild>("$buildName") {
-                buildSolutionDescriptor = file("$buildSolutionPath")
-                buildFile = file("$buildName.xml")
-                buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/$buildName")
-            }
-        }
-
-        mpsDefaults.makeModulesSeparately()
-        $extraTasks
-        """
-            .trimIndent()
-    }
-
     private fun runner(vararg arguments: String): GradleRunner =
         GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
+}
+
+internal fun gradleBuildScript(
+    buildSolutionPath: String,
+    buildName: String,
+    dependencies: String = "",
+    extraTasks: String = "",
+    useFakeWorker: Boolean = false,
+    optIn: Boolean = true,
+    preDependencies: String = "",
+): String {
+    val workerDependency =
+        if (useFakeWorker) """mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))""" else ""
+    val combinedDependencies = listOfNotNull(workerDependency.ifEmpty { null }, dependencies.ifEmpty { null })
+    val mpsDefaultsBlock =
+        if (useFakeWorker) {
+            """
+            mpsDefaults {
+                mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
+                javaLauncher = javaToolchains.launcherFor { }
+            }
+            """
+                .trimIndent()
+        } else {
+            """mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")"""
+        }
+    return """
+    import com.specificlanguages.mps.MainBuild
+
+    plugins {
+        ${if (useFakeWorker) "`java-base`" else ""}
+        id("com.specificlanguages.mps")
+    }
+
+    $mpsDefaultsBlock
+
+    $preDependencies
+    ${if (combinedDependencies.isEmpty()) "" else "dependencies {\n    ${combinedDependencies.joinToString("\n    ")}\n}"}
+
+    mpsBuilds {
+        create<MainBuild>("$buildName") {
+            buildSolutionDescriptor = file("$buildSolutionPath")
+            buildFile = file("$buildName.xml")
+            buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/$buildName")
+        }
+    }
+
+    ${if (optIn) "mpsDefaults.makeModulesSeparately()" else ""}
+    $extraTasks
+    """
+        .trimIndent()
+}
+
+internal fun nonOptedInGradleBuildScript(
+    buildName: String,
+    buildSolutionFile: String,
+    artifactFiles: Map<String, String>,
+): String {
+    val capitalized = buildName.replaceFirstChar { it.uppercase() }
+    val writes =
+        artifactFiles.entries.joinToString("\n            ") { (name, content) ->
+            val escaped = content.replace("\\", "\\\\").replace("\"", "\\\"")
+            """dir.resolve("$name").writeText("$escaped")"""
+        }
+    return gradleBuildScript(
+        buildSolutionPath = buildSolutionFile,
+        buildName = buildName,
+        useFakeWorker = true,
+        optIn = false,
+        extraTasks =
+            """
+            tasks.named("antGenerate$capitalized") { setActions(emptyList()) }
+            tasks.named("assemble$capitalized") {
+                val out = layout.buildDirectory.dir("artifacts/$buildName")
+                outputs.dir(out)
+                setActions(listOf(Action<Task> {
+                    val dir = out.get().asFile
+                    dir.mkdirs()
+                    $writes
+                }))
+            }
+            """
+                .trimIndent(),
+    )
 }

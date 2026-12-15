@@ -192,15 +192,10 @@ private fun registerMakeTasks(
                     description = "Generates and compiles ${plan.moduleNames.joinToString()}."
 
                     moduleIds.set(plan.moduleIds.map { it.value() })
-                    externalModuleIds.set(plan.externalModuleIds.map { it.value() })
                     modulesToLoad.from(plan.files.modulesToLoad)
                     outputDirectories.from(plan.files.outputDirectories)
                     declareInputs(plan.files, sources)
-                    artifactRoots.from(nonOptedInArtifacts)
-                    for (externalId in plan.externalModuleIds) {
-                        modulesToLoad.from(externalViews.descriptorsOf(externalId))
-                        dependencyOutputs.from(externalViews.nonDescriptorsOf(externalId))
-                    }
+                    wireExternalModules(plan.externalModuleIds, externalViews, nonOptedInArtifacts)
                     generatorOptions.set(plan.generatorOptions)
                     javaLevel.set(plan.javaLevel)
 
@@ -210,6 +205,24 @@ private fun registerMakeTasks(
                 }
         }
     return registered.groupBy({ it.first.mpsBuildName }, { it.second })
+}
+
+/**
+ * Wires external modules in the generation closure of a make task: sets [MakeTask.externalModuleIds], loads opted-in
+ * Gradle project dependency modules through [externalViews], and adds [nonOptedInArtifacts] to
+ * [MakeTask.artifactRoots].
+ */
+private fun MakeTask.wireExternalModules(
+    externalIds: List<ModuleId>,
+    externalViews: ExternalModuleViews,
+    nonOptedInArtifacts: Provider<FileCollection>,
+) {
+    externalModuleIds.set(externalIds.map { it.value() })
+    artifactRoots.from(nonOptedInArtifacts)
+    for (externalId in externalIds) {
+        modulesToLoad.from(externalViews.descriptorsOf(externalId))
+        dependencyOutputs.from(externalViews.nonDescriptorsOf(externalId))
+    }
 }
 
 /** Cached per-module artifact views of external modules, split into descriptors and everything else. */
