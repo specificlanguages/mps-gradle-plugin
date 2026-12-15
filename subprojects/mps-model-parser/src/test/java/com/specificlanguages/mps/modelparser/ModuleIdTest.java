@@ -18,6 +18,11 @@ class ModuleIdTest {
     }
 
     @Test
+    void readsAForeignModuleReferenceWithName() {
+        assertEquals(new ModuleId("~foreign"), ModuleId.ofReference("~foreign(sample.foreign)"));
+    }
+
+    @Test
     void printsAsItsValue() {
         assertEquals(
                 "11111111-1111-1111-1111-111111111111",
