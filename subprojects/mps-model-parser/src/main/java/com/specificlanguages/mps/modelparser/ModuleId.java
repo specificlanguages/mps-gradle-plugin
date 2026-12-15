@@ -17,7 +17,8 @@ public record ModuleId(String value) implements Comparable<ModuleId>, Serializab
     /**
      * The module ID of a module reference written as {@code id(name)}. Whitespace around the reference is ignored.
      */
-    static ModuleId ofReference(String reference) {
+    public static ModuleId ofReference(String reference) {
+        Objects.requireNonNull(reference, "reference");
         String trimmed = reference.trim();
         int parenthesis = trimmed.indexOf('(');
         return new ModuleId(parenthesis < 0 ? trimmed : trimmed.substring(0, parenthesis));
