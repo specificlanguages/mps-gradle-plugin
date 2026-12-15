@@ -41,6 +41,7 @@ class BuildProjectsTest {
                   <concept id="5617550519002745363" name="BuildProject" index="p">
                     <property id="5204048710541015587" name="internalBaseDirectory" index="ib" />
                     <property id="4915877860348071612" name="fileName" index="fn" />
+                    <child id="4796668409958418110" name="scriptsDir" index="sd" />
                     <child id="6647099934206700656" name="plugins" index="pl" />
                     <child id="7389400916848080626" name="parts" index="pa" />
                     <child id="5617550519002745378" name="macros" index="m" />
@@ -244,6 +245,164 @@ class BuildProjectsTest {
         MpsFileFormatException e = assertThrows(
                 MpsFileFormatException.class, () -> BuildProjects.read(model, "macros.mps", Path.of("/base"), Map.of()));
         assertEquals("macros.mps: module a of build project macros has no module ID (uuid)", e.getMessage());
+    }
+
+    @Test
+    void resolvesBuildFileInProjectRelativeScriptsDir() {
+        String xml = MACRO_MODEL
+                .replace(
+                        "<property role=\"ib\" value=\"../../../build/generated\" />",
+                        """
+                        <property role="ib" value="../.." />
+                        <property role="fn" value="test-testing.xml" />
+                        <node concept="b" id="sd" role="sd">
+                          <node concept="c" id="sd1" role="e">
+                            <property role="f" value=".." />
+                            <node concept="c" id="sd2" role="g">
+                              <property role="f" value=".." />
+                              <node concept="c" id="sd3" role="g">
+                                <property role="f" value=".." />
+                                <node concept="c" id="sd4" role="g">
+                                  <property role="f" value="build" />
+                                  <node concept="c" id="sd5" role="g">
+                                    <property role="f" value="scripts" />
+                                  </node>
+                                </node>
+                              </node>
+                            </node>
+                          </node>
+                        </node>""");
+        ParsedModel model = ModelXmlParser.parse(xml.getBytes(StandardCharsets.UTF_8), "project-scripts.mps");
+        Path root = Path.of("/work").toAbsolutePath();
+        Path buildSolution = root.resolve("code/languages/org.mpsqa.testing/solutions/org.mpsqa.testing.tests.build");
+
+        BuildProject project = BuildProjects.read(model, "project-scripts.mps", buildSolution, Map.of()).get(0);
+
+        assertEquals(root.resolve("build/scripts/test-testing.xml"), project.buildFile());
+    }
+
+    @Test
+    void resolvesBuildFileInMacroRelativeScriptsDirWithOverrides() {
+        String xml = MACRO_MODEL
+                .replace(
+                        "<property role=\"ib\" value=\"../../../build/generated\" />",
+                        """
+                        <property role="ib" value="../../../build/generated" />
+                        <node concept="mr" id="sd" role="sd">
+                          <ref role="mm" node="code" resolve="code" />
+                          <node concept="c" id="sd1" role="e">
+                            <property role="f" value="scripts" />
+                          </node>
+                        </node>""");
+        ParsedModel model = ModelXmlParser.parse(xml.getBytes(StandardCharsets.UTF_8), "macro-scripts.mps");
+        Path root = Path.of("/work").toAbsolutePath();
+        Path base = root.resolve("code/build/solution");
+
+        BuildProject project = BuildProjects.read(model, "macro-scripts.mps", base, Map.of()).get(0);
+        assertEquals(root.resolve("code/scripts/build.xml"), project.buildFile());
+
+        Path elsewhere = Path.of("/elsewhere").toAbsolutePath();
+        BuildProject overridden =
+                BuildProjects.read(model, "macro-scripts.mps", base, Map.of("home", elsewhere)).get(0);
+        assertEquals(elsewhere.resolve("code/scripts/build.xml"), overridden.buildFile());
+    }
+
+    @Test
+    void resolvesBuildFileInMacroRelativeScriptsDirWithoutCompositePartAndRecordsMacro() {
+        String xml = """
+                <model ref="r:00000000-0000-0000-0000-000000000000(scriptsOnly)">
+                  <persistence version="9" />
+                  <registry>
+                    <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">
+                      <concept id="5617550519002745363" name="BuildProject" index="p">
+                        <property id="5204048710541015587" name="internalBaseDirectory" index="ib" />
+                        <property id="4915877860348071612" name="fileName" index="fn" />
+                        <child id="4796668409958418110" name="scriptsDir" index="sd" />
+                        <child id="5617550519002745378" name="macros" index="m" />
+                      </concept>
+                      <concept id="7389400916848136194" name="BuildFolderMacro" index="fm">
+                        <child id="7389400916848144618" name="defaultPath" index="d" />
+                      </concept>
+                      <concept id="5481553824944787378" name="BuildSourceProjectRelativePath" index="b" />
+                      <concept id="7389400916848153117" name="BuildSourceMacroRelativePath" index="mr">
+                        <reference id="7389400916848153130" name="macro" index="mm" />
+                      </concept>
+                      <concept id="7321017245476976379" name="BuildRelativePath" index="rp">
+                        <child id="7321017245477039051" name="compositePart" index="e" />
+                      </concept>
+                      <concept id="8618885170173601777" name="BuildCompositePath" index="c">
+                        <property id="8618885170173601779" name="head" index="f" />
+                        <child id="8618885170173601778" name="tail" index="g" />
+                      </concept>
+                    </language>
+                    <language id="ceab5195-25ea-4f22-9b92-103b95ca8c0c" name="jetbrains.mps.lang.core">
+                      <concept id="1169194658468" name="INamedConcept" index="n">
+                        <property id="1169194664001" name="name" index="nn" />
+                      </concept>
+                    </language>
+                  </registry>
+                  <node concept="p" id="root">
+                    <property role="nn" value="scriptsOnly" />
+                    <property role="ib" value=".." />
+                    <property role="fn" value="" />
+                    <node concept="fm" id="out" role="m">
+                      <property role="nn" value="out" />
+                      <node concept="b" id="o1" role="d">
+                        <node concept="c" id="o2" role="e">
+                          <property role="f" value="" />
+                          <node concept="c" id="o3" role="g">
+                            <property role="f" value="generated" />
+                          </node>
+                        </node>
+                      </node>
+                    </node>
+                    <node concept="mr" id="sd" role="sd">
+                      <ref role="mm" node="out" resolve="out" />
+                    </node>
+                  </node>
+                </model>
+                """;
+        ParsedModel model = ModelXmlParser.parse(xml.getBytes(StandardCharsets.UTF_8), "scripts-only.mps");
+        Path root = Path.of("/work").toAbsolutePath();
+        Path buildSolution = root.resolve("build-solution");
+
+        BuildProject project = BuildProjects.read(model, "scripts-only.mps", buildSolution, Map.of()).get(0);
+
+        assertEquals(root.resolve("generated/build.xml"), project.buildFile());
+        assertEquals(Map.of("out", root.resolve("generated")), project.folderMacros());
+    }
+
+    @Test
+    void fallsBackToBaseDirectoryWithCustomFileNameWhenScriptsDirIsAbsent() {
+        String xml = MACRO_MODEL.replace(
+                "<property role=\"ib\" value=\"../../../build/generated\" />",
+                """
+                <property role="ib" value="../../../build/generated" />
+                <property role="fn" value="custom.xml" />""");
+        ParsedModel model = ModelXmlParser.parse(xml.getBytes(StandardCharsets.UTF_8), "no-scripts-dir.mps");
+        Path root = Path.of("/work").toAbsolutePath();
+        Path base = root.resolve("code/build/solution");
+
+        BuildProject project = BuildProjects.read(model, "no-scripts-dir.mps", base, Map.of()).get(0);
+
+        assertEquals(root.resolve("build/generated/custom.xml"), project.buildFile());
+    }
+
+    @Test
+    void failsWhenScriptsDirRefersToUnknownMacro() {
+        String xml = MACRO_MODEL.replace(
+                "<property role=\"ib\" value=\"../../../build/generated\" />",
+                """
+                <property role="ib" value="../../../build/generated" />
+                <node concept="mr" id="sd" role="sd">
+                  <ref role="mm" node="missing" resolve="missing" />
+                </node>""");
+        ParsedModel model = ModelXmlParser.parse(xml.getBytes(StandardCharsets.UTF_8), "bad-scripts-dir.mps");
+
+        MpsFileFormatException e = assertThrows(
+                MpsFileFormatException.class,
+                () -> BuildProjects.read(model, "bad-scripts-dir.mps", Path.of("/base"), Map.of()));
+        assertTrue(e.getMessage().contains("scripts directory"), e.getMessage());
     }
 
     @Test

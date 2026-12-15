@@ -61,6 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- `mps-model-parser`: `BuildProjects.read` now resolves the Ant build script path of an MPS build project in its
+  `scriptsDir` when set, instead of always under `internalBaseDirectory`.
 - `mps-model-parser`: `generatorOutputPath` and generated `<classes>` paths referencing path variables other than
   `${module}` are now ignored when planning module output directories.
 - Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax, which

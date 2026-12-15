@@ -27,6 +27,7 @@ public final class BuildProjects {
 
     private static final MetaId BUILD_PROJECT = new MetaId(LANG_BUILD, 5617550519002745363L);
     private static final long BUILD_PROJECT_INTERNAL_BASE_DIRECTORY = 5204048710541015587L;
+    private static final long BUILD_PROJECT_SCRIPTS_DIR = 4796668409958418110L;
     private static final long BUILD_PROJECT_FILE_NAME = 4915877860348071612L;
     private static final long BUILD_PROJECT_PLUGINS = 6647099934206700656L;
     private static final long BUILD_PROJECT_PARTS = 7389400916848080626L;
@@ -121,7 +122,11 @@ public final class BuildProjects {
         }
 
         BuildProject read() {
-            String fileName = Objects.requireNonNullElse(project.property(BUILD_PROJECT_FILE_NAME), "build.xml");
+            String fileNameProperty = project.property(BUILD_PROJECT_FILE_NAME);
+            String fileName = fileNameProperty == null || fileNameProperty.isEmpty() ? "build.xml" : fileNameProperty;
+            ModelNode scriptsDirNode = project.child(BUILD_PROJECT_SCRIPTS_DIR);
+            Path scriptsDirectory =
+                    scriptsDirNode == null ? baseDirectory : pathOf(scriptsDirNode, "scripts directory");
             List<ModelNode> parts = project.children(BUILD_PROJECT_PARTS);
 
             List<BuildModule> modules = new ArrayList<>();
@@ -163,7 +168,7 @@ public final class BuildProjects {
 
             return new BuildProject(
                     name,
-                    baseDirectory.resolve(fileName).normalize(),
+                    scriptsDirectory.resolve(fileName).normalize(),
                     modules,
                     generatorOptions,
                     javaLevel,
@@ -271,7 +276,7 @@ public final class BuildProjects {
                     part != null;
                     part = part.child(BUILD_COMPOSITE_PATH_TAIL)) {
                 String head = part.property(BUILD_COMPOSITE_PATH_HEAD);
-                if (head != null) {
+                if (head != null && !head.isEmpty()) {
                     segments.add(head);
                 }
             }

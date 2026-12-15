@@ -11,13 +11,15 @@ import org.jspecify.annotations.Nullable;
 /**
  * A {@code BuildProject} root of an MPS build model.
  *
- * @param buildFile the build script that the project generates: {@code internalBaseDirectory}/{@code fileName}
+ * @param buildFile the Ant build script that the MPS build project generates: {@code fileName} (default
+ *     {@code build.xml}) in {@code scriptsDir}, or in {@code internalBaseDirectory} when {@code scriptsDir} is not
+ *     set
  * @param modules the MPS modules that the project builds, in model order
  * @param generatorOptions the generator options of the project, or null if it has none
  * @param javaLevel the {@code javaLevel} of the Java options of the project, or null if not set
  * @param appliesModuleTestsPlugin whether the project uses the module tests plugin
  *     ({@code jetbrains.mps.build.mps.tests})
- * @param folderMacros the folder macros that module paths use, resolved to directories
+ * @param folderMacros the folder macros that module and scripts directory paths use, resolved to directories
  */
 public record BuildProject(
         String name,
