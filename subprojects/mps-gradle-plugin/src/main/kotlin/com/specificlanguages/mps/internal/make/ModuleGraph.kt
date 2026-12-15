@@ -152,8 +152,11 @@ internal class ModuleGraph(
                 addAll(module(language)?.runtimes().orEmpty())
                 addAll(module.externalTemplateGenerators())
             }
-            val excluded = (module.designDependencies() + module.generateIntoDependencies()).toSet()
-            module.dependencies().filterNotTo(this) { it in excluded }
+            for ((scope, ids) in module.dependencies()) {
+                if (scope !in NON_RUNTIME_DEPENDENCY_SCOPES) {
+                    addAll(ids)
+                }
+            }
             addAll(module.exportedSolutions())
             addAll(module.extendedDevKits())
             addAll(modelDevKits[module.id()].orEmpty())
@@ -178,7 +181,9 @@ internal class ModuleGraph(
                 for (runtime in language.runtimes()) {
                     module(runtime)?.let(runtimes::add) ?: external.add(runtime)
                 }
-                pending.addAll(language.extendedLanguages() + language.generateIntoDependencies())
+                pending.addAll(
+                    language.extendedLanguages() + language.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
+                )
             }
         }
         return runtimes
@@ -233,7 +238,7 @@ internal class ModuleGraph(
         val ignored = mutableSetOf<ModuleId>()
         val referenced = buildList {
             addAll(module.extendedLanguages())
-            addAll(module.dependencies())
+            addAll(module.allDependencies())
             addAll(module.externalTemplateGenerators())
             addAll(module.exportedSolutions())
             addAll(module.extendedDevKits())
@@ -252,6 +257,9 @@ internal class ModuleGraph(
     }
 
     companion object {
+        private val NON_RUNTIME_DEPENDENCY_SCOPES =
+            setOf(ModuleDescriptor.SCOPE_DESIGN, ModuleDescriptor.SCOPE_GENERATE_INTO)
+
         /** Identifies the file, also through symbolic links. */
         private fun key(file: File): File = file.canonicalFile
     }

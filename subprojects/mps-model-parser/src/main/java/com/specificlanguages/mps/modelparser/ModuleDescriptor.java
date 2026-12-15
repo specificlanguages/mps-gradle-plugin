@@ -2,7 +2,10 @@ package com.specificlanguages.mps.modelparser;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -12,11 +15,8 @@ import org.jspecify.annotations.Nullable;
  * between a language and its generators.
  *
  * @param file the descriptor file; for a generator, the descriptor of its language
- * @param dependencies IDs of the modules from {@code dependencies}, whatever their scope
- * @param designDependencies IDs of the {@link #dependencies} with scope {@code design}, which MPS uses only to order
- *     generators and leaves off the class path
- * @param generateIntoDependencies IDs of the {@link #dependencies} with scope {@code generate-into}: for a language,
- *     languages it generates into, whose runtimes the code generated from it needs
+ * @param dependencies IDs of the modules from {@code dependencies}, grouped by scope ({@link #SCOPE_DEFAULT} when the
+ *     {@code scope} attribute is omitted)
  * @param generators for languages: IDs of the generators in the descriptor of the language
  * @param externalTemplateGenerators for generators: module IDs of the generators whose templates this generator uses
  *     ({@code external-templates})
@@ -40,9 +40,7 @@ public record ModuleDescriptor(
         String name,
         ModuleId id,
         Path file,
-        List<ModuleId> dependencies,
-        List<ModuleId> designDependencies,
-        List<ModuleId> generateIntoDependencies,
+        Map<String, List<ModuleId>> dependencies,
         List<ModuleId> extendedLanguages,
         List<ModuleId> runtimes,
         List<ModuleId> generators,
@@ -59,14 +57,40 @@ public record ModuleDescriptor(
         @Nullable Path outputRoot,
         @Nullable ModuleId sourceLanguage) {
 
+    /** The default dependency scope, also used when a {@code <dependency>} element has no {@code scope} attribute. */
+    public static final String SCOPE_DEFAULT = "default";
+
+    /** The {@code design} dependency scope, which MPS uses to order generators and leaves off the class path. */
+    public static final String SCOPE_DESIGN = "design";
+
+    /**
+     * The {@code generate-into} dependency scope: for a language, languages it generates into, whose runtimes the code
+     * generated from it needs.
+     */
+    public static final String SCOPE_GENERATE_INTO = "generate-into";
+
+    /**
+     * The {@code extends} dependency scope, used when a module extends another (for example, one generator extending
+     * another).
+     */
+    public static final String SCOPE_EXTENDS = "extends";
+
     public ModuleDescriptor {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(file, "file");
-        dependencies = List.copyOf(dependencies);
-        designDependencies = List.copyOf(designDependencies);
-        generateIntoDependencies = List.copyOf(generateIntoDependencies);
+        Objects.requireNonNull(dependencies, "dependencies");
+        Map<String, List<ModuleId>> dependenciesCopy = new LinkedHashMap<>();
+        for (Map.Entry<String, List<ModuleId>> entry : dependencies.entrySet()) {
+            String scope = Objects.requireNonNull(entry.getKey(), "dependency scope");
+            if (scope.isBlank()) {
+                throw new IllegalArgumentException("Dependency scope must not be blank");
+            }
+            dependenciesCopy.put(
+                    scope, List.copyOf(Objects.requireNonNull(entry.getValue(), "dependencies for scope " + scope)));
+        }
+        dependencies = Collections.unmodifiableMap(dependenciesCopy);
         extendedLanguages = List.copyOf(extendedLanguages);
         runtimes = List.copyOf(runtimes);
         generators = List.copyOf(generators);
@@ -76,6 +100,17 @@ public record ModuleDescriptor(
         exportedLanguages = List.copyOf(exportedLanguages);
         exportedSolutions = List.copyOf(exportedSolutions);
         extendedDevKits = List.copyOf(extendedDevKits);
+    }
+
+    /** The IDs of the modules from {@code dependencies} with the given {@code scope}, or an empty list if none. */
+    public List<ModuleId> dependencies(String scope) {
+        Objects.requireNonNull(scope, "scope");
+        return dependencies.getOrDefault(scope, List.of());
+    }
+
+    /** The IDs of the modules from {@code dependencies} of every scope. */
+    public List<ModuleId> allDependencies() {
+        return dependencies.values().stream().flatMap(List::stream).toList();
     }
 
     /** The directory that {@code ${module}} expands to. */

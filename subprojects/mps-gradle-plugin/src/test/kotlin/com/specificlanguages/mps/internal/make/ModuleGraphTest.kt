@@ -33,15 +33,18 @@ class ModuleGraphTest {
             modules.language(
                 "lang",
                 "lang",
+                dependencies = listOf("dep-lang"),
                 runtimes = listOf("rt"),
                 extended = listOf("base"),
                 generateInto = listOf("target"),
             )
+        val depLang = modules.language("dep-lang", "dep-lang", runtimes = listOf("dep-lang-rt"))
+        val depLangRuntime = modules.solution("dep-lang-rt", "dep-lang-rt")
         val base = modules.language("base", "base", runtimes = listOf("base-rt"), extended = listOf("core"))
         val core = modules.language("core", "core", runtimes = listOf("core-rt"))
         val target = modules.language("target", "target", runtimes = listOf("target-rt"))
         val runtimes = listOf("rt", "base-rt", "core-rt", "target-rt").map { modules.solution(it, it) }
-        val graph = graph(user, lang, base, core, target, *runtimes.toTypedArray())
+        val graph = graph(user, lang, depLang, depLangRuntime, base, core, target, *runtimes.toTypedArray())
 
         assertEquals(runtimes.sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
     }
@@ -61,6 +64,78 @@ class ModuleGraphTest {
         val graph = graph(user, lang, target, other)
 
         assertEquals(listOf(lang), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+    }
+
+    @Test
+    fun `a dependency with both default and non-runtime scope stays in the runtime closure`() {
+        val lang =
+            modules.language(
+                "lang",
+                "lang",
+                dependencies = listOf("shared-target"),
+                generateInto = listOf("shared-target", "only-target"),
+                generatorDependencies = listOf("shared-design"),
+                generatorDesign = listOf("shared-design", "only-design"),
+            )
+        val sharedTarget = modules.language("shared-target", "shared-target", generator = false)
+        val onlyTarget = modules.language("only-target", "only-target", generator = false)
+        val sharedDesign = modules.solution("shared-design", "shared-design")
+        val onlyDesign = modules.solution("only-design", "only-design")
+        val graph = graph(lang, sharedTarget, onlyTarget, sharedDesign, onlyDesign)
+
+        val language = listOfNotNull(graph.module(ModuleId("lang")))
+        val generator = listOfNotNull(graph.module(ModuleId("lang-generator")))
+
+        assertEquals(listOf(sharedTarget), graph.runtimeClosure(language).files())
+        assertEquals(
+            listOf(lang, sharedDesign, sharedTarget).sorted(),
+            graph.runtimeClosure(generator).files(),
+        )
+        assertEquals(ids("shared-target", "only-target"), graph.reachableFrom(ids("lang")))
+        assertEquals(
+            ids("lang", "shared-target", "only-target", "shared-design", "only-design"),
+            graph.reachableFrom(ids("lang-generator")),
+        )
+
+        val descriptors =
+            mapOf(
+                ModuleId("lang") to lang,
+                ModuleId("lang-generator") to lang,
+                ModuleId("shared-target") to sharedTarget,
+                ModuleId("only-target") to onlyTarget,
+                ModuleId("shared-design") to sharedDesign,
+                ModuleId("only-design") to onlyDesign,
+            )
+        val reached = reader().reachableGraph(generator, descriptors)
+        assertEquals(
+            ids("lang", "lang-generator", "shared-target", "only-target", "shared-design", "only-design"),
+            reached.modules.map { it.id() }.toSet(),
+        )
+    }
+
+    @Test
+    fun `the runtime closure keeps dependencies with explicit default, extends and unknown scopes`() {
+        val user =
+            modules.solution(
+                "user",
+                "user",
+                scopedDependencies =
+                    mapOf(
+                        ModuleDescriptor.SCOPE_DEFAULT to listOf("explicit-default"),
+                        ModuleDescriptor.SCOPE_EXTENDS to listOf("extended"),
+                        "custom" to listOf("custom"),
+                    ),
+            )
+        val explicitDefault = modules.solution("explicit-default")
+        val extended = modules.solution("extended")
+        val custom = modules.solution("custom")
+        val graph = graph(user, explicitDefault, extended, custom)
+
+        assertEquals(
+            listOf(explicitDefault, extended, custom).sorted(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+        )
+        assertEquals(ids("explicit-default", "extended", "custom"), graph.reachableFrom(ids("user")))
     }
 
     @Test

@@ -5,7 +5,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -59,9 +61,7 @@ public final class ModuleDescriptors {
                     root.getAttribute("name"),
                     new ModuleId(root.getAttribute("uuid")),
                     file,
-                    List.of(),
-                    List.of(),
-                    List.of(),
+                    Map.of(),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -221,9 +221,7 @@ public final class ModuleDescriptors {
                 name,
                 new ModuleId(element.getAttribute("uuid")),
                 file,
-                moduleIds(element, "dependencies", "dependency"),
-                dependencyIds(element, "design"),
-                dependencyIds(element, "generate-into"),
+                readDependencies(element, name, file),
                 moduleIds(element, "extendedLanguages", "extendedLanguage"),
                 moduleIds(element, "runtime", "dependency"),
                 generators,
@@ -292,12 +290,27 @@ public final class ModuleDescriptors {
                 .collect(Collectors.toList());
     }
 
-    /** The module IDs of the dependencies of {@code element} with scope {@code scope}. */
-    private static List<ModuleId> dependencyIds(Element element, String scope) {
-        return Xml.grandchildElements(element, "dependencies", "dependency").stream()
-                .filter(dependency -> dependency.getAttribute("scope").equals(scope))
-                .map(dependency -> ModuleId.ofReference(dependency.getTextContent()))
-                .collect(Collectors.toList());
+    /**
+     * The module IDs of the dependencies of {@code element}, grouped by their {@code scope} attribute (or
+     * {@link ModuleDescriptor#SCOPE_DEFAULT} when omitted).
+     */
+    private static Map<String, List<ModuleId>> readDependencies(Element element, String name, Path file) {
+        Map<String, List<ModuleId>> result = new LinkedHashMap<>();
+        for (Element dependency : Xml.grandchildElements(element, "dependencies", "dependency")) {
+            String scope;
+            if (!dependency.hasAttribute("scope")) {
+                scope = ModuleDescriptor.SCOPE_DEFAULT;
+            } else {
+                scope = dependency.getAttribute("scope");
+                if (scope.isBlank()) {
+                    throw new MpsFileFormatException(
+                            "A dependency of " + name + " in " + file + " has a blank scope attribute.");
+                }
+            }
+            result.computeIfAbsent(scope, ignored -> new ArrayList<>())
+                    .add(ModuleId.ofReference(dependency.getTextContent()));
+        }
+        return result;
     }
 
     /** Expands {@code ${module}} in {@code path}, or returns null if the path uses another path variable. */

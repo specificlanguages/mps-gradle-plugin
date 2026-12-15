@@ -66,7 +66,7 @@ internal class ModuleReader(
     /** The module IDs in the descriptor of [module] and in the headers of its models. */
     private fun references(module: ModuleDescriptor): List<ModuleId> {
         val used = languages[module.id()]
-        return module.dependencies() +
+        return module.allDependencies() +
             module.extendedLanguages() +
             module.runtimes() +
             module.generators() +

@@ -10,7 +10,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -104,13 +107,21 @@ class ModuleDescriptorsTest {
         assertEquals(new ModuleId("11111111-1111-1111-1111-111111111111"), language.id());
         assertEquals(file.getParent(), language.moduleDirectory());
         assertEquals(
+                Map.of(
+                        ModuleDescriptor.SCOPE_DEFAULT,
+                        List.of(new ModuleId("55555555-5555-5555-5555-555555555555")),
+                        ModuleDescriptor.SCOPE_GENERATE_INTO,
+                        List.of(new ModuleId("99999999-9999-9999-9999-999999999999"))),
+                language.dependencies());
+        assertEquals(
                 List.of(
                         new ModuleId("55555555-5555-5555-5555-555555555555"),
                         new ModuleId("99999999-9999-9999-9999-999999999999")),
-                language.dependencies());
+                language.allDependencies());
         assertEquals(
-                List.of(new ModuleId("99999999-9999-9999-9999-999999999999")), language.generateIntoDependencies());
-        assertEquals(List.of(), language.designDependencies());
+                List.of(new ModuleId("99999999-9999-9999-9999-999999999999")),
+                language.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO));
+        assertEquals(List.of(), language.dependencies(ModuleDescriptor.SCOPE_DESIGN));
         assertEquals(List.of(new ModuleId("66666666-6666-6666-6666-666666666666")), language.runtimes());
         assertEquals(List.of(new ModuleId("77777777-7777-7777-7777-777777777777")), language.extendedLanguages());
         assertEquals(
@@ -136,12 +147,21 @@ class ModuleDescriptorsTest {
         assertEquals(
                 List.of(new ModuleId("33333333-3333-3333-3333-333333333333")), generator.externalTemplateGenerators());
         assertEquals(
+                Map.of(
+                        ModuleDescriptor.SCOPE_DEFAULT,
+                        List.of(new ModuleId("44444444-4444-4444-4444-444444444444")),
+                        ModuleDescriptor.SCOPE_DESIGN,
+                        List.of(new ModuleId("88888888-8888-8888-8888-888888888888"))),
+                generator.dependencies());
+        assertEquals(
                 List.of(
                         new ModuleId("44444444-4444-4444-4444-444444444444"),
                         new ModuleId("88888888-8888-8888-8888-888888888888")),
-                generator.dependencies());
-        assertEquals(List.of(new ModuleId("88888888-8888-8888-8888-888888888888")), generator.designDependencies());
-        assertEquals(List.of(), generator.generateIntoDependencies());
+                generator.allDependencies());
+        assertEquals(
+                List.of(new ModuleId("88888888-8888-8888-8888-888888888888")),
+                generator.dependencies(ModuleDescriptor.SCOPE_DESIGN));
+        assertEquals(List.of(), generator.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO));
         assertEquals(file.getParent().resolve("source_gen"), language.outputRoot());
         assertEquals(file.getParent().resolve("generator/source_gen"), generator.outputRoot());
     }
@@ -366,6 +386,159 @@ class ModuleDescriptorsTest {
     }
 
     @Test
+    void groupsDependenciesByScope() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        ModuleDescriptor solution = parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <dependencies>
+                    <dependency>11111111-1111-1111-1111-111111111111(implicit)</dependency>
+                    <dependency scope="default">22222222-2222-2222-2222-222222222222(explicit)</dependency>
+                    <dependency scope="design">33333333-3333-3333-3333-333333333333(design)</dependency>
+                    <dependency scope="generate-into">44444444-4444-4444-4444-444444444444(target)</dependency>
+                    <dependency scope="extends">55555555-5555-5555-5555-555555555555(base)</dependency>
+                    <dependency scope="custom">66666666-6666-6666-6666-666666666666(custom)</dependency>
+                  </dependencies>
+                </solution>
+                """);
+
+        ModuleId implicit = new ModuleId("11111111-1111-1111-1111-111111111111");
+        ModuleId explicit = new ModuleId("22222222-2222-2222-2222-222222222222");
+        ModuleId design = new ModuleId("33333333-3333-3333-3333-333333333333");
+        ModuleId target = new ModuleId("44444444-4444-4444-4444-444444444444");
+        ModuleId base = new ModuleId("55555555-5555-5555-5555-555555555555");
+        ModuleId custom = new ModuleId("66666666-6666-6666-6666-666666666666");
+
+        assertEquals(
+                Map.of(
+                        ModuleDescriptor.SCOPE_DEFAULT, List.of(implicit, explicit),
+                        ModuleDescriptor.SCOPE_DESIGN, List.of(design),
+                        ModuleDescriptor.SCOPE_GENERATE_INTO, List.of(target),
+                        ModuleDescriptor.SCOPE_EXTENDS, List.of(base),
+                        "custom", List.of(custom)),
+                solution.dependencies());
+        assertEquals(List.of(implicit, explicit), solution.dependencies(ModuleDescriptor.SCOPE_DEFAULT));
+        assertEquals(List.of(design), solution.dependencies(ModuleDescriptor.SCOPE_DESIGN));
+        assertEquals(List.of(target), solution.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO));
+        assertEquals(List.of(base), solution.dependencies(ModuleDescriptor.SCOPE_EXTENDS));
+        assertEquals(List.of(custom), solution.dependencies("custom"));
+        assertEquals(List.of(), solution.dependencies("absent"));
+        assertEquals(List.of(implicit, explicit, design, target, base, custom), solution.allDependencies());
+        assertThrows(UnsupportedOperationException.class, () -> solution.dependencies().put("other", List.of()));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> solution.dependencies(ModuleDescriptor.SCOPE_DEFAULT).add(custom));
+    }
+
+    @Test
+    void failsOnABlankDependencyScope() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+
+        MpsFileFormatException empty = assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <dependencies>
+                    <dependency scope="">11111111-1111-1111-1111-111111111111(dep)</dependency>
+                  </dependencies>
+                </solution>
+                """));
+        assertEquals(
+                "A dependency of s in " + file + " has a blank scope attribute.",
+                empty.getMessage());
+
+        MpsFileFormatException whitespace = assertThrows(MpsFileFormatException.class, () -> parse(file, """
+                <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
+                  <dependencies>
+                    <dependency scope="   ">11111111-1111-1111-1111-111111111111(dep)</dependency>
+                  </dependencies>
+                </solution>
+                """));
+        assertEquals(
+                "A dependency of s in " + file + " has a blank scope attribute.",
+                whitespace.getMessage());
+
+        Path languageFile = PROJECT.resolve("languages/l/l.mpl");
+        MpsFileFormatException generator = assertThrows(MpsFileFormatException.class, () -> parseAll(languageFile, """
+                <language namespace="l" uuid="11111111-1111-1111-1111-111111111111">
+                  <generators>
+                    <generator namespace="l.generator" uuid="22222222-2222-2222-2222-222222222222">
+                      <dependencies>
+                        <dependency scope=" ">33333333-3333-3333-3333-333333333333(dep)</dependency>
+                      </dependencies>
+                    </generator>
+                  </generators>
+                </language>
+                """));
+        assertEquals(
+                "A dependency of l.generator in " + languageFile + " has a blank scope attribute.",
+                generator.getMessage());
+    }
+
+    @Test
+    void rejectsBlankDependencyScopesAndDefensivelyCopiesDependenciesMap() {
+        Path file = PROJECT.resolve("solutions/s/s.msd");
+        ModuleId id = new ModuleId("88888888-8888-8888-8888-888888888888");
+        ModuleId dep = new ModuleId("11111111-1111-1111-1111-111111111111");
+        ModuleId other = new ModuleId("22222222-2222-2222-2222-222222222222");
+
+        for (String blank : List.of("", "   ")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new ModuleDescriptor(
+                            ModuleKind.SOLUTION,
+                            "s",
+                            id,
+                            file,
+                            Map.of(blank, List.of(dep)),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            null,
+                            null));
+        }
+
+        List<ModuleId> mutableList = new ArrayList<>(List.of(dep));
+        Map<String, List<ModuleId>> mutableMap = new LinkedHashMap<>();
+        mutableMap.put(ModuleDescriptor.SCOPE_DEFAULT, mutableList);
+        ModuleDescriptor descriptor = new ModuleDescriptor(
+                ModuleKind.SOLUTION,
+                "s",
+                id,
+                file,
+                mutableMap,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                null);
+
+        mutableList.add(other);
+        mutableMap.put(ModuleDescriptor.SCOPE_DESIGN, List.of(other));
+
+        assertEquals(Map.of(ModuleDescriptor.SCOPE_DEFAULT, List.of(dep)), descriptor.dependencies());
+        assertEquals(List.of(dep), descriptor.dependencies(ModuleDescriptor.SCOPE_DEFAULT));
+        assertEquals(List.of(), descriptor.dependencies(ModuleDescriptor.SCOPE_DESIGN));
+    }
+
+    @Test
     void moduleWithoutJavaFacetIsNotCompiled() {
         ModuleDescriptor solution = parse(PROJECT.resolve("s.msd"), "<solution name=\"s\" uuid=\"u\" />");
 
@@ -390,6 +563,8 @@ class ModuleDescriptorsTest {
 
         assertEquals(ModuleKind.DEVKIT, devkit.kind());
         assertEquals("sample.devkit", devkit.name());
+        assertEquals(Map.of(), devkit.dependencies());
+        assertEquals(List.of(), devkit.allDependencies());
         assertEquals(List.of(new ModuleId("11111111-1111-1111-1111-111111111111")), devkit.exportedLanguages());
         assertEquals(List.of(new ModuleId("88888888-8888-8888-8888-888888888888")), devkit.exportedSolutions());
         assertEquals(List.of(new ModuleId("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")), devkit.extendedDevKits());

@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
@@ -19,6 +20,7 @@ internal class TestModules(private val dir: File) {
         id: String = name,
         dependencies: List<String> = emptyList(),
         design: List<String> = emptyList(),
+        scopedDependencies: Map<String, List<String>> = emptyMap(),
         usedLanguages: List<String> = emptyList(),
         compile: String? = "mps",
         modelRoot: String = "models",
@@ -31,7 +33,7 @@ internal class TestModules(private val dir: File) {
             <solution name="$name" uuid="$id">
               ${models(modelRoot)}
               ${javaFacet(compile, libraries = javaLibraries)}
-              ${dependencies(dependencies, design = design)}
+              ${dependencies(dependencies, design = design, byScope = scopedDependencies)}
             </solution>
             """,
         )
@@ -235,11 +237,18 @@ internal class TestModules(private val dir: File) {
         ids: List<String>,
         design: List<String> = emptyList(),
         generateInto: List<String> = emptyList(),
+        byScope: Map<String, List<String>> = emptyMap(),
     ): String {
+        val scoped =
+            listOf(
+                ModuleDescriptor.SCOPE_DESIGN to design,
+                ModuleDescriptor.SCOPE_GENERATE_INTO to generateInto,
+            ) + byScope.entries.map { (scope, targets) -> scope to targets }
         val dependencies = buildList {
             ids.mapTo(this) { "<dependency>$it($it)</dependency>" }
-            design.mapTo(this) { """<dependency scope="design">$it($it)</dependency>""" }
-            generateInto.mapTo(this) { """<dependency scope="generate-into">$it($it)</dependency>""" }
+            for ((scope, targets) in scoped) {
+                targets.mapTo(this) { """<dependency scope="$scope">$it($it)</dependency>""" }
+            }
         }
         return dependencies.joinToString("", "<dependencies>", "</dependencies>")
     }
