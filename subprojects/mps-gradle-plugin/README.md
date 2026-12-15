@@ -388,6 +388,9 @@ Based on the above configuration, the plugin creates the following tasks:
 
 - `generateBuildScripts` – generates the Ant build scripts of all builds by making their build solutions (see
   [Generating build scripts](#generating-build-scripts)).
+- `generate` – generates the Ant build scripts and generates and compiles the modules of all MPS builds (published and
+  unpublished main builds, and test builds). `generate` is a lifecycle task that does nothing on its own but depends on
+  `generateBuildScripts` and on `generate<Name>` of every MPS build.
 - `setup` – depends on tasks necessary to be able to open the project in MPS: downloading external MPS dependencies,
   bundled dependencies, and `setup` of other projects this project depends on (see
   [Internal dependencies](#internal-dependencies-on-other-projects)).
@@ -445,6 +448,9 @@ flowchart RL
     generateTests --> antGenerateTests
     antGenerateTests --> assembleFoo
     checkTests --> generateTests
+    generate["`_generate_`"] --> generateBuildScripts
+    generate --> generateFoo
+    generate --> generateTests
     zip --> assembleFoo
     assemble["`_assemble_`"] --> assembleFoo
     test["`_test_`"] --> checkTests

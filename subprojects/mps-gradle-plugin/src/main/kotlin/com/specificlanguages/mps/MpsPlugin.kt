@@ -34,6 +34,7 @@ import org.gradle.api.plugins.ExtensionContainer
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskContainer
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.kotlin.dsl.*
 import org.gradle.language.base.plugins.LifecycleBasePlugin
@@ -85,15 +86,16 @@ constructor(
 
             configureMbeddrIntegration(project, mpsDefaults)
 
-            configureMakeTasks(
-                mpsBuilds,
-                makeTaskPlan,
-                mpsDefaults,
-                makeModulesSeparatelyOptIn,
-                libraries,
-                bundledDependencies,
-                mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
-            )
+            val generateBuildScriptsTask =
+                configureMakeTasks(
+                    mpsBuilds,
+                    makeTaskPlan,
+                    mpsDefaults,
+                    makeModulesSeparatelyOptIn,
+                    libraries,
+                    bundledDependencies,
+                    mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
+                )
             registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
             configurePublication(
                 mpsBuilds,
@@ -103,11 +105,23 @@ constructor(
                 bundledDependencies,
                 softwareComponentFactory,
             )
-            configureLifecycleTasks(tasks, mpsBuilds)
+            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask)
         }
     }
 
-    private fun configureLifecycleTasks(tasks: TaskContainer, mpsBuilds: DomainObjectCollection<MpsBuild>) {
+    private fun configureLifecycleTasks(
+        tasks: TaskContainer,
+        mpsBuilds: DomainObjectCollection<MpsBuild>,
+        generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+    ) {
+        tasks.register("generate") {
+            group = LifecycleBasePlugin.BUILD_GROUP
+            description = "Generates the Ant build scripts and generates and compiles the modules of all MPS builds."
+
+            dependsOn(generateBuildScriptsTask)
+            dependsOn(Callable { mpsBuilds.map(MpsBuild::generateTask) })
+        }
+
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
             dependsOn(Callable { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) })
         }

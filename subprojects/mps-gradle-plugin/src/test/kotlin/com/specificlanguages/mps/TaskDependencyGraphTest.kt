@@ -3,6 +3,7 @@ package com.specificlanguages.mps
 import java.nio.file.Path
 import org.gradle.api.Task
 import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.testfixtures.ProjectBuilder
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
@@ -207,6 +208,88 @@ class TaskDependencyGraphTest {
                 hasItems("clean", "cleanMpsGenerated"),
             )
         }
+    }
+
+    @Test
+    fun `generate depends on generateBuildScripts when there are no MPS builds`() {
+        project.evaluate()
+
+        val task = project.tasks.getByName("generate")
+        assertThat(task.group, equalTo(LifecycleBasePlugin.BUILD_GROUP))
+        assertThat(task.description, not(emptyOrNullString()))
+        assertThat(taskDependencyNames("generate"), containsInAnyOrder("generateBuildScripts"))
+    }
+
+    @Test
+    fun `generate depends on generateBuildScripts and generate of every MPS build`() {
+        val main =
+            mpsBuilds.create("main", MainBuild::class.java) {
+                buildSolutionDescriptor.set(project.file("main.msd"))
+                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            }
+        mpsBuilds.create("internal", MainBuild::class.java) {
+            published.set(false)
+            buildSolutionDescriptor.set(project.file("internal.msd"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+        }
+        mpsBuilds.create("tests", TestBuild::class.java) {
+            dependsOn(main)
+            buildSolutionDescriptor.set(project.file("tests.msd"))
+        }
+
+        project.evaluate()
+
+        assertThat(
+            taskDependencyNames("generate"),
+            containsInAnyOrder("generateBuildScripts", "generateMain", "generateInternal", "generateTests"),
+        )
+    }
+
+    @Test
+    fun `generate and its dependencies are registered lazily`() {
+        val realized = mutableSetOf<String>()
+        project.tasks.configureEach { realized.add(name) }
+
+        mpsBuilds.create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(project.file("main.msd"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        mpsBuilds.create("tests", TestBuild::class.java) { buildSolutionDescriptor.set(project.file("tests.msd")) }
+
+        project.evaluate()
+
+        for (taskName in listOf("generate", "generateBuildScripts", "generateMain", "generateTests")) {
+            assertThat("Task ':$taskName' should not be realized during evaluation", realized, not(hasItem(taskName)))
+        }
+        assertThat(project.tasks.names, hasItem("generate"))
+
+        // Realizing generate itself (e.g. via `./gradlew tasks`) should not eagerly realize its dependencies.
+        project.tasks.getByName("generate")
+        for (taskName in listOf("generateBuildScripts", "generateMain", "generateTests")) {
+            assertThat(
+                "Task ':$taskName' should not be realized when configuring generate",
+                realized,
+                not(hasItem(taskName)),
+            )
+        }
+    }
+
+    @Test
+    fun `generate picks up MPS builds added after generate is realized`() {
+        project.tasks.getByName("generate")
+
+        mpsBuilds.create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(project.file("main.msd"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        mpsBuilds.create("tests", TestBuild::class.java) { buildSolutionDescriptor.set(project.file("tests.msd")) }
+
+        project.evaluate()
+
+        assertThat(
+            taskDependencyNames("generate"),
+            containsInAnyOrder("generateBuildScripts", "generateMain", "generateTests"),
+        )
     }
 
     private fun taskDependencyNames(taskName: String): Set<String> {

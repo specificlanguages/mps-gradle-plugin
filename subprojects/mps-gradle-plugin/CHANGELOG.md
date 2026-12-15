@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   see the requirements in [Making modules separately](README.md#making-modules-separately-experimental).
 - `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
   by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
+- `generate`: lifecycle task that generates the Ant build scripts and generates and compiles the modules of all MPS
+  builds (`generateBuildScripts` and `generate<Name>` of every main and test build, including unpublished main builds).
 
 ### Changed
 

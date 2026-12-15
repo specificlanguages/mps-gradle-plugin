@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
@@ -7,6 +8,7 @@ import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -220,6 +222,153 @@ class ConfigurationCacheTest {
         )
         val importAdded = runner(projectDir, "generateMain", "--dry-run").build()
         assertThat(importAdded.output, containsString("'ModelLanguageImportsSource' has changed"))
+    }
+
+    @Test
+    fun `generate works with the configuration cache and Isolated Projects without makeModulesSeparately`(
+        @TempDir projectDir: File
+    ) {
+        writeGenerateProject(
+            projectDir,
+            buildSolutionDescriptor = "solutions/build/build.msd",
+            makeModulesSeparately = false,
+        )
+        writeSolution(projectDir.resolve("solutions/build/build.msd"), "build")
+
+        assertGenerateDryRunReusesCache(
+            projectDir,
+            expectedTasks =
+                listOf(
+                    ":generateBuildScripts",
+                    ":antGenerateMain",
+                    ":generateMain",
+                    ":antGenerateInternal",
+                    ":generateInternal",
+                    ":antGenerateTests",
+                    ":generateTests",
+                    ":generate",
+                ),
+            excludedTasks = listOf(":assembleInternal", ":zip", ":checkTests", ":test"),
+        )
+    }
+
+    @Test
+    fun `generate works with the configuration cache and Isolated Projects when making modules separately`(
+        @TempDir projectDir: File
+    ) {
+        val modules = TestModules(projectDir)
+        val mainSol = modules.solution("mainSol")
+        val internalSol = modules.solution("internalSol")
+        val testSol = modules.solution("testSol", dependencies = listOf("mainSol"))
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects =
+                    mapOf(
+                        "main" to listOf(mainSol),
+                        "internal" to listOf(internalSol),
+                        "tests" to listOf(testSol),
+                    )
+            )
+        writeGenerateProject(
+            projectDir,
+            buildSolutionDescriptor = buildSolution.relativeTo(projectDir).invariantSeparatorsPath,
+            makeModulesSeparately = true,
+        )
+
+        assertGenerateDryRunReusesCache(
+            projectDir,
+            expectedTasks =
+                listOf(
+                    ":generateBuildScripts",
+                    ":make_mainSol",
+                    ":make_internalSol",
+                    ":make_testSol",
+                    ":generateMain",
+                    ":generateInternal",
+                    ":generateTests",
+                    ":generate",
+                ),
+            excludedTasks =
+                listOf(
+                    ":antGenerateMain",
+                    ":antGenerateInternal",
+                    ":antGenerateTests",
+                    ":assembleMain",
+                    ":assembleInternal",
+                    ":checkTests",
+                    ":zip",
+                ),
+        )
+    }
+
+    private fun writeGenerateProject(
+        projectDir: File,
+        buildSolutionDescriptor: String,
+        makeModulesSeparately: Boolean,
+    ) {
+        projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "generate-test"""")
+        val optInBlock = if (makeModulesSeparately) "\nmpsDefaults { makeModulesSeparately() }" else ""
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.MainBuild
+                import com.specificlanguages.mps.TestBuild
+
+                plugins {
+                    `java-base`
+                    id("com.specificlanguages.mps")
+                }
+
+                dependencies {
+                    mpsMakeWorker(files())
+                }
+
+                mpsDefaults {
+                    mpsHome = layout.projectDirectory.dir("fake-mps")
+                    javaLauncher = javaToolchains.launcherFor { }
+                }
+
+                mpsBuilds {
+                    val main = create<MainBuild>("main") {
+                        buildSolutionDescriptor = file("$buildSolutionDescriptor")
+                        buildFile = layout.projectDirectory.file("main.xml")
+                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                    }
+                    create<MainBuild>("internal") {
+                        published = false
+                        buildSolutionDescriptor = file("$buildSolutionDescriptor")
+                        buildFile = layout.projectDirectory.file("internal.xml")
+                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/internal")
+                    }
+                    create<TestBuild>("tests") {
+                        dependsOn(main)
+                        buildSolutionDescriptor = file("$buildSolutionDescriptor")
+                        buildFile = layout.projectDirectory.file("tests.xml")
+                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
+                    }
+                }
+                $optInBlock
+                """
+                    .trimIndent()
+            )
+    }
+
+    private fun assertGenerateDryRunReusesCache(
+        projectDir: File,
+        expectedTasks: List<String>,
+        excludedTasks: List<String>,
+    ) {
+        val first = runner(projectDir, "generate", "--dry-run", "-Dorg.gradle.unsafe.isolated-projects=true").build()
+        for (task in expectedTasks) {
+            assertThat(first.output, containsString("$task SKIPPED"))
+        }
+        for (task in excludedTasks) {
+            assertThat(first.output, not(containsString("$task SKIPPED")))
+        }
+
+        val second = runner(projectDir, "generate", "--dry-run", "-Dorg.gradle.unsafe.isolated-projects=true").build()
+        assertThat(second.output, containsString("Reusing configuration cache."))
     }
 
     /** Copies the `mps-json` test project into [projectDir] with a build script that makes its modules separately. */

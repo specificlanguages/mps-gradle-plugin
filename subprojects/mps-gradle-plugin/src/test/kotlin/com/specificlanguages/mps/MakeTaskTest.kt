@@ -554,4 +554,84 @@ class MakeTaskTest {
         assertTrue(existingBuildScript.isFile, "existing Ant build script should not be deleted on failure")
         assertEquals("<project name=\"tracked\"/>", existingBuildScript.readText())
     }
+
+    @Test
+    fun `generate covers generateBuildScripts and all module cycle make tasks across all MPS builds`(
+        @TempDir workDir: File
+    ) {
+        val modules = TestModules(workDir)
+        val lang = modules.language("lang")
+        val internal = modules.solution("internal", usedLanguages = listOf("lang"))
+        val testSol = modules.solution("testSol", dependencies = listOf("internal"))
+        val buildSolution =
+            modules.buildSolution(
+                buildProjects =
+                    mapOf(
+                        "main" to listOf(lang),
+                        "internal" to listOf(internal),
+                        "tests" to listOf(testSol),
+                    )
+            )
+
+        val project = pluginProject(workDir)
+        val mainBuild =
+            mpsBuilds(project).create("main", MainBuild::class.java) {
+                buildSolutionDescriptor.set(buildSolution)
+                buildFile.set(workDir.resolve("main.xml"))
+                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            }
+        mpsBuilds(project).create("internal", MainBuild::class.java) {
+            published.set(false)
+            dependsOn(mainBuild)
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve("internal.xml"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+        }
+        mpsBuilds(project).create("tests", TestBuild::class.java) {
+            dependsOn(mainBuild)
+            buildSolutionDescriptor.set(buildSolution)
+            buildFile.set(workDir.resolve("tests.xml"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
+        }
+        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        (project as ProjectInternal).evaluate()
+
+        assertThat(
+            dependencyNames(project, "generate"),
+            containsInAnyOrder("generateBuildScripts", "generateMain", "generateInternal", "generateTests"),
+        )
+
+        val allModuleCycleTasks = project.tasks.withType(MakeModuleCycle::class.java).map { it.name }.toSet()
+        assertThat(
+            allModuleCycleTasks,
+            containsInAnyOrder("make_lang", "make_lang.generator", "make_internal", "make_testSol"),
+        )
+
+        val reachable = transitiveDependencyNames(project, "generate")
+        assertThat(reachable, hasItems(*(allModuleCycleTasks + "generateBuildScripts").toTypedArray()))
+        for (excluded in
+            listOf(
+                "antGenerateMain",
+                "antGenerateInternal",
+                "antGenerateTests",
+                "assembleMain",
+                "assembleInternal",
+                "checkTests",
+                "zip",
+            )) {
+            assertThat("generate should not depend on :$excluded", reachable, not(hasItem(excluded)))
+        }
+    }
+
+    private fun transitiveDependencyNames(project: Project, taskName: String): Set<String> {
+        val visited = mutableSetOf<String>()
+        val queue = ArrayDeque(dependencyNames(project, taskName))
+        while (queue.isNotEmpty()) {
+            val next = queue.removeFirst()
+            if (visited.add(next)) {
+                queue.addAll(dependencyNames(project, next))
+            }
+        }
+        return visited
+    }
 }

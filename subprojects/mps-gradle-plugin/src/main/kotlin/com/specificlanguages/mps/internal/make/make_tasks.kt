@@ -34,6 +34,8 @@ internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
  * [MpsDefaultsExtension.makeModulesSeparately], the module cycle make tasks of the MPS builds, which `generate<Name>`
  * then depends on instead of `antGenerate<Name>`. The make tasks and their files come from [plan]. Every make task
  * loads the external [libraries] and uses the MPS of [mpsDefaults], which [mpsDistribution] identifies.
+ *
+ * Returns the provider of the `generateBuildScripts` task.
  */
 internal fun Project.configureMakeTasks(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
@@ -43,7 +45,7 @@ internal fun Project.configureMakeTasks(
     libraries: MpsLibraries,
     bundledDependencies: Collection<BundledDependency>,
     mpsDistribution: FileCollection,
-) {
+): TaskProvider<MakeBuildSolutions> {
     configureMakeTaskDefaults(mpsDefaults, libraries)
     val externalViews = ExternalModuleViews(libraries)
     val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mpsBuilds, optIn, libraries, plan, externalViews)
@@ -67,6 +69,7 @@ internal fun Project.configureMakeTasks(
             this.mpsDistribution.from(mpsDistribution)
         }
     }
+    return generateBuildScriptsTask
 }
 
 private fun Project.configureMakeTaskDefaults(mpsDefaults: MpsDefaultsExtension, libraries: MpsLibraries) {
