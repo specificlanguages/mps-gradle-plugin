@@ -6,7 +6,6 @@ import com.specificlanguages.mps.modelparser.Language
 import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
-import com.specificlanguages.mps.modelparser.Solution
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
@@ -255,15 +254,6 @@ class ModuleGraphClosurePropertyTest {
             }
         }
 
-    private fun assertExternalIdsPure(graph: ModuleGraph, closure: ModuleClosure, label: String) {
-        for (externalId in closure.external) {
-            assertTrue(
-                graph.module(externalId) == null,
-                "Own module $externalId must not appear in $label.external",
-            )
-        }
-    }
-
     private fun assertUnionDistributive(
         firstRoots: List<ModuleDescriptor>,
         secondRoots: List<ModuleDescriptor>,
@@ -300,17 +290,7 @@ class ModuleGraphClosurePropertyTest {
     private fun assertClosureShape(closure: ModuleClosure, roots: Collection<ModuleDescriptor>) {
         val rootSet = roots.toSet()
         assertTrue(closure.modules.none { it in rootSet }, "Closure must never contain any root module")
-        assertEquals(closure.modules.toSet().size, closure.modules.size, "Closure must not contain duplicate modules")
-        assertEquals(
-            closure.modules.sortedWith(compareBy({ it.file() }, { it.id() })),
-            closure.modules,
-            "Closure modules must be sorted by (file, id)",
-        )
-        assertEquals(
-            closure.modules.map { it.file().toFile() }.distinct(),
-            closure.files,
-            "Closure files must match distinct descriptor files of closure.modules",
-        )
+        assertClosureSortedAndUnique(closure, "Closure")
     }
 
     private fun assertModuleRuntimeNeedsCovered(
@@ -336,32 +316,13 @@ class ModuleGraphClosurePropertyTest {
             assertCovered(target, "direct runtime need of ${module.id()}")
         }
         for (langId in usedAndEngagedLanguagesOf(module.id(), data)) {
-            assertLanguageRuntimesCovered(langId, module.id(), graph, ::assertCovered, externalIds)
-        }
-    }
-
-    private fun assertLanguageRuntimesCovered(
-        langId: ModuleId,
-        ownerId: ModuleId,
-        graph: ModuleGraph,
-        assertCovered: (ModuleId, String) -> Unit,
-        externalIds: Set<ModuleId>,
-    ) {
-        for (chainId in languageRuntimeChainOf(langId, graph)) {
-            when (val lang = graph.module(chainId)) {
-                null ->
-                    assertTrue(
-                        chainId in externalIds,
-                        "External language $chainId used/engaged by $ownerId must be in external",
-                    )
-                is Language ->
-                    for (rt in lang.runtimes()) {
-                        assertCovered(rt, "runtime of language $chainId used/engaged by $ownerId")
-                    }
-                is Generator,
-                is Solution,
-                is DevKit -> {}
-            }
+            assertLanguageRuntimesCovered(
+                langId,
+                graph,
+                externalIds,
+                ::assertCovered,
+                "used/engaged by ${module.id()}",
+            )
         }
     }
 }

@@ -46,22 +46,7 @@ class ModuleGraphNonLeakagePropertyTest {
                 val originalRuntime = originalGraph.runtimeClosure(roots)
                 val originalGeneration = originalGraph.generationClosure(roots)
 
-                val freshDesignOwnId = ModuleId("fresh-design-own")
-                val freshDesignExtId = ModuleId("fresh-design-ext")
-                val freshDesignOwn = syntheticSolution(freshDesignOwnId)
-                val newDesign = listOf(freshDesignOwnId, freshDesignExtId)
-
-                val perturbedData =
-                    data.copy(
-                        modules =
-                            data.modules.map { module ->
-                                when (module) {
-                                    is DevKit -> module
-                                    is ModelModule ->
-                                        module.withAddedDependencies(ModuleDescriptor.SCOPE_DESIGN, newDesign)
-                                }
-                            } + freshDesignOwn
-                    )
+                val (perturbedData, freshDesignOwnId) = withAddedDesignDependencies(data)
                 val perturbedGraph = perturbedData.toGraph()
                 val perturbedRoots = roots.map { perturbedData.moduleById(it.id()) }
 

@@ -14,11 +14,19 @@ import io.kotest.property.arbitrary.arbitrary
 import java.nio.file.Path
 import java.util.TreeSet
 import kotlin.random.Random
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 
 private const val MAX_SOLUTIONS = 5
 private const val MAX_LANGUAGES = 5
 private const val MAX_GENERATORS_PER_LANGUAGE = 2
 private const val MAX_DEVKITS = 3
+private const val TWO_PROJECT_MAX_SOLUTIONS = 3
+private const val TWO_PROJECT_MAX_LANGUAGES = 3
+private const val TWO_PROJECT_MAX_DEVKITS = 2
+private const val THREE_PROJECT_MAX_SOLUTIONS = 2
+private const val THREE_PROJECT_MAX_LANGUAGES = 2
+private const val THREE_PROJECT_MAX_DEVKITS = 2
 private const val EXTERNAL_SOLUTIONS = 2
 private const val EXTERNAL_LANGUAGES = 2
 private const val EXTERNAL_GENERATORS = 2
@@ -31,6 +39,11 @@ private const val EXPLICIT_NONE_IMPORT_CHANCE = 0.15
 private const val EXTENDS_SCOPE_FACTOR = 0.6
 private const val CUSTOM_SCOPE_FACTOR = 0.35
 private const val OVERLAP_TARGET_CHANCE = 0.35
+private const val STRICT_LAYER_CHANCE = 0.5
+private const val THREE_TIERS = 3
+
+private val TWO_TIER_PREFIXES = listOf("a-", "b-")
+private val THREE_TIER_PREFIXES = listOf("a-", "b-", "c-")
 
 private val CUSTOM_SCOPES = listOf("custom", "extra-scope")
 private val NON_RUNTIME_SCOPES = setOf(ModuleDescriptor.SCOPE_DESIGN, ModuleDescriptor.SCOPE_GENERATE_INTO)
@@ -147,6 +160,46 @@ internal data class GraphWithTwoRootSets(
 }
 
 /**
+ * A generated combined [ModuleGraph] whose **own modules** are partitioned into ordered **Gradle projects** (`tier 0` =
+ * most upstream, `tierCount - 1` = most downstream) with no references from upstream tiers into downstream tiers,
+ * paired with root modules in the downstream tier (`tierCount - 1`).
+ *
+ * Each [Language] and its nested [Generator]s share a `.mpl` descriptor file and therefore always belong to the same
+ * tier.
+ */
+internal data class PartitionedModuleGraph(
+    val graphData: GeneratedModuleGraph,
+    val tiers: Map<ModuleId, Int>,
+    val tierCount: Int,
+    val roots: List<ModuleDescriptor>,
+) {
+    fun combinedGraph(): ModuleGraph = graphData.toGraph()
+
+    fun tierIds(tier: Int): Set<ModuleId> = tiers.filterValues { it == tier }.keys
+
+    fun tierModules(tier: Int): List<ModuleDescriptor> = graphData.modules.filter { tiers.getValue(it.id()) == tier }
+
+    fun tierGraph(tier: Int): ModuleGraph {
+        val ids = tierIds(tier)
+        return ModuleGraph(tierModules(tier), graphData.imports.filterKeys { it in ids })
+    }
+
+    fun subGraphUpTo(maxTier: Int): ModuleGraph {
+        val ids = tiers.filterValues { it <= maxTier }.keys
+        return ModuleGraph(graphData.modules.filter { it.id() in ids }, graphData.imports.filterKeys { it in ids })
+    }
+
+    override fun toString(): String = buildString {
+        append("PartitionedModuleGraph(tierCount=$tierCount, roots=${roots.map { it.id() }}) {\n")
+        for (tier in 0 until tierCount) {
+            append("  tier[$tier]=${tierModules(tier).map { it.id() }}\n")
+        }
+        append("}\n")
+        append(graphData)
+    }
+}
+
+/**
  * Kotest [Arb] generating random valid [GeneratedModuleGraph] instances covering solutions, languages (with 0–2 nested
  * generators sharing the `.mpl` file), devkits, external module IDs, scoped dependencies (`default`, `design`,
  * `generate-into`, `extends`, and occasional unknown custom scopes, including overlapping targets across scopes),
@@ -169,6 +222,42 @@ internal fun arbGraphWithTwoRootSets(): Arb<GraphWithTwoRootSets> =
     arbitrary(edgecases = graphWithTwoRootSetsEdgeCases(), shrinker = GraphWithTwoRootSetsShrinker) { rs ->
         val data = generateModuleGraph(rs.random)
         GraphWithTwoRootSets(data, pickRoots(data.modules, rs.random), pickRoots(data.modules, rs.random))
+    }
+
+/**
+ * Kotest [Arb] generating a random [PartitionedModuleGraph] split into upstream **Gradle project** `A` (tier 0) and
+ * downstream **Gradle project** `B` (tier 1), with roots in `B`. When [solutionBoundaryOnly] is true, cross-project
+ * references from `B` into `A` target only [Solution]s (while `A` itself still contains all module kinds).
+ */
+internal fun arbTwoProjectSplit(solutionBoundaryOnly: Boolean = false): Arb<PartitionedModuleGraph> =
+    arbitrary(edgecases = twoProjectEdgeCases(solutionBoundaryOnly), shrinker = PartitionedModuleGraphShrinker) { rs ->
+        generatePartitionedGraph(
+            random = rs.random,
+            prefixes = TWO_TIER_PREFIXES,
+            maxSolutions = TWO_PROJECT_MAX_SOLUTIONS,
+            maxLanguages = TWO_PROJECT_MAX_LANGUAGES,
+            maxDevKits = TWO_PROJECT_MAX_DEVKITS,
+            solutionBoundaryOnly = solutionBoundaryOnly,
+            strictLayerChance = 0.0,
+        )
+    }
+
+/**
+ * Kotest [Arb] generating a random 3-project chain [PartitionedModuleGraph] (`C` -> `B` -> `A`, tiers `2 -> 1 -> 0`)
+ * with roots in `C`, mixing strictly layered chains (`C` referencing only `B` and `C`) and direct chains (`C` also
+ * referencing `A`).
+ */
+internal fun arbThreeProjectChain(): Arb<PartitionedModuleGraph> =
+    arbitrary(edgecases = threeProjectEdgeCases(), shrinker = PartitionedModuleGraphShrinker) { rs ->
+        generatePartitionedGraph(
+            random = rs.random,
+            prefixes = THREE_TIER_PREFIXES,
+            maxSolutions = THREE_PROJECT_MAX_SOLUTIONS,
+            maxLanguages = THREE_PROJECT_MAX_LANGUAGES,
+            maxDevKits = THREE_PROJECT_MAX_DEVKITS,
+            solutionBoundaryOnly = false,
+            strictLayerChance = STRICT_LAYER_CHANCE,
+        )
     }
 
 /**
@@ -403,48 +492,92 @@ private fun externalPool(): ExternalIdPool =
         devKits = (0 until EXTERNAL_DEVKITS).map { ModuleId("ext-kit-$it") },
     )
 
-private fun generateModuleGraph(random: Random): GeneratedModuleGraph {
-    val external = externalPool()
-    val solutionIds = (0 until random.nextInt(0, MAX_SOLUTIONS + 1)).map { ModuleId("sol-$it") }
-    val languageIds = (0 until random.nextInt(0, MAX_LANGUAGES + 1)).map { ModuleId("lang-$it") }
-    val devKitIds = (0 until random.nextInt(0, MAX_DEVKITS + 1)).map { ModuleId("kit-$it") }
+private class TierIds(
+    val solutions: List<ModuleId>,
+    val languages: List<ModuleId>,
+    val devKits: List<ModuleId>,
+    val generatorsByLanguage: Map<ModuleId, List<ModuleId>>,
+) {
+    val generators: List<ModuleId> = generatorsByLanguage.values.flatten()
+    val all: List<ModuleId> = solutions + languages + generators + devKits
+}
+
+private class TargetPools(
+    val allDependencies: List<ModuleId>,
+    val languages: List<ModuleId>,
+    val runtimes: List<ModuleId>,
+    val generators: List<ModuleId>,
+    val devKits: List<ModuleId>,
+    val solutions: List<ModuleId>,
+)
+
+private fun allocateTierIds(
+    prefix: String,
+    maxSolutions: Int,
+    maxLanguages: Int,
+    maxDevKits: Int,
+    random: Random,
+): TierIds {
+    val solutionIds = (0 until random.nextInt(0, maxSolutions + 1)).map { ModuleId("${prefix}sol-$it") }
+    val languageIds = (0 until random.nextInt(0, maxLanguages + 1)).map { ModuleId("${prefix}lang-$it") }
+    val devKitIds = (0 until random.nextInt(0, maxDevKits + 1)).map { ModuleId("${prefix}kit-$it") }
     val generatorsByLanguage = languageIds.associateWith { langId ->
         val count = random.nextInt(0, MAX_GENERATORS_PER_LANGUAGE + 1)
         (0 until count).map { idx -> ModuleId("${langId.value()}-gen-$idx") }
     }
-    val generatorIds = generatorsByLanguage.values.flatten()
+    return TierIds(solutionIds, languageIds, devKitIds, generatorsByLanguage)
+}
 
-    val edgeChance = if (random.nextDouble() < DENSE_GRAPH_CHANCE) DENSE_EDGE_CHANCE else SPARSE_EDGE_CHANCE
-    val allDependencyTargets = solutionIds + languageIds + generatorIds + devKitIds + external.all
-    val languageTargets = languageIds + external.languages
-    val runtimeTargets = solutionIds + languageIds + external.solutions + external.languages
-    val generatorTargets = generatorIds + external.generators
-    val devKitTargets = devKitIds + external.devKits
-    val solutionTargets = solutionIds + external.solutions
+private fun targetPoolsForTier(
+    own: TierIds,
+    upstream: List<TierIds>,
+    external: ExternalIdPool,
+    solutionBoundaryOnly: Boolean,
+): TargetPools {
+    val upstreamAll = if (solutionBoundaryOnly) upstream.flatMap { it.solutions } else upstream.flatMap { it.all }
+    val upstreamLangs = if (solutionBoundaryOnly) emptyList() else upstream.flatMap { it.languages }
+    val upstreamSols = upstream.flatMap { it.solutions }
+    val upstreamGens = if (solutionBoundaryOnly) emptyList() else upstream.flatMap { it.generators }
+    val upstreamKits = if (solutionBoundaryOnly) emptyList() else upstream.flatMap { it.devKits }
+    return TargetPools(
+        allDependencies = own.all + upstreamAll + external.all,
+        languages = own.languages + upstreamLangs + external.languages,
+        runtimes =
+            own.solutions + own.languages + upstreamSols + upstreamLangs + external.solutions + external.languages,
+        generators = own.generators + upstreamGens + external.generators,
+        devKits = own.devKits + upstreamKits + external.devKits,
+        solutions = own.solutions + upstreamSols + external.solutions,
+    )
+}
 
-    val modules = mutableListOf<ModuleDescriptor>()
-    val imports = linkedMapOf<ModuleId, ModelLanguageImports>()
-
-    for (solId in solutionIds) {
+private fun appendTierModules(
+    ids: TierIds,
+    pools: TargetPools,
+    edgeChance: Double,
+    random: Random,
+    modules: MutableList<ModuleDescriptor>,
+    imports: MutableMap<ModuleId, ModelLanguageImports>,
+) {
+    for (solId in ids.solutions) {
         val deps =
             pickScopedDependencies(
-                defaultTargets = allDependencyTargets,
-                extendsTargets = allDependencyTargets,
+                defaultTargets = pools.allDependencies,
+                extendsTargets = pools.allDependencies,
                 generateIntoTargets = null,
                 edgeChance = edgeChance,
                 random = random,
             )
         modules.add(syntheticSolution(solId, dependencies = deps))
-        putRandomImports(imports, solId, languageTargets, devKitTargets, edgeChance, random)
+        putRandomImports(imports, solId, pools.languages, pools.devKits, edgeChance, random)
     }
 
-    for (langId in languageIds) {
-        val ownGenerators = generatorsByLanguage.getValue(langId)
+    for (langId in ids.languages) {
+        val ownGenerators = ids.generatorsByLanguage.getValue(langId)
         val deps =
             pickScopedDependencies(
-                defaultTargets = allDependencyTargets,
-                extendsTargets = allDependencyTargets,
-                generateIntoTargets = languageTargets,
+                defaultTargets = pools.allDependencies,
+                extendsTargets = pools.allDependencies,
+                generateIntoTargets = pools.languages,
                 edgeChance = edgeChance,
                 random = random,
             )
@@ -452,18 +585,18 @@ private fun generateModuleGraph(random: Random): GeneratedModuleGraph {
             syntheticLanguage(
                 id = langId,
                 dependencies = deps,
-                extendedLanguages = pickEdges(languageTargets, edgeChance, random),
-                runtimes = pickEdges(runtimeTargets, edgeChance, random),
+                extendedLanguages = pickEdges(pools.languages, edgeChance, random),
+                runtimes = pickEdges(pools.runtimes, edgeChance, random),
                 generators = ownGenerators,
             )
         )
-        putRandomImports(imports, langId, languageTargets, devKitTargets, edgeChance, random)
+        putRandomImports(imports, langId, pools.languages, pools.devKits, edgeChance, random)
 
         for (genId in ownGenerators) {
             val genDeps =
                 pickScopedDependencies(
-                    defaultTargets = allDependencyTargets,
-                    extendsTargets = generatorTargets,
+                    defaultTargets = pools.allDependencies,
+                    extendsTargets = pools.generators,
                     generateIntoTargets = null,
                     edgeChance = edgeChance,
                     random = random,
@@ -473,25 +606,69 @@ private fun generateModuleGraph(random: Random): GeneratedModuleGraph {
                     id = genId,
                     sourceLanguage = langId,
                     dependencies = genDeps,
-                    externalTemplateGenerators = pickEdges(generatorTargets, edgeChance, random),
+                    externalTemplateGenerators = pickEdges(pools.generators, edgeChance, random),
                 )
             )
-            putRandomImports(imports, genId, languageTargets, devKitTargets, edgeChance, random)
+            putRandomImports(imports, genId, pools.languages, pools.devKits, edgeChance, random)
         }
     }
 
-    for (kitId in devKitIds) {
+    for (kitId in ids.devKits) {
         modules.add(
             syntheticDevKit(
                 id = kitId,
-                exportedLanguages = pickEdges(languageTargets, edgeChance, random),
-                exportedSolutions = pickEdges(solutionTargets, edgeChance, random),
-                extendedDevKits = pickEdges(devKitTargets, edgeChance, random),
+                exportedLanguages = pickEdges(pools.languages, edgeChance, random),
+                exportedSolutions = pickEdges(pools.solutions, edgeChance, random),
+                extendedDevKits = pickEdges(pools.devKits, edgeChance, random),
             )
         )
     }
+}
 
+private fun generateModuleGraph(random: Random): GeneratedModuleGraph {
+    val external = externalPool()
+    val ids = allocateTierIds("", MAX_SOLUTIONS, MAX_LANGUAGES, MAX_DEVKITS, random)
+    val pools = targetPoolsForTier(ids, emptyList(), external, solutionBoundaryOnly = false)
+    val edgeChance = if (random.nextDouble() < DENSE_GRAPH_CHANCE) DENSE_EDGE_CHANCE else SPARSE_EDGE_CHANCE
+    val modules = mutableListOf<ModuleDescriptor>()
+    val imports = linkedMapOf<ModuleId, ModelLanguageImports>()
+    appendTierModules(ids, pools, edgeChance, random, modules, imports)
     return GeneratedModuleGraph(modules, imports, external)
+}
+
+private fun generatePartitionedGraph(
+    random: Random,
+    prefixes: List<String>,
+    maxSolutions: Int,
+    maxLanguages: Int,
+    maxDevKits: Int,
+    solutionBoundaryOnly: Boolean,
+    strictLayerChance: Double,
+): PartitionedModuleGraph {
+    val external = externalPool()
+    val tierIds = prefixes.map { allocateTierIds(it, maxSolutions, maxLanguages, maxDevKits, random) }
+    val edgeChance = if (random.nextDouble() < DENSE_GRAPH_CHANCE) DENSE_EDGE_CHANCE else SPARSE_EDGE_CHANCE
+    val modules = mutableListOf<ModuleDescriptor>()
+    val imports = linkedMapOf<ModuleId, ModelLanguageImports>()
+    val tiers = linkedMapOf<ModuleId, Int>()
+
+    for (tier in prefixes.indices) {
+        val ids = tierIds[tier]
+        ids.all.forEach { tiers[it] = tier }
+        val upstreamTiers =
+            if (prefixes.size == THREE_TIERS && tier == 2 && random.nextDouble() < strictLayerChance) {
+                listOf(tierIds[1])
+            } else {
+                tierIds.subList(0, tier)
+            }
+        val pools = targetPoolsForTier(ids, upstreamTiers, external, solutionBoundaryOnly)
+        appendTierModules(ids, pools, edgeChance, random, modules, imports)
+    }
+
+    val graphData = GeneratedModuleGraph(modules, imports, external)
+    val downstreamTier = prefixes.lastIndex
+    val downstreamModules = modules.filter { tiers.getValue(it.id()) == downstreamTier }
+    return PartitionedModuleGraph(graphData, tiers, prefixes.size, pickRoots(downstreamModules, random))
 }
 
 private fun putRandomImports(
@@ -635,6 +812,248 @@ private fun graphWithTwoRootSetsEdgeCases(): List<GraphWithTwoRootSets> =
         val second = data.modules.drop(1).take(1)
         GraphWithTwoRootSets(data, first, second)
     }
+
+private fun partitionedGraph(
+    external: ExternalIdPool,
+    tierModules: List<List<ModuleDescriptor>>,
+    imports: Map<ModuleId, ModelLanguageImports>,
+    roots: List<ModuleDescriptor>,
+): PartitionedModuleGraph {
+    val tiers = buildMap {
+        tierModules.forEachIndexed { tier, modules -> modules.forEach { put(it.id(), tier) } }
+    }
+    return PartitionedModuleGraph(
+        GeneratedModuleGraph(tierModules.flatten(), imports, external),
+        tiers,
+        tierModules.size,
+        roots,
+    )
+}
+
+private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<PartitionedModuleGraph> {
+    val external = externalPool()
+    val empty = partitionedGraph(external, listOf(emptyList(), emptyList()), emptyMap(), emptyList())
+    val bOnlyRoot = syntheticSolution(ModuleId("b-sol-0"))
+    val emptyUpstream =
+        partitionedGraph(external, listOf(emptyList(), listOf(bOnlyRoot)), emptyMap(), listOf(bOnlyRoot))
+    val aOnlySol = syntheticSolution(ModuleId("a-sol-0"))
+    val emptyDownstream = partitionedGraph(external, listOf(listOf(aOnlySol), emptyList()), emptyMap(), emptyList())
+
+    val aLangId = ModuleId("a-lang-0")
+    val aLangGenId = ModuleId("a-lang-0-gen-0")
+    val aSol1 =
+        syntheticSolution(
+            ModuleId("a-sol-1"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(external.solutions.first())),
+        )
+    val aSol2 = syntheticSolution(ModuleId("a-sol-2"))
+    val aSolRt = syntheticSolution(ModuleId("a-sol-rt"))
+    val aSolDesign = syntheticSolution(ModuleId("a-sol-design"))
+    val aKit =
+        syntheticDevKit(
+            ModuleId("a-kit-0"),
+            exportedLanguages = listOf(aLangId),
+            exportedSolutions = listOf(aSol2.id()),
+        )
+    val aLang = syntheticLanguage(aLangId, runtimes = listOf(aSolRt.id()), generators = listOf(aLangGenId))
+    val aLangGen = syntheticGenerator(aLangGenId, sourceLanguage = aLangId)
+    val aSol0 =
+        syntheticSolution(
+            ModuleId("a-sol-0"),
+            dependencies =
+                scopedDependencies(
+                    ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol1.id()),
+                    ModuleDescriptor.SCOPE_DESIGN to listOf(aSolDesign.id()),
+                ),
+        )
+    val bLangId = ModuleId("b-lang-0")
+    val bLangGenId = ModuleId("b-lang-0-gen-0")
+    val bLang = syntheticLanguage(bLangId, generators = listOf(bLangGenId))
+    val bLangGen =
+        syntheticGenerator(
+            bLangGenId,
+            sourceLanguage = bLangId,
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol0.id())),
+        )
+    val bSol0 =
+        syntheticSolution(
+            ModuleId("b-sol-0"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol0.id())),
+        )
+    val solutionBoundary =
+        partitionedGraph(
+            external,
+            listOf(
+                listOf(aLang, aLangGen, aKit, aSol0, aSol1, aSol2, aSolRt, aSolDesign),
+                listOf(bLang, bLangGen, bSol0),
+            ),
+            mapOf(
+                aSol0.id() to modelImports(languages = listOf(external.languages.first()), devKits = listOf(aKit.id())),
+                bSol0.id() to modelImports(languages = listOf(bLangId)),
+            ),
+            listOf(bSol0),
+        )
+    val baseCases = listOf(empty, emptyUpstream, emptyDownstream, solutionBoundary)
+    if (solutionBoundaryOnly) return baseCases
+
+    val aBaseRt = syntheticSolution(ModuleId("a-sol-base-rt"))
+    val aBaseLang = syntheticLanguage(ModuleId("a-lang-base"), runtimes = listOf(aBaseRt.id()))
+    val aTargetRt = syntheticSolution(ModuleId("a-sol-target-rt"))
+    val aTargetLang = syntheticLanguage(ModuleId("a-lang-target"), runtimes = listOf(aTargetRt.id()))
+    val aTmplRt = syntheticSolution(ModuleId("a-sol-tmpl-rt"))
+    val aTmplBase = syntheticLanguage(ModuleId("a-lang-tmpl-base"), runtimes = listOf(aTmplRt.id()))
+    val aTmplLang =
+        syntheticLanguage(
+            ModuleId("a-lang-tmpl"),
+            extendedLanguages = listOf(aTmplBase.id()),
+            generators = listOf(ModuleId("a-lang-tmpl-gen-0")),
+        )
+    val aTmplGen = syntheticGenerator(ModuleId("a-lang-tmpl-gen-0"), sourceLanguage = aTmplLang.id())
+    val aRichLangId = ModuleId("a-lang-rich")
+    val aRichGenId = ModuleId("a-lang-rich-gen-0")
+    val aRichLang =
+        syntheticLanguage(
+            aRichLangId,
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(aTargetLang.id())),
+            extendedLanguages = listOf(aBaseLang.id()),
+            runtimes = listOf(aSolRt.id()),
+            generators = listOf(aRichGenId),
+        )
+    val aRichGen =
+        syntheticGenerator(aRichGenId, sourceLanguage = aRichLangId, externalTemplateGenerators = listOf(aTmplGen.id()))
+    val bGenIntoLang =
+        syntheticLanguage(
+            ModuleId("b-lang-into"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(aTargetLang.id())),
+        )
+    val bRichSol = syntheticSolution(ModuleId("b-sol-rich"))
+    val languageBoundary =
+        partitionedGraph(
+            external,
+            listOf(
+                listOf(
+                    aBaseRt,
+                    aBaseLang,
+                    aTargetRt,
+                    aTargetLang,
+                    aTmplRt,
+                    aTmplBase,
+                    aTmplLang,
+                    aTmplGen,
+                    aSolRt,
+                    aRichLang,
+                    aRichGen,
+                ),
+                listOf(bGenIntoLang, bRichSol),
+            ),
+            mapOf(
+                bRichSol.id() to
+                    modelImports(languages = listOf(aRichLangId), engagedLanguages = listOf(bGenIntoLang.id()))
+            ),
+            listOf(bRichSol),
+        )
+    val bKit = syntheticDevKit(ModuleId("b-kit-0"), extendedDevKits = listOf(aKit.id()))
+    val bKitUser = syntheticSolution(ModuleId("b-sol-kit"))
+    val devKitBoundary =
+        partitionedGraph(
+            external,
+            listOf(listOf(aLang, aLangGen, aSolRt, aSol1, aSol2, aKit), listOf(bKit, bKitUser)),
+            mapOf(bKitUser.id() to modelImports(devKits = listOf(bKit.id()))),
+            listOf(bKitUser),
+        )
+    val bRuntimeLangUser =
+        syntheticSolution(
+            ModuleId("b-sol-rt-lang"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aLangId)),
+        )
+    val runtimeOnlyLanguageBoundary =
+        partitionedGraph(
+            external,
+            listOf(listOf(aLang, aLangGen, aSolRt), listOf(bRuntimeLangUser)),
+            emptyMap(),
+            listOf(bRuntimeLangUser),
+        )
+    return baseCases + listOf(languageBoundary, devKitBoundary, runtimeOnlyLanguageBoundary)
+}
+
+private fun threeProjectEdgeCases(): List<PartitionedModuleGraph> {
+    val external = externalPool()
+    val empty = partitionedGraph(external, listOf(emptyList(), emptyList(), emptyList()), emptyMap(), emptyList())
+    val aSol =
+        syntheticSolution(
+            ModuleId("a-sol-0"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(external.solutions.first())),
+        )
+    val bSol =
+        syntheticSolution(
+            ModuleId("b-sol-0"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol.id())),
+        )
+    val cSol =
+        syntheticSolution(
+            ModuleId("c-sol-0"),
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(bSol.id())),
+        )
+    val strictSolutionChain =
+        partitionedGraph(external, listOf(listOf(aSol), listOf(bSol), listOf(cSol)), emptyMap(), listOf(cSol))
+
+    val aTargetRt = syntheticSolution(ModuleId("a-sol-target-rt"))
+    val aTarget = syntheticLanguage(ModuleId("a-lang-target"), runtimes = listOf(aTargetRt.id()))
+    val aLangRt = syntheticSolution(ModuleId("a-sol-rt"))
+    val aLang =
+        syntheticLanguage(
+            ModuleId("a-lang-0"),
+            runtimes = listOf(aLangRt.id()),
+            generators = listOf(ModuleId("a-lang-0-gen-0")),
+        )
+    val aLangGen = syntheticGenerator(ModuleId("a-lang-0-gen-0"), sourceLanguage = aLang.id())
+    val aTmplRt = syntheticSolution(ModuleId("a-sol-tmpl-rt"))
+    val aTmpl =
+        syntheticLanguage(
+            ModuleId("a-lang-tmpl"),
+            runtimes = listOf(aTmplRt.id()),
+            generators = listOf(ModuleId("a-lang-tmpl-gen-0")),
+        )
+    val aTmplGen = syntheticGenerator(ModuleId("a-lang-tmpl-gen-0"), sourceLanguage = aTmpl.id())
+    val aKit =
+        syntheticDevKit(
+            ModuleId("a-kit-0"),
+            exportedLanguages = listOf(aLang.id()),
+            exportedSolutions = listOf(aSol.id()),
+        )
+
+    val bKit = syntheticDevKit(ModuleId("b-kit-0"), extendedDevKits = listOf(aKit.id()))
+    val bLangId = ModuleId("b-lang-0")
+    val bLangGenId = ModuleId("b-lang-0-gen-0")
+    val bLang =
+        syntheticLanguage(
+            bLangId,
+            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(aTarget.id())),
+            generators = listOf(bLangGenId),
+        )
+    val bLangGen =
+        syntheticGenerator(
+            bLangGenId,
+            sourceLanguage = bLangId,
+            externalTemplateGenerators = listOf(aTmplGen.id()),
+        )
+    val cUser = syntheticSolution(ModuleId("c-sol-user"))
+    val strictLanguageChain =
+        partitionedGraph(
+            external,
+            listOf(
+                listOf(aSol, aTargetRt, aTarget, aLangRt, aLang, aLangGen, aTmplRt, aTmpl, aTmplGen, aKit),
+                listOf(bKit, bLang, bLangGen),
+                listOf(cUser),
+            ),
+            mapOf(
+                bLangGenId to modelImports(devKits = listOf(bKit.id())),
+                cUser.id() to modelImports(languages = listOf(bLangId), devKits = listOf(bKit.id())),
+            ),
+            listOf(cUser),
+        )
+    return listOf(empty, strictSolutionChain, strictLanguageChain)
+}
 
 /**
  * Shrinks a [GeneratedModuleGraph] while strictly preserving all MPS invariants: first drops whole top-level modules
@@ -818,6 +1237,25 @@ private object GraphWithTwoRootSetsShrinker : Shrinker<GraphWithTwoRootSets> {
     }
 }
 
+private object PartitionedModuleGraphShrinker : Shrinker<PartitionedModuleGraph> {
+    override fun shrink(value: PartitionedModuleGraph): List<PartitionedModuleGraph> = buildList {
+        for (i in value.roots.indices) {
+            add(value.copy(roots = value.roots.withoutIndex(i)))
+        }
+        for (shrunkData in ModuleGraphShrinker.shrink(value.graphData)) {
+            val byId = shrunkData.modules.associateBy { it.id() }
+            add(
+                PartitionedModuleGraph(
+                    graphData = shrunkData,
+                    tiers = value.tiers.filterKeys { it in byId },
+                    tierCount = value.tierCount,
+                    roots = value.roots.mapNotNull { byId[it.id()] },
+                )
+            )
+        }
+    }
+}
+
 private fun ModelLanguageImports.isEmpty(): Boolean =
     languages().isEmpty() && devKits().isEmpty() && engagedLanguages().isEmpty()
 
@@ -851,6 +1289,82 @@ internal fun languageRuntimeChainOf(start: ModuleId, graph: ModuleGraph): Set<Mo
     traverseLanguageChain(start, graph) {
         it.extendedLanguages() + it.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
     }
+
+/** Verifies that no **own module** ID of [graph] appears in `[closure].external`. */
+internal fun assertExternalIdsPure(graph: ModuleGraph, closure: ModuleClosure, label: String) {
+    for (externalId in closure.external) {
+        assertTrue(graph.module(externalId) == null, "Own module $externalId must not appear in $label.external")
+    }
+}
+
+/**
+ * Verifies that `[closure].modules` contains no duplicates, is sorted by `(file, id)`, and has `files` matching the
+ * distinct descriptor files of `modules` in order.
+ */
+internal fun assertClosureSortedAndUnique(closure: ModuleClosure, label: String) {
+    assertEquals(closure.modules.toSet().size, closure.modules.size, "$label must not contain duplicate modules")
+    assertEquals(
+        closure.modules.sortedWith(compareBy({ it.file() }, { it.id() })),
+        closure.modules,
+        "$label modules must be sorted by (file, id)",
+    )
+    assertEquals(
+        closure.modules.map { it.file().toFile() }.distinct(),
+        closure.files,
+        "$label files must match distinct descriptor files in order",
+    )
+}
+
+/**
+ * Augments [data] by adding fresh own and external `design`-scoped dependencies (`fresh-design-own`,
+ * `fresh-design-ext`) to every [ModelModule].
+ */
+internal fun withAddedDesignDependencies(data: GeneratedModuleGraph): Pair<GeneratedModuleGraph, ModuleId> {
+    val freshDesignOwnId = ModuleId("fresh-design-own")
+    val freshDesignOwn = syntheticSolution(freshDesignOwnId)
+    val newDesign = listOf(freshDesignOwnId, ModuleId("fresh-design-ext"))
+    val perturbed =
+        data.copy(
+            modules =
+                data.modules.map { module ->
+                    when (module) {
+                        is DevKit -> module
+                        is ModelModule -> module.withAddedDependencies(ModuleDescriptor.SCOPE_DESIGN, newDesign)
+                    }
+                } + freshDesignOwn
+        )
+    return perturbed to freshDesignOwnId
+}
+
+/**
+ * Verifies that every runtime of [langId] (including languages reached through `extendedLanguages` and `generate-into`
+ * dependencies) is covered by [assertCovered], and that any missing language along that chain is recorded in
+ * [externalIds].
+ */
+internal fun assertLanguageRuntimesCovered(
+    langId: ModuleId,
+    graph: ModuleGraph,
+    externalIds: Set<ModuleId>,
+    assertCovered: (ModuleId, String) -> Unit,
+    reasonContext: String,
+) {
+    for (chainId in languageRuntimeChainOf(langId, graph)) {
+        when (val language = graph.module(chainId)) {
+            null ->
+                assertTrue(
+                    chainId in externalIds,
+                    "External language $chainId $reasonContext must be in external",
+                )
+            is Language ->
+                for (rt in language.runtimes()) {
+                    assertCovered(rt, "runtime of language $chainId $reasonContext")
+                }
+            is Generator,
+            is Solution,
+            is DevKit -> {}
+        }
+    }
+}
 
 private fun traverseLanguageChain(
     start: ModuleId,
