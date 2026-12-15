@@ -48,6 +48,7 @@ dependencies {
 
     testImplementation(libs.hamcrest)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.kotest.property)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -103,4 +104,7 @@ tasks.test {
         "test.mps-platform-cache.cacheRoot",
         rootProject.layout.buildDirectory.dir("mps-platform-cache").get().asFile.absolutePath,
     )
+    providers.systemProperty("kotest.proptest.default.seed").orNull?.let {
+        systemProperty("kotest.proptest.default.seed", it)
+    }
 }
