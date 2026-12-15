@@ -2,10 +2,12 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
+import com.specificlanguages.mps.modelparser.DevKit
 import com.specificlanguages.mps.modelparser.JavaCompile
+import com.specificlanguages.mps.modelparser.Language
+import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
-import com.specificlanguages.mps.modelparser.ModuleKind
 import com.specificlanguages.mps.modelparser.build.BuildGeneratorOptions
 import com.specificlanguages.mps.modelparser.build.BuildProject
 import java.io.File
@@ -273,7 +275,9 @@ private fun mpsBuildsOfListedModules(
                         "one MPS build only."
                 )
             }
-            for (generator in module.generators()) buildOf[generator] = buildName
+            if (module is Language) {
+                for (generator in module.generators()) buildOf[generator] = buildName
+            }
         }
     }
     return buildOf
@@ -287,8 +291,11 @@ private fun makeTaskName(modules: List<ModuleDescriptor>): String =
  * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
  * and modules without a facet that MPS generates into are only loaded.
  */
-private fun ModuleDescriptor.isMade() =
-    kind() != ModuleKind.DEVKIT && javaFacet()?.compile() != JavaCompile.EXT && hasGenerationTarget()
+private fun ModuleDescriptor.isMade(): Boolean =
+    when (this) {
+        is DevKit -> false
+        is ModelModule -> javaFacet()?.compile() != JavaCompile.EXT && hasGenerationTarget()
+    }
 
 /**
  * Fails if MPS writes the same directory for two made modules, or one inside the other. Each make task caches the

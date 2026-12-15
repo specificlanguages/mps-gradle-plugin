@@ -1,6 +1,8 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MakeTask
+import com.specificlanguages.mps.modelparser.DevKit
+import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
@@ -60,4 +62,10 @@ internal fun makeTaskFiles(
 
 /** The source files of [module]. */
 internal fun sourcesOf(module: ModuleDescriptor): ModuleSourceFiles =
-    ModuleSourceFiles(module.id(), module.modelRootsAndLibraries().map { it.toFile() }.distinct())
+    ModuleSourceFiles(
+        module.id(),
+        when (module) {
+            is DevKit -> emptyList()
+            is ModelModule -> module.modelRootsAndLibraries().map { it.toFile() }.distinct()
+        },
+    )

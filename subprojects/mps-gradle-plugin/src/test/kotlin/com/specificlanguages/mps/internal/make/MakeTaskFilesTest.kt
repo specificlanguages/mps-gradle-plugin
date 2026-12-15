@@ -2,9 +2,11 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
+import com.specificlanguages.mps.modelparser.Generator
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.modelparser.ModuleId
+import java.io.File
 import java.nio.file.Path
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.PathSensitive
@@ -56,7 +58,7 @@ class MakeTaskFilesTest {
         )
     private val languageDirectory = projectDirectory.resolve("languages/l")
     private val language = languageModules[0]
-    private val generator = languageModules.single { it.sourceLanguage() != null }
+    private val generator = languageModules.filterIsInstance<Generator>().single()
 
     /** A solution with models in `models`. */
     private val solution =
@@ -177,6 +179,19 @@ class MakeTaskFilesTest {
             ),
             files.outputDirectories,
         )
+    }
+
+    @Test
+    fun `a devkit has no sources or output directories`() {
+        val devKit =
+            parse("devkits/d/d.devkit", """<dev-kit name="d" uuid="44444444-4444-4444-4444-444444444444" />""").single()
+        val files = makeTaskFiles(listOf(solution), listOf(devKit))
+
+        assertEquals(
+            listOf(ModuleSourceFiles(ModuleId("44444444-4444-4444-4444-444444444444"), emptyList())),
+            files.dependencySources,
+        )
+        assertEquals(emptyList<File>(), files.dependencyOutputs)
     }
 
     @Test

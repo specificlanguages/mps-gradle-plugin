@@ -5,14 +5,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
-import org.w3c.dom.Element;
 import org.jspecify.annotations.Nullable;
+import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /** Reads MPS module descriptors and the module list of MPS projects. */
@@ -54,31 +54,8 @@ public final class ModuleDescriptors {
         Element root = Xml.parse(content, file.toString()).getDocumentElement();
         return switch (root.getTagName()) {
             case "language" -> readLanguage(root, file);
-            case "solution" -> List.of(readModule(root, file, ModuleKind.SOLUTION, root.getAttribute("name"), null,
-                    List.of()));
-            case "dev-kit" -> List.of(new ModuleDescriptor(
-                    ModuleKind.DEVKIT,
-                    root.getAttribute("name"),
-                    new ModuleId(root.getAttribute("uuid")),
-                    file,
-                    Map.of(),
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    List.of(),
-                    List.of(),
-                    Xml.childElements(root, "exported-language").stream()
-                            .map(element -> ModuleId.ofReference(element.getAttribute("name")))
-                            .collect(Collectors.toList()),
-                    moduleIds(root, "exported-solutions", "exported-solution"),
-                    moduleIds(root, "extendedDevKits", "extendedDevKit"),
-                    null,
-                    null));
+            case "solution" -> List.of(readSolution(root, file));
+            case "dev-kit" -> List.of(readDevKit(root, file));
             default -> throw new MpsFileFormatException(
                     file + " is not an MPS module descriptor (root element <" + root.getTagName() + ">)");
         };
@@ -127,45 +104,121 @@ public final class ModuleDescriptors {
         return result;
     }
 
-    /** A language and its generators, each a module of its own. */
-    private static List<ModuleDescriptor> readLanguage(Element element, Path file) {
-        ModuleId id = new ModuleId(element.getAttribute("uuid"));
-        List<ModuleDescriptor> generators = Xml.grandchildElements(element, "generators", "generator").stream()
-                .map(generator -> {
-                    String name = generator.getAttribute("namespace");
-                    if (name.isEmpty()) {
-                        name = generator.getAttribute("generatorUID");
-                    }
-                    if (name.isEmpty()) {
-                        name = generator.getAttribute("name");
-                    }
-                    return readModule(generator, file, ModuleKind.GENERATOR, name, id, List.of());
-                })
-                .toList();
-        List<ModuleDescriptor> result = new ArrayList<>(1 + generators.size());
-        result.add(readModule(
-                element,
-                file,
-                ModuleKind.LANGUAGE,
-                element.getAttribute("namespace"),
-                null,
-                generators.stream().map(ModuleDescriptor::id).toList()));
-        result.addAll(generators);
-        return result;
+    /** Validates and defensively copies a scope-to-dependencies map, keeping insertion order. */
+    static Map<String, List<ModuleId>> copyDependencies(Map<String, List<ModuleId>> dependencies) {
+        Objects.requireNonNull(dependencies, "dependencies");
+        Map<String, List<ModuleId>> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, List<ModuleId>> entry : dependencies.entrySet()) {
+            String scope = Objects.requireNonNull(entry.getKey(), "dependency scope");
+            if (scope.isBlank()) {
+                throw new IllegalArgumentException("Dependency scope must not be blank");
+            }
+            copy.put(scope, List.copyOf(Objects.requireNonNull(entry.getValue(), "dependencies for scope " + scope)));
+        }
+        return Collections.unmodifiableMap(copy);
     }
 
-    private static ModuleDescriptor readModule(
-            Element element,
-            Path file,
-            ModuleKind kind,
-            String name,
-            @Nullable ModuleId sourceLanguage,
-            List<ModuleId> generators) {
+    /** A language and its generators, each a module of its own. */
+    private static List<ModuleDescriptor> readLanguage(Element element, Path file) {
+        String name = element.getAttribute("namespace");
+        ModelModuleParts parts = readModelModuleParts(element, file, name, MODULE_MACRO + "/source_gen");
+        List<Generator> generators = Xml.grandchildElements(element, "generators", "generator").stream()
+                .map(generator -> readGenerator(generator, file, parts.id()))
+                .toList();
+        List<ModuleDescriptor> result = new ArrayList<>(1 + generators.size());
+        result.add(new Language(
+                name,
+                parts.id(),
+                file,
+                parts.dependencies(),
+                moduleIds(element, "extendedLanguages", "extendedLanguage"),
+                moduleIds(element, "runtime", "dependency"),
+                generators.stream().map(Generator::id).toList(),
+                parts.javaFacet(),
+                parts.testsFacet(),
+                parts.plainTextFacet(),
+                parts.documentationFacet(),
+                parts.modelRootDirectories(),
+                parts.defaultModelRootDirectories(),
+                parts.outputRoot()));
+        result.addAll(generators);
+        return List.copyOf(result);
+    }
+
+    private static Generator readGenerator(Element element, Path file, ModuleId sourceLanguage) {
+        String name = element.getAttribute("namespace");
+        if (name.isEmpty()) {
+            name = element.getAttribute("generatorUID");
+        }
+        if (name.isEmpty()) {
+            name = element.getAttribute("name");
+        }
+        ModelModuleParts parts = readModelModuleParts(element, file, name, MODULE_MACRO + "/generator/source_gen");
+        return new Generator(
+                name,
+                parts.id(),
+                file,
+                sourceLanguage,
+                parts.dependencies(),
+                Xml.grandchildElements(element, "external-templates", "generator").stream()
+                        .map(generator -> ModuleId.ofReference(generator.getAttribute("generatorUID")))
+                        .toList(),
+                parts.javaFacet(),
+                parts.testsFacet(),
+                parts.plainTextFacet(),
+                parts.documentationFacet(),
+                parts.modelRootDirectories(),
+                parts.defaultModelRootDirectories(),
+                parts.outputRoot());
+    }
+
+    private static Solution readSolution(Element element, Path file) {
+        String name = element.getAttribute("name");
+        ModelModuleParts parts = readModelModuleParts(element, file, name, MODULE_MACRO + "/source_gen");
+        return new Solution(
+                name,
+                parts.id(),
+                file,
+                parts.dependencies(),
+                parts.javaFacet(),
+                parts.testsFacet(),
+                parts.plainTextFacet(),
+                parts.documentationFacet(),
+                parts.modelRootDirectories(),
+                parts.defaultModelRootDirectories(),
+                parts.outputRoot());
+    }
+
+    private static DevKit readDevKit(Element element, Path file) {
+        return new DevKit(
+                element.getAttribute("name"),
+                new ModuleId(element.getAttribute("uuid")),
+                file,
+                Xml.childElements(element, "exported-language").stream()
+                        .map(exported -> ModuleId.ofReference(exported.getAttribute("name")))
+                        .toList(),
+                moduleIds(element, "exported-solutions", "exported-solution"),
+                moduleIds(element, "extendedDevKits", "extendedDevKit"));
+    }
+
+    private record ModelModuleParts(
+            ModuleId id,
+            Map<String, List<ModuleId>> dependencies,
+            @Nullable JavaFacet javaFacet,
+            @Nullable TestsFacet testsFacet,
+            @Nullable PlainTextFacet plainTextFacet,
+            @Nullable DocumentationFacet documentationFacet,
+            List<Path> modelRootDirectories,
+            List<Path> defaultModelRootDirectories,
+            @Nullable Path outputRoot) {}
+
+    private static ModelModuleParts readModelModuleParts(
+            Element element, Path file, String name, String defaultOutputPath) {
         Path moduleDirectory = Objects.requireNonNull(file.getParent(), "parent of file");
 
         String outputPath = element.hasAttribute("generatorOutputPath")
                 ? element.getAttribute("generatorOutputPath")
-                : kind == ModuleKind.GENERATOR ? MODULE_MACRO + "/generator/source_gen" : MODULE_MACRO + "/source_gen";
+                : defaultOutputPath;
         Path outputRoot = outputPath.isBlank() ? null : expand(outputPath, moduleDirectory);
 
         List<Element> facets = Xml.grandchildElements(element, "facets", "facet");
@@ -216,29 +269,16 @@ public final class ModuleDescriptors {
             }
         }
 
-        return new ModuleDescriptor(
-                kind,
-                name,
+        return new ModelModuleParts(
                 new ModuleId(element.getAttribute("uuid")),
-                file,
                 readDependencies(element, name, file),
-                moduleIds(element, "extendedLanguages", "extendedLanguage"),
-                moduleIds(element, "runtime", "dependency"),
-                generators,
-                Xml.grandchildElements(element, "external-templates", "generator").stream()
-                        .map(generator -> ModuleId.ofReference(generator.getAttribute("generatorUID")))
-                        .collect(Collectors.toList()),
                 javaFacet,
                 testsFacet,
                 plainTextFacet,
                 documentationFacet,
                 modelRootDirectories,
                 defaultModelRootDirectories,
-                List.of(),
-                List.of(),
-                List.of(),
-                outputRoot,
-                sourceLanguage);
+                outputRoot);
     }
 
     private static JavaFacet readJavaFacet(Element facet, Path moduleDirectory) {
@@ -260,7 +300,6 @@ public final class ModuleDescriptors {
         return new JavaFacet(compile, classesDirectory, libraries);
     }
 
-    /** Whether {@code facet} has no attributes other than {@code type} and no child elements. */
     private static @Nullable Path readDocumentationDirectory(Element facet, Path moduleDirectory) {
         if (facet.hasAttribute("doc_src")) {
             return expandInModule(facet.getAttribute("doc_src"), moduleDirectory);
@@ -268,6 +307,7 @@ public final class ModuleDescriptors {
         return hasNoSettings(facet) ? moduleDirectory.resolve("doc_gen") : null;
     }
 
+    /** Whether {@code facet} has no attributes other than {@code type} and no child elements. */
     private static boolean hasNoSettings(Element facet) {
         return facet.getAttributes().getLength() == (facet.hasAttribute("type") ? 1 : 0)
                 && Xml.childElements(facet).isEmpty();
@@ -287,7 +327,7 @@ public final class ModuleDescriptors {
     private static List<ModuleId> moduleIds(Element element, String parentTagName, String tagName) {
         return Xml.grandchildElements(element, parentTagName, tagName).stream()
                 .map(reference -> ModuleId.ofReference(reference.getTextContent()))
-                .collect(Collectors.toList());
+                .toList();
     }
 
     /**

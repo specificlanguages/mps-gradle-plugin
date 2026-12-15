@@ -1,6 +1,8 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.DevKit
 import com.specificlanguages.mps.modelparser.JavaCompile
+import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import java.io.File
 import java.nio.file.Path
@@ -14,17 +16,21 @@ import java.nio.file.Path
  * - the output directory of the documentation facet, which holds its own caches;
  * - the output directory of the tests facet.
  */
-internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> {
-    fun withCaches(directory: Path?) =
-        listOfNotNull(directory, directory?.resolveSibling("${directory.fileName}.caches"))
-    val javaFacet = module.javaFacet()
-    val sources = withCaches(module.outputRoot()?.takeIf { javaFacet != null })
-    val classes = listOfNotNull(javaFacet?.takeIf { it.compile() == JavaCompile.MPS }?.classesDirectory())
-    val plainText = withCaches(module.plainTextFacet()?.outputDirectory())
-    val documentation = listOfNotNull(module.documentationFacet()?.outputDirectory())
-    val tests = withCaches(module.testsFacet()?.outputDirectory())
-    return (sources + classes + plainText + documentation + tests).distinct()
-}
+internal fun outputDirectoriesOf(module: ModuleDescriptor): List<Path> =
+    when (module) {
+        is DevKit -> emptyList()
+        is ModelModule -> {
+            fun withCaches(directory: Path?) =
+                listOfNotNull(directory, directory?.resolveSibling("${directory.fileName}.caches"))
+            val javaFacet = module.javaFacet()
+            val sources = withCaches(module.outputRoot()?.takeIf { javaFacet != null })
+            val classes = listOfNotNull(javaFacet?.takeIf { it.compile() == JavaCompile.MPS }?.classesDirectory())
+            val plainText = withCaches(module.plainTextFacet()?.outputDirectory())
+            val documentation = listOfNotNull(module.documentationFacet()?.outputDirectory())
+            val tests = withCaches(module.testsFacet()?.outputDirectory())
+            (sources + classes + plainText + documentation + tests).distinct()
+        }
+    }
 
 /**
  * [outputDirectoriesOf] each of [modules], in that order and without duplicates. The output directories of the

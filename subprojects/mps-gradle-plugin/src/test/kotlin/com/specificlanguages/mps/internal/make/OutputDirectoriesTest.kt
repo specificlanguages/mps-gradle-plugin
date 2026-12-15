@@ -116,4 +116,16 @@ class OutputDirectoriesTest {
 
         assertEquals(emptyList<Path>(), outputDirectoriesOf(solution))
     }
+
+    @Test
+    fun `a devkit has no output directories`() {
+        val devKit =
+            ModuleDescriptors.parse(
+                    Path.of("/project/devkits/d/d.devkit").toAbsolutePath(),
+                    """<dev-kit name="d" uuid="55555555-5555-5555-5555-555555555555" />""".toByteArray(),
+                )
+                .single()
+
+        assertEquals(emptyList<Path>(), outputDirectoriesOf(devKit))
+    }
 }

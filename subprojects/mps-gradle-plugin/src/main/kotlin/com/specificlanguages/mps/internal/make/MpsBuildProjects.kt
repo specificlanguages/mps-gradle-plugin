@@ -1,5 +1,7 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.DevKit
+import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModelXmlParser
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.build.BuildProject
@@ -20,9 +22,13 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
         buildProjects.getOrPut(buildSolution.file().toFile().canonicalFile) { readBuildProjects(buildSolution) }
 
     private fun readBuildProjects(buildSolution: ModuleDescriptor): List<BuildProject> {
+        val modelRoots =
+            when (buildSolution) {
+                is DevKit -> return emptyList()
+                is ModelModule -> buildSolution.defaultModelRootDirectories()
+            }
         val macros = pathVariables.mapValues { it.value.toPath() }
-        return buildSolution
-            .defaultModelRootDirectories()
+        return modelRoots
             .flatMap { modelFiles(it.toFile()) }
             .onEach {
                 if (it.name == ".model") {

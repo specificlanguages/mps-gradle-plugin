@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.Generator
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
@@ -509,7 +510,7 @@ class ModuleGraphTest {
     private fun ModuleClosure.files() = files
 
     /** The IDs of the generators in the closure. */
-    private fun ModuleClosure.generators() = modules.filter { it.sourceLanguage() != null }.map { it.id() }
+    private fun ModuleClosure.generators() = modules.filterIsInstance<Generator>().map { it.id() }
 
     private fun ids(vararg ids: String) = ids.map(::ModuleId).toSet()
 }

@@ -1,8 +1,13 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.DevKit
+import com.specificlanguages.mps.modelparser.Generator
+import com.specificlanguages.mps.modelparser.Language
 import com.specificlanguages.mps.modelparser.ModelLanguageImports
+import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.modelparser.Solution
 import java.io.File
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ProviderFactory
@@ -62,7 +67,7 @@ internal class ModuleGraph(
     }
 
     /** The module that [file] describes, other than the generators of a language, if the graph has it. */
-    fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]?.firstOrNull { it.sourceLanguage() == null }
+    fun module(file: File): ModuleDescriptor? = modulesByFile[key(file)]?.firstOrNull { it !is Generator }
 
     /** The module with the ID [id], if the graph has it. */
     fun module(id: ModuleId): ModuleDescriptor? = modulesById[id]
@@ -95,17 +100,18 @@ internal class ModuleGraph(
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!seen.add(id)) continue
-            val module = modulesById[id]
-            when {
-                module == null -> external.add(id)
-                module.sourceLanguage() != null -> {
+            when (val module = modulesById[id]) {
+                null -> external.add(id)
+                is Generator -> {
                     languagesAndGenerators.add(module)
                     pending.addAll(usedAndEngagedLanguages.getValue(module.id()) + module.externalTemplateGenerators())
                 }
-                else -> {
+                is Language -> {
                     languagesAndGenerators.add(module)
                     pending.addAll(module.extendedLanguages() + module.generators())
                 }
+                is Solution,
+                is DevKit -> languagesAndGenerators.add(module)
             }
         }
         // The roots are generated, not run, but generating them needs their dependencies: generators resolve
@@ -143,23 +149,16 @@ internal class ModuleGraph(
      * its models use. A language needs the languages it extends, not its generators. A generator needs its language,
      * the runtimes of its language and the generators whose templates it uses.
      */
-    private fun runtimeNeeds(module: ModuleDescriptor): List<ModuleId> {
-        val language = module.sourceLanguage()
-        return buildList {
-            addAll(module.extendedLanguages())
-            if (language != null) {
-                add(language)
-                addAll(module(language)?.runtimes().orEmpty())
-                addAll(module.externalTemplateGenerators())
-            }
-            for ((scope, ids) in module.dependencies()) {
-                if (scope !in NON_RUNTIME_DEPENDENCY_SCOPES) {
-                    addAll(ids)
+    private fun runtimeNeeds(module: ModuleDescriptor): List<ModuleId> = buildList {
+        addAll(directNeeds(module, modulesById, modelDevKits))
+        when (module) {
+            is DevKit -> {}
+            is ModelModule ->
+                for ((scope, ids) in module.dependencies()) {
+                    if (scope !in NON_RUNTIME_DEPENDENCY_SCOPES) {
+                        addAll(ids)
+                    }
                 }
-            }
-            addAll(module.exportedSolutions())
-            addAll(module.extendedDevKits())
-            addAll(modelDevKits[module.id()].orEmpty())
         }
     }
 
@@ -174,16 +173,19 @@ internal class ModuleGraph(
         while (pending.isNotEmpty()) {
             val next = pending.removeFirst()
             if (!seen.add(next)) continue
-            val language = module(next)
-            if (language == null) {
-                external.add(next)
-            } else {
-                for (runtime in language.runtimes()) {
-                    module(runtime)?.let(runtimes::add) ?: external.add(runtime)
+            when (val language = module(next)) {
+                null -> external.add(next)
+                is Language -> {
+                    for (runtime in language.runtimes()) {
+                        module(runtime)?.let(runtimes::add) ?: external.add(runtime)
+                    }
+                    pending.addAll(
+                        language.extendedLanguages() + language.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
+                    )
                 }
-                pending.addAll(
-                    language.extendedLanguages() + language.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
-                )
+                is Generator,
+                is Solution,
+                is DevKit -> {}
             }
         }
         return runtimes
@@ -232,24 +234,21 @@ internal class ModuleGraph(
         val pending = ArrayDeque(usedAndEngagedLanguages.getValue(module.id()))
         while (pending.isNotEmpty()) {
             val next = pending.removeFirst()
-            if (languages.add(next)) module(next)?.let { pending.addAll(it.extendedLanguages()) }
+            if (languages.add(next)) {
+                (module(next) as? Language)?.let { pending.addAll(it.extendedLanguages()) }
+            }
         }
 
         val ignored = mutableSetOf<ModuleId>()
         val referenced = buildList {
-            addAll(module.extendedLanguages())
-            addAll(module.allDependencies())
-            addAll(module.externalTemplateGenerators())
-            addAll(module.exportedSolutions())
-            addAll(module.extendedDevKits())
-            addAll(modelDevKits[module.id()].orEmpty())
-            module.sourceLanguage()?.let {
-                add(it)
-                addAll(module(it)?.runtimes().orEmpty())
+            addAll(directNeeds(module, modulesById, modelDevKits))
+            when (module) {
+                is DevKit -> {}
+                is ModelModule -> addAll(module.allDependencies())
             }
             for (language in languages) {
                 add(language)
-                addAll(module(language)?.generators().orEmpty())
+                (module(language) as? Language)?.let { addAll(it.generators()) }
                 runtimesOf(language, ignored).mapTo(this) { it.id() }
             }
         }
@@ -277,6 +276,32 @@ internal class ModuleClosure(val modules: List<ModuleDescriptor>, val external: 
 }
 
 /**
+ * The IDs of the modules that [module] needs directly, besides its `<dependencies>` entries: extended languages, a
+ * generator's language, language runtimes and external templates, a devkit's exported solutions and extended devkits,
+ * and the devkits that its models use.
+ */
+private fun directNeeds(
+    module: ModuleDescriptor,
+    modulesById: Map<ModuleId, ModuleDescriptor>,
+    modelDevKits: Map<ModuleId, Set<ModuleId>>,
+): List<ModuleId> = buildList {
+    when (module) {
+        is Language -> addAll(module.extendedLanguages())
+        is Generator -> {
+            add(module.sourceLanguage())
+            (modulesById[module.sourceLanguage()] as? Language)?.let { addAll(it.runtimes()) }
+            addAll(module.externalTemplateGenerators())
+        }
+        is Solution -> {}
+        is DevKit -> {
+            addAll(module.exportedSolutions())
+            addAll(module.extendedDevKits())
+        }
+    }
+    addAll(modelDevKits[module.id()].orEmpty())
+}
+
+/**
  * The languages that a module uses whose models use the languages and devkits [modelLanguageImports]: those languages,
  * and those that the devkits in [modulesById] export, also through the devkits they extend. As in MPS
  * (`AbstractModule.collectLanguagesAndDevkits`), they come from the models only, not from `<languageVersions>` in the
@@ -293,7 +318,7 @@ private fun usedLanguagesOf(
     val pending = ArrayDeque(modelLanguageImports.devKits())
     while (pending.isNotEmpty()) {
         val devKit = modulesById[pending.removeFirst()]
-        if (devKit != null && seen.add(devKit.id())) {
+        if (devKit is DevKit && seen.add(devKit.id())) {
             languages.addAll(devKit.exportedLanguages())
             pending.addAll(devKit.extendedDevKits())
         }

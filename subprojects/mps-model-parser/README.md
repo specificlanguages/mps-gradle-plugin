@@ -29,15 +29,17 @@ generation as `ModelLanguageImports`. It stops reading at the end of the header.
 ## Module descriptors
 
 `ModuleDescriptors.parse` reads a language (`.mpl`), solution (`.msd`) or devkit (`.devkit`) descriptor into a list of
-`ModuleDescriptor`s: the module, followed by the generators of a language, each a module of its own. Module references
-are kept as module IDs, also between a language and its generators, and `${module}` is expanded in paths. Dependencies
-are grouped by their `scope` attribute (or `default` when omitted); parsing fails on a blank `scope` attribute. Model
-roots and Java libraries under other path variables are left out, except model roots of the `default` type (the only
-model root type from which reading models is supported): parsing fails if one uses another path variable. Parsing also
-fails on model roots of other types than `default` and the stub model roots of MPS (`java_classes`, `jdk`,
-`kotlin_common`, `java_source_stubs`). The output root (`generatorOutputPath`) and the classes directory get the
-defaults of MPS when the descriptor doesn't set them. `ModuleDescriptors.readProjectModulePaths` reads the module
-descriptor paths listed in a project's `.mps/modules.xml`, resolved against the project directory, the parent of `.mps`.
+`ModuleDescriptor`s: a `Language` followed by its `Generator`s (each a module of its own), a `Solution`, or a `DevKit`.
+`Language`, `Generator` and `Solution` implement `ModelModule`, which holds the dependencies, facets, model roots and
+output root that devkits don't have. Module references are kept as module IDs, also between a language and its
+generators, and `${module}` is expanded in paths. Dependencies are grouped by their `scope` attribute (or `default` when
+omitted); parsing fails on a blank `scope` attribute. Model roots and Java libraries under other path variables are left
+out, except model roots of the `default` type (the only model root type from which reading models is supported): parsing
+fails if one uses another path variable. Parsing also fails on model roots of other types than `default` and the stub
+model roots of MPS (`java_classes`, `jdk`, `kotlin_common`, `java_source_stubs`). The output root
+(`generatorOutputPath`) and the classes directory get the defaults of MPS when the descriptor doesn't set them.
+`ModuleDescriptors.readProjectModulePaths` reads the module descriptor paths listed in an MPS project's
+`.mps/modules.xml`, resolved against the MPS project directory, the parent of `.mps`.
 
 ## Build projects
 

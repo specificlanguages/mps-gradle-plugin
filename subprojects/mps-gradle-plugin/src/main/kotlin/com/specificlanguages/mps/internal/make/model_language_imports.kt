@@ -1,6 +1,8 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.DevKit
 import com.specificlanguages.mps.modelparser.ModelLanguageImports
+import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModelXmlParser
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
@@ -35,7 +37,12 @@ internal fun gradleModelLanguageImportsReader(providers: ProviderFactory): Model
 /** The directories of the `default` model roots of [modules], as paths, by module ID. */
 private fun modelRootsById(modules: Collection<ModuleDescriptor>): Map<ModuleId, List<String>> =
     modules.associate { module ->
-        module.id() to module.defaultModelRootDirectories().map { it.toString() }
+        val roots =
+            when (module) {
+                is DevKit -> emptyList()
+                is ModelModule -> module.defaultModelRootDirectories()
+            }
+        module.id() to roots.map { it.toString() }
     }
 
 /**

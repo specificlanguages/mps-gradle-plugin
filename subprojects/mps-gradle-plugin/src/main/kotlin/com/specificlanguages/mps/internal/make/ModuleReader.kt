@@ -1,9 +1,13 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.DevKit
+import com.specificlanguages.mps.modelparser.Generator
+import com.specificlanguages.mps.modelparser.Language
 import com.specificlanguages.mps.modelparser.ModelLanguageImports
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.modelparser.Solution
 import java.io.File
 
 /**
@@ -66,15 +70,15 @@ internal class ModuleReader(
     /** The module IDs in the descriptor of [module] and in the headers of its models. */
     private fun references(module: ModuleDescriptor): List<ModuleId> {
         val used = languages[module.id()]
-        return module.allDependencies() +
-            module.extendedLanguages() +
-            module.runtimes() +
-            module.generators() +
-            listOfNotNull(module.sourceLanguage()) +
-            module.externalTemplateGenerators() +
-            module.exportedLanguages() +
-            module.exportedSolutions() +
-            module.extendedDevKits() +
+        val descriptorReferences =
+            when (module) {
+                is Language ->
+                    module.allDependencies() + module.extendedLanguages() + module.runtimes() + module.generators()
+                is Generator -> module.allDependencies() + module.sourceLanguage() + module.externalTemplateGenerators()
+                is Solution -> module.allDependencies()
+                is DevKit -> module.exportedLanguages() + module.exportedSolutions() + module.extendedDevKits()
+            }
+        return descriptorReferences +
             used?.languages().orEmpty() +
             used?.devKits().orEmpty() +
             used?.engagedLanguages().orEmpty()

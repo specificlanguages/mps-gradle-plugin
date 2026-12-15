@@ -1,5 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.modelparser.Language
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.scenario.BuildModelXml
@@ -201,7 +202,7 @@ internal class TestModules(private val dir: File) {
             descriptor.nameWithoutExtension,
             kind,
             descriptor.relativeTo(dir).invariantSeparatorsPath,
-            module?.generators().orEmpty().map { it.value() },
+            (module as? Language)?.generators().orEmpty().map { it.value() },
         )
     }
 

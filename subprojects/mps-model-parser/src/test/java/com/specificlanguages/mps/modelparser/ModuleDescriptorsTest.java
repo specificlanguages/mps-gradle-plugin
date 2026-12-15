@@ -2,6 +2,7 @@ package com.specificlanguages.mps.modelparser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -61,6 +62,7 @@ class ModuleDescriptorsTest {
                       <sourceRoot location="models" />
                       <sourceRoot location="more" />
                     </modelRoot>
+                    <modelRoot contentPath="${module}/stubs" type="java_classes" />
                   </models>
                   <facets>
                     <facet type="java" compile="mps" classes="mps" ext="yes">
@@ -72,6 +74,7 @@ class ModuleDescriptorsTest {
                                uuid="22222222-2222-2222-2222-222222222222">
                       <models>
                         <modelRoot contentPath="${module}/generator" type="default" />
+                        <modelRoot contentPath="${module}/generator/stubs" type="java_classes" />
                       </models>
                       <facets>
                         <facet type="java" compile="off" />
@@ -99,10 +102,9 @@ class ModuleDescriptorsTest {
                 """;
 
         List<ModuleDescriptor> modules = parseAll(file, content);
-        ModuleDescriptor language = modules.get(0);
 
         assertEquals(2, modules.size());
-        assertEquals(ModuleKind.LANGUAGE, language.kind());
+        Language language = assertInstanceOf(Language.class, modules.get(0));
         assertEquals("sample.lang", language.name());
         assertEquals(new ModuleId("11111111-1111-1111-1111-111111111111"), language.id());
         assertEquals(file.getParent(), language.moduleDirectory());
@@ -125,24 +127,28 @@ class ModuleDescriptorsTest {
         assertEquals(List.of(new ModuleId("66666666-6666-6666-6666-666666666666")), language.runtimes());
         assertEquals(List.of(new ModuleId("77777777-7777-7777-7777-777777777777")), language.extendedLanguages());
         assertEquals(
-                new JavaFacet(JavaCompile.MPS, file.getParent().resolve("classes_gen"), List.of()), language.javaFacet());
+                new JavaFacet(JavaCompile.MPS, file.getParent().resolve("classes_gen"), List.of()),
+                language.javaFacet());
+        assertEquals(
+                List.of(
+                        file.getParent().resolve("models"),
+                        file.getParent().resolve("more"),
+                        file.getParent().resolve("stubs")),
+                language.modelRootDirectories());
         assertEquals(
                 List.of(file.getParent().resolve("models"), file.getParent().resolve("more")),
-                language.modelRootDirectories());
-        assertEquals(language.modelRootDirectories(), language.defaultModelRootDirectories());
+                language.defaultModelRootDirectories());
         assertNull(language.testsFacet());
 
-        assertNull(language.sourceLanguage());
-
-        ModuleDescriptor generator = modules.get(1);
+        Generator generator = assertInstanceOf(Generator.class, modules.get(1));
         assertEquals(List.of(generator.id()), language.generators());
         assertEquals(language.id(), generator.sourceLanguage());
-        assertEquals(List.of(), generator.generators());
-        assertEquals(ModuleKind.GENERATOR, generator.kind());
         assertEquals("sample.lang.generator", generator.name());
         assertEquals(file, generator.file());
         assertEquals(new JavaFacet(JavaCompile.OFF, null, List.of()), generator.javaFacet());
-        assertEquals(List.of(file.getParent().resolve("generator")), generator.modelRootDirectories());
+        assertEquals(
+                List.of(file.getParent().resolve("generator"), file.getParent().resolve("generator/stubs")),
+                generator.modelRootDirectories());
         assertEquals(List.of(file.getParent().resolve("generator")), generator.defaultModelRootDirectories());
         assertEquals(
                 List.of(new ModuleId("33333333-3333-3333-3333-333333333333")), generator.externalTemplateGenerators());
@@ -164,6 +170,7 @@ class ModuleDescriptorsTest {
         assertEquals(List.of(), generator.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO));
         assertEquals(file.getParent().resolve("source_gen"), language.outputRoot());
         assertEquals(file.getParent().resolve("generator/source_gen"), generator.outputRoot());
+        assertThrows(UnsupportedOperationException.class, () -> modules.add(language));
     }
 
     @Test
@@ -177,7 +184,8 @@ class ModuleDescriptorsTest {
                 </language>
                 """);
 
-        assertEquals("l#12345", modules.get(1).name());
+        Generator generator = assertInstanceOf(Generator.class, modules.get(1));
+        assertEquals("l#12345", generator.name());
     }
 
     @Test
@@ -206,10 +214,10 @@ class ModuleDescriptorsTest {
         List<ModuleDescriptor> modules = parseAll(file, content);
 
         Path directory = file.getParent();
-        ModuleDescriptor g2 = modules.get(1);
+        Generator g2 = assertInstanceOf(Generator.class, modules.get(1));
         assertEquals(directory.resolve("gen2/source_gen"), g2.outputRoot());
         assertEquals(directory.resolve("gen2/classes_gen"), Objects.requireNonNull(g2.javaFacet()).classesDirectory());
-        ModuleDescriptor g3 = modules.get(2);
+        Generator g3 = assertInstanceOf(Generator.class, modules.get(2));
         assertNull(g3.outputRoot());
         // A Java facet without attributes and children gets the default classes directory of MPS.
         assertEquals(directory.resolve("classes_gen"), Objects.requireNonNull(g3.javaFacet()).classesDirectory());
@@ -218,7 +226,9 @@ class ModuleDescriptorsTest {
     @Test
     void takesTheClassesDirectoryFromTheGeneratedClassesEntry() {
         Path file = PROJECT.resolve("solutions/s/s.msd");
-        ModuleDescriptor solution = parse(file, """
+        Solution solution = assertInstanceOf(
+                Solution.class,
+                parse(file, """
                 <solution name="s" uuid="u">
                   <facets>
                     <facet type="java" compile="mps">
@@ -227,9 +237,11 @@ class ModuleDescriptorsTest {
                     </facet>
                   </facets>
                 </solution>
-                """);
+                """));
 
-        assertEquals(file.getParent().resolve("classes_gen"), Objects.requireNonNull(solution.javaFacet()).classesDirectory());
+        assertEquals(
+                file.getParent().resolve("classes_gen"),
+                Objects.requireNonNull(solution.javaFacet()).classesDirectory());
     }
 
     @Test
@@ -244,13 +256,11 @@ class ModuleDescriptorsTest {
                 </solution>
                 """;
 
-        ModuleDescriptor solution = parse(file, content);
+        Solution solution = assertInstanceOf(Solution.class, parse(file, content));
 
-        assertEquals(ModuleKind.SOLUTION, solution.kind());
         assertEquals("sample.solution", solution.name());
         assertEquals(JavaCompile.EXT, Objects.requireNonNull(solution.javaFacet()).compile());
         assertEquals(new TestsFacet(file.getParent().resolve("test_gen")), solution.testsFacet());
-        assertEquals(List.of(), solution.generators());
     }
 
     @Test
@@ -258,30 +268,36 @@ class ModuleDescriptorsTest {
         Path file = PROJECT.resolve("solutions/s/s.msd");
         Path directory = file.getParent();
 
-        ModuleDescriptor defaults = parse(file, """
+        Solution defaults = assertInstanceOf(
+                Solution.class,
+                parse(file, """
                 <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
                   <facets>
                     <facet type="plaintext" folders="true" />
                     <facet type="documentation" />
                   </facets>
                 </solution>
-                """);
-        ModuleDescriptor configured = parse(file, """
+                """));
+        Solution configured = assertInstanceOf(
+                Solution.class,
+                parse(file, """
                 <solution name="s" uuid="88888888-8888-8888-8888-888888888888" generatorOutputPath="">
                   <facets>
                     <facet type="plaintext" root="${module}/text_gen" />
                     <facet type="documentation" doc_src="${module}/docs" />
                   </facets>
                 </solution>
-                """);
-        ModuleDescriptor unresolved = parse(file, """
+                """));
+        Solution unresolved = assertInstanceOf(
+                Solution.class,
+                parse(file, """
                 <solution name="s" uuid="88888888-8888-8888-8888-888888888888" generatorOutputPath="">
                   <facets>
                     <facet type="plaintext" />
                     <facet type="documentation" doc_src="${mps_home}/docs" />
                   </facets>
                 </solution>
-                """);
+                """));
 
         assertEquals(new PlainTextFacet(directory.resolve("source_gen")), defaults.plainTextFacet());
         assertEquals(new DocumentationFacet(directory.resolve("doc_gen")), defaults.documentationFacet());
@@ -300,13 +316,16 @@ class ModuleDescriptorsTest {
                       <facets><facet type="%s" /></facets>
                     </solution>
                     """.formatted(facet);
-            assertTrue(parse(file, content).hasGenerationTarget(), facet);
+            assertTrue(assertInstanceOf(ModelModule.class, parse(file, content)).hasGenerationTarget(), facet);
         }
-        assertFalse(parse(file, """
+        assertFalse(assertInstanceOf(
+                        ModelModule.class,
+                        parse(file, """
                 <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
                   <facets><facet type="other" /></facets>
                 </solution>
-                """).hasGenerationTarget());
+                """))
+                .hasGenerationTarget());
     }
 
     @Test
@@ -332,7 +351,7 @@ class ModuleDescriptorsTest {
                 </solution>
                 """;
 
-        ModuleDescriptor solution = parse(file, content);
+        Solution solution = assertInstanceOf(Solution.class, parse(file, content));
 
         Path directory = file.getParent();
         assertEquals(
@@ -342,6 +361,9 @@ class ModuleDescriptorsTest {
         assertEquals(
                 List.of(directory.resolve("models"), directory.resolve("lib/a.jar"), directory.resolve("lib/a.jar")),
                 solution.modelRootsAndLibraries());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> solution.modelRootsAndLibraries().add(directory.resolve("extra")));
     }
 
     @Test
@@ -388,7 +410,9 @@ class ModuleDescriptorsTest {
     @Test
     void groupsDependenciesByScope() {
         Path file = PROJECT.resolve("solutions/s/s.msd");
-        ModuleDescriptor solution = parse(file, """
+        Solution solution = assertInstanceOf(
+                Solution.class,
+                parse(file, """
                 <solution name="s" uuid="88888888-8888-8888-8888-888888888888">
                   <dependencies>
                     <dependency>11111111-1111-1111-1111-111111111111(implicit)</dependency>
@@ -399,7 +423,7 @@ class ModuleDescriptorsTest {
                     <dependency scope="custom">66666666-6666-6666-6666-666666666666(custom)</dependency>
                   </dependencies>
                 </solution>
-                """);
+                """));
 
         ModuleId implicit = new ModuleId("11111111-1111-1111-1111-111111111111");
         ModuleId explicit = new ModuleId("22222222-2222-2222-2222-222222222222");
@@ -474,23 +498,43 @@ class ModuleDescriptorsTest {
 
     @Test
     void rejectsBlankDependencyScopesAndDefensivelyCopiesDependenciesMap() {
-        Path file = PROJECT.resolve("solutions/s/s.msd");
+        Path solutionFile = PROJECT.resolve("solutions/s/s.msd");
+        Path languageFile = PROJECT.resolve("languages/l/l.mpl");
         ModuleId id = new ModuleId("88888888-8888-8888-8888-888888888888");
+        ModuleId sourceLanguage = new ModuleId("77777777-7777-7777-7777-777777777777");
         ModuleId dep = new ModuleId("11111111-1111-1111-1111-111111111111");
         ModuleId other = new ModuleId("22222222-2222-2222-2222-222222222222");
 
         for (String blank : List.of("", "   ")) {
+            Map<String, List<ModuleId>> bad = Map.of(blank, List.of(dep));
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> new ModuleDescriptor(
-                            ModuleKind.SOLUTION,
-                            "s",
+                    () -> new Solution("s", id, solutionFile, bad, null, null, null, null, List.of(), List.of(), null));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new Language(
+                            "l",
                             id,
-                            file,
-                            Map.of(blank, List.of(dep)),
+                            languageFile,
+                            bad,
                             List.of(),
                             List.of(),
                             List.of(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            List.of(),
+                            null));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new Generator(
+                            "g",
+                            id,
+                            languageFile,
+                            sourceLanguage,
+                            bad,
                             List.of(),
                             null,
                             null,
@@ -498,49 +542,220 @@ class ModuleDescriptorsTest {
                             null,
                             List.of(),
                             List.of(),
-                            List.of(),
-                            List.of(),
-                            List.of(),
-                            null,
                             null));
         }
 
         List<ModuleId> mutableList = new ArrayList<>(List.of(dep));
         Map<String, List<ModuleId>> mutableMap = new LinkedHashMap<>();
         mutableMap.put(ModuleDescriptor.SCOPE_DEFAULT, mutableList);
-        ModuleDescriptor descriptor = new ModuleDescriptor(
-                ModuleKind.SOLUTION,
-                "s",
-                id,
-                file,
-                mutableMap,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                null,
-                null,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null);
+        List<ModelModule> descriptors = List.of(
+                new Solution("s", id, solutionFile, mutableMap, null, null, null, null, List.of(), List.of(), null),
+                new Language(
+                        "l",
+                        id,
+                        languageFile,
+                        mutableMap,
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        List.of(),
+                        null),
+                new Generator(
+                        "g",
+                        id,
+                        languageFile,
+                        sourceLanguage,
+                        mutableMap,
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        List.of(),
+                        null));
 
         mutableList.add(other);
         mutableMap.put(ModuleDescriptor.SCOPE_DESIGN, List.of(other));
 
-        assertEquals(Map.of(ModuleDescriptor.SCOPE_DEFAULT, List.of(dep)), descriptor.dependencies());
-        assertEquals(List.of(dep), descriptor.dependencies(ModuleDescriptor.SCOPE_DEFAULT));
-        assertEquals(List.of(), descriptor.dependencies(ModuleDescriptor.SCOPE_DESIGN));
+        for (ModelModule descriptor : descriptors) {
+            assertEquals(Map.of(ModuleDescriptor.SCOPE_DEFAULT, List.of(dep)), descriptor.dependencies());
+            assertEquals(List.of(dep), descriptor.dependencies(ModuleDescriptor.SCOPE_DEFAULT));
+            assertEquals(List.of(), descriptor.dependencies(ModuleDescriptor.SCOPE_DESIGN));
+            assertThrows(NullPointerException.class, () -> descriptor.dependencies(null));
+        }
+
+        Map<String, List<ModuleId>> nullScopeMap = new LinkedHashMap<>();
+        nullScopeMap.put(null, List.of(dep));
+        assertThrows(
+                NullPointerException.class,
+                () -> new Solution(
+                        "s", id, solutionFile, nullScopeMap, null, null, null, null, List.of(), List.of(), null));
+
+        Map<String, List<ModuleId>> nullListMap = new LinkedHashMap<>();
+        nullListMap.put(ModuleDescriptor.SCOPE_DEFAULT, null);
+        assertThrows(
+                NullPointerException.class,
+                () -> new Solution(
+                        "s", id, solutionFile, nullListMap, null, null, null, null, List.of(), List.of(), null));
+
+        List<ModuleId> listWithNull = new ArrayList<>();
+        listWithNull.add(null);
+        assertThrows(
+                NullPointerException.class,
+                () -> new Solution(
+                        "s",
+                        id,
+                        solutionFile,
+                        Map.of(ModuleDescriptor.SCOPE_DEFAULT, listWithNull),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        List.of(),
+                        null));
+    }
+
+    @Test
+    void enforcesSubtypeInvariantsAndDefensivelyCopiesLists() {
+        Path solutionFile = PROJECT.resolve("solutions/s/s.msd");
+        Path languageFile = PROJECT.resolve("languages/l/l.mpl");
+        Path devKitFile = PROJECT.resolve("devkits/d/d.devkit");
+        ModuleId id = new ModuleId("88888888-8888-8888-8888-888888888888");
+        ModuleId first = new ModuleId("11111111-1111-1111-1111-111111111111");
+        ModuleId second = new ModuleId("22222222-2222-2222-2222-222222222222");
+        ModuleId third = new ModuleId("33333333-3333-3333-3333-333333333333");
+        Path models = PROJECT.resolve("models");
+        Path stubs = PROJECT.resolve("stubs");
+
+        assertThrows(
+                NullPointerException.class,
+                () -> new Generator(
+                        "g",
+                        id,
+                        languageFile,
+                        null,
+                        Map.of(),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        List.of(),
+                        null));
+
+        List<Path> solutionModelRoots = new ArrayList<>(List.of(models, stubs));
+        List<Path> solutionDefaultRoots = new ArrayList<>(List.of(models));
+        Solution solution = new Solution(
+                "s",
+                id,
+                solutionFile,
+                Map.of(),
+                null,
+                null,
+                null,
+                null,
+                solutionModelRoots,
+                solutionDefaultRoots,
+                null);
+        solutionModelRoots.clear();
+        solutionDefaultRoots.clear();
+        assertEquals(List.of(models, stubs), solution.modelRootDirectories());
+        assertEquals(List.of(models), solution.defaultModelRootDirectories());
+        assertThrows(UnsupportedOperationException.class, () -> solution.modelRootDirectories().add(models));
+        assertThrows(UnsupportedOperationException.class, () -> solution.defaultModelRootDirectories().add(models));
+
+        List<ModuleId> extendedLanguages = new ArrayList<>(List.of(first));
+        List<ModuleId> runtimes = new ArrayList<>(List.of(second));
+        List<ModuleId> generators = new ArrayList<>(List.of(third));
+        List<Path> languageModelRoots = new ArrayList<>(List.of(models, stubs));
+        List<Path> languageDefaultRoots = new ArrayList<>(List.of(models));
+        Language language = new Language(
+                "l",
+                id,
+                languageFile,
+                Map.of(),
+                extendedLanguages,
+                runtimes,
+                generators,
+                null,
+                null,
+                null,
+                null,
+                languageModelRoots,
+                languageDefaultRoots,
+                null);
+        extendedLanguages.clear();
+        runtimes.clear();
+        generators.clear();
+        languageModelRoots.clear();
+        languageDefaultRoots.clear();
+        assertEquals(List.of(first), language.extendedLanguages());
+        assertEquals(List.of(second), language.runtimes());
+        assertEquals(List.of(third), language.generators());
+        assertEquals(List.of(models, stubs), language.modelRootDirectories());
+        assertEquals(List.of(models), language.defaultModelRootDirectories());
+        assertThrows(UnsupportedOperationException.class, () -> language.extendedLanguages().add(id));
+        assertThrows(UnsupportedOperationException.class, () -> language.runtimes().add(id));
+        assertThrows(UnsupportedOperationException.class, () -> language.generators().add(id));
+        assertThrows(UnsupportedOperationException.class, () -> language.modelRootDirectories().add(models));
+        assertThrows(UnsupportedOperationException.class, () -> language.defaultModelRootDirectories().add(models));
+
+        List<ModuleId> externalTemplates = new ArrayList<>(List.of(second));
+        List<Path> generatorModelRoots = new ArrayList<>(List.of(models, stubs));
+        List<Path> generatorDefaultRoots = new ArrayList<>(List.of(models));
+        Generator generator = new Generator(
+                "g",
+                id,
+                languageFile,
+                first,
+                Map.of(),
+                externalTemplates,
+                null,
+                null,
+                null,
+                null,
+                generatorModelRoots,
+                generatorDefaultRoots,
+                null);
+        externalTemplates.clear();
+        generatorModelRoots.clear();
+        generatorDefaultRoots.clear();
+        assertEquals(first, generator.sourceLanguage());
+        assertEquals(List.of(second), generator.externalTemplateGenerators());
+        assertEquals(List.of(models, stubs), generator.modelRootDirectories());
+        assertEquals(List.of(models), generator.defaultModelRootDirectories());
+        assertThrows(UnsupportedOperationException.class, () -> generator.externalTemplateGenerators().add(id));
+        assertThrows(UnsupportedOperationException.class, () -> generator.modelRootDirectories().add(models));
+        assertThrows(UnsupportedOperationException.class, () -> generator.defaultModelRootDirectories().add(models));
+
+        List<ModuleId> exportedLanguages = new ArrayList<>(List.of(first));
+        List<ModuleId> exportedSolutions = new ArrayList<>(List.of(second));
+        List<ModuleId> extendedDevKits = new ArrayList<>(List.of(third));
+        DevKit devKit = new DevKit("d", id, devKitFile, exportedLanguages, exportedSolutions, extendedDevKits);
+        exportedLanguages.clear();
+        exportedSolutions.clear();
+        extendedDevKits.clear();
+
+        assertEquals(List.of(first), devKit.exportedLanguages());
+        assertEquals(List.of(second), devKit.exportedSolutions());
+        assertEquals(List.of(third), devKit.extendedDevKits());
+        assertThrows(UnsupportedOperationException.class, () -> devKit.exportedLanguages().add(id));
+        assertThrows(UnsupportedOperationException.class, () -> devKit.exportedSolutions().add(id));
+        assertThrows(UnsupportedOperationException.class, () -> devKit.extendedDevKits().add(id));
     }
 
     @Test
     void moduleWithoutJavaFacetIsNotCompiled() {
-        ModuleDescriptor solution = parse(PROJECT.resolve("s.msd"), "<solution name=\"s\" uuid=\"u\" />");
+        Solution solution =
+                assertInstanceOf(Solution.class, parse(PROJECT.resolve("s.msd"), "<solution name=\"s\" uuid=\"u\" />"));
 
         assertNull(solution.javaFacet());
     }
@@ -559,12 +774,10 @@ class ModuleDescriptorsTest {
                 </dev-kit>
                 """;
 
-        ModuleDescriptor devkit = parse(PROJECT.resolve("d.devkit"), content);
+        DevKit devkit = assertInstanceOf(DevKit.class, parse(PROJECT.resolve("d.devkit"), content));
 
-        assertEquals(ModuleKind.DEVKIT, devkit.kind());
         assertEquals("sample.devkit", devkit.name());
-        assertEquals(Map.of(), devkit.dependencies());
-        assertEquals(List.of(), devkit.allDependencies());
+        assertEquals(new ModuleId("99999999-9999-9999-9999-999999999999"), devkit.id());
         assertEquals(List.of(new ModuleId("11111111-1111-1111-1111-111111111111")), devkit.exportedLanguages());
         assertEquals(List.of(new ModuleId("88888888-8888-8888-8888-888888888888")), devkit.exportedSolutions());
         assertEquals(List.of(new ModuleId("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")), devkit.extendedDevKits());
