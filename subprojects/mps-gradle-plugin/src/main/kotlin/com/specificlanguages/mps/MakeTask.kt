@@ -150,14 +150,10 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * Checks that every descriptor file in [modulesToLoad] exists, then loads them and makes the modules among them
-     * with the IDs in [moduleIds], after calling [beforeMake] and deleting [outputDirectories]. Does nothing after the
-     * descriptor check if [moduleIds] is empty.
+     * with the IDs in [moduleIds], after deleting [outputDirectories]. Does nothing after the descriptor check if
+     * [moduleIds] is empty.
      */
-    internal fun make(
-        generatorOptions: GeneratorOptions,
-        javaLevel: String?,
-        beforeMake: () -> Unit = {},
-    ) {
+    internal fun make(generatorOptions: GeneratorOptions, javaLevel: String?) {
         val descriptors = modulesToLoad.files.sorted()
         for (descriptor in descriptors) check(descriptor.isFile) { "Module descriptor $descriptor does not exist." }
         val ids = moduleIds.get()
@@ -165,7 +161,6 @@ abstract class MakeTask : DefaultTask() {
             didWork = false
             return
         }
-        beforeMake()
         // MPS skips compiling classes that look newer than their sources.
         fileSystemOperations.delete { delete(outputDirectories) }
 
@@ -216,12 +211,10 @@ abstract class MakeBuildSolutions : MakeTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val buildModuleDescriptors: ConfigurableFileCollection
 
-    /** The Ant build scripts that the task writes, deleted before MPS makes the build solutions. Set by the plugin. */
+    /** The Ant build scripts that the task writes. Set by the plugin. */
     @get:OutputFiles abstract val antBuildScripts: ConfigurableFileCollection
 
-    @TaskAction
-    fun make() =
-        make(GeneratorOptions.DEFAULTS, javaLevel = null) { fileSystemOperations.delete { delete(antBuildScripts) } }
+    @TaskAction fun make() = make(GeneratorOptions.DEFAULTS, javaLevel = null)
 }
 
 /**

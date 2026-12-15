@@ -517,4 +517,34 @@ class MakeTaskTest {
         assertEquals(listOf("ext-a", "ext-b", "ext-lang"), makeA.externalModuleIds.get())
         assertEquals(emptyList<String>(), generateBuildScripts.externalModuleIds.get())
     }
+
+    @Test
+    fun `failing generateBuildScripts preserves existing Ant build scripts`(@TempDir workDir: File) {
+        val modules = TestModules(workDir)
+        val unmade = modules.solution("unmade")
+        val buildSolution =
+            modules.buildSolution(buildProjects = mapOf("main" to listOf(unmade)), dependencies = listOf("unmade"))
+        val existingBuildScript = workDir.resolve("main.xml").apply { writeText("<project name=\"tracked\"/>") }
+        workDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                gradleBuildScript(
+                    buildSolutionPath = buildSolution.relativeTo(workDir).invariantSeparatorsPath,
+                    buildName = "main",
+                    useFakeWorker = true,
+                )
+            )
+
+        val result =
+            GradleRunner.create()
+                .withProjectDir(workDir)
+                .withPluginClasspath()
+                .withArguments(":generateBuildScripts")
+                .buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":generateBuildScripts")?.outcome)
+        assertThat(result.output, containsString("Module unmade.msd is loaded but was not made."))
+        assertTrue(existingBuildScript.isFile, "existing Ant build script should not be deleted on failure")
+        assertEquals("<project name=\"tracked\"/>", existingBuildScript.readText())
+    }
 }
