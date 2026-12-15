@@ -49,6 +49,7 @@ class TaskDependencyGraphTest {
         assertTaskDependsOn("assembleMain", "generateBuildScripts")
         assertTaskDependsOn("zip", "assembleMain")
         assertTaskDependsOn("assemble", "zip")
+        assertTaskDependsOn("assemble", "assembleMain")
     }
 
     @Test
@@ -154,7 +155,7 @@ class TaskDependencyGraphTest {
     }
 
     @Test
-    fun `unpublished MainBuild does not contribute to zip`() {
+    fun `unpublished MainBuild is assembled by assemble but excluded from zip`() {
         mpsBuilds.create("internal", MainBuild::class.java) {
             published.set(false)
             buildSolutionDescriptor.set(project.file("foo.msd"))
@@ -163,9 +164,25 @@ class TaskDependencyGraphTest {
 
         project.evaluate()
 
+        assertTaskDependsOn("assemble", "assembleInternal")
+
         // The zip task should still exist but not depend on assembleInternal
         val zipDeps = taskDependencyNames("zip")
         assertThat(zipDeps, not(hasItem("assembleInternal")))
+    }
+
+    @Test
+    fun `MainBuild marked unpublished after creation is assembled by assemble but excluded from zip`() {
+        mpsBuilds.create("internal", MainBuild::class.java) {
+            buildSolutionDescriptor.set(project.file("foo.msd"))
+            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+        }
+        mpsBuilds.named("internal", MainBuild::class.java) { published.set(false) }
+
+        project.evaluate()
+
+        assertTaskDependsOn("assemble", "assembleInternal")
+        assertThat(taskDependencyNames("zip"), not(hasItem("assembleInternal")))
     }
 
     @Test

@@ -391,6 +391,41 @@ class ProjectDependenciesTest {
     }
 
     @Test
+    fun `artifactDirectories variant excludes unpublished main builds`() {
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .appendText(
+                """
+
+                mpsBuilds.create<MainBuild>("bSandboxes") {
+                    published = false
+                    buildSolutionDescriptor = file("bSandboxes.msd")
+                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bSandboxes")
+                }
+                """
+                    .trimIndent()
+            )
+        appendPrintMpsLibrariesView(
+            taskName = "printArtifactDirs",
+            label = "dirs",
+            attributeConfiguration =
+                """
+                attributes.attribute(
+                    ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
+                    ArtifactTypeDefinition.DIRECTORY_TYPE,
+                )
+                """,
+        )
+
+        val dryRun = runner(":a:antGenerateMain", "--dry-run").build().output.lines()
+        assertThat(dryRun, hasItem(":b:assembleBLibs SKIPPED"))
+        assertThat(dryRun, not(hasItem(":b:assembleBSandboxes SKIPPED")))
+
+        val dirsOutput = runner(":a:printArtifactDirs", "-x", ":b:assembleBLibs").build().output.lines()
+        assertThat(dirsOutput, hasItem("dirs=[b/build/artifacts/bLibs]"))
+    }
+
+    @Test
     fun `project dependencies expose the descriptors and models of their build solutions`() {
         projectDir
             .resolve("b/b.msd")

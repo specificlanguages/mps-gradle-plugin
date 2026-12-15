@@ -103,17 +103,21 @@ constructor(
                 bundledDependencies,
                 softwareComponentFactory,
             )
-            registerTestTask(tasks, mpsBuilds)
+            configureLifecycleTasks(tasks, mpsBuilds)
         }
     }
 
-    private fun registerTestTask(tasks: TaskContainer, mpsBuilds: DomainObjectCollection<MpsBuild>) {
+    private fun configureLifecycleTasks(tasks: TaskContainer, mpsBuilds: DomainObjectCollection<MpsBuild>) {
+        tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
+            dependsOn(Callable { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) })
+        }
+
         val test =
             tasks.register("test") {
                 group = LifecycleBasePlugin.VERIFICATION_GROUP
                 description = "Runs 'check' tasks of all MPS test builds."
 
-                dependsOn(Callable { mpsBuilds.withType(TestBuild::class.java).map { it.assembleAndCheckTask } })
+                dependsOn(Callable { mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask) })
             }
 
         tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn(test) }
