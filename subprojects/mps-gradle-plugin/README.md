@@ -266,7 +266,8 @@ mps {
 With `makeModulesSeparately()`, the `generate` step of each main and test build no longer runs the Ant `generate`
 target. Instead, the plugin makes each module in a cacheable make task of its own, in the make worker that also
 generates the Ant build scripts. The `assemble<Name>` and `check<Name>` tasks package and test the results with Ant as
-before. Call `makeModulesSeparately()` after describing all MPS builds of the Gradle project.
+before. Call `makeModulesSeparately()` after describing all MPS builds of the Gradle project, optionally with a
+configuration block (for example to declare [extra output directories](#extra-output-directories)).
 
 #### Requirements
 
@@ -321,12 +322,48 @@ via the Gradle property `com.specificlanguages.mps.maxParallelMakeTasks` (a posi
 The make tasks are cacheable. Their inputs are the sources of the modules they make and load, the outputs and sources of
 the make tasks and modules of Gradle project dependencies that they depend on, the artifacts directories of Gradle
 project dependencies that generate with Ant, the extracted external libraries, the MPS distribution, the JDK and the
-worker code, and the generator options and Java level. Files are compared by their paths relative to their roots, so a
-checkout at another location can take make tasks from the build cache. Files outside model roots that models refer to,
-such as icons and other resources, are not inputs.
+worker code, the configured extra output directory paths for each task (`extraOutputPathsByModule`), and the generator
+options and Java level. Files are compared by their paths relative to their roots, so a checkout at another location can
+take make tasks from the build cache. Files outside model roots that models refer to, such as icons and other resources,
+are not inputs.
 
 Each make task caches the directories that MPS writes for its modules, where the module descriptors put them
-(`source_gen`, `classes_gen`, `test_gen`, …, with their `.caches` siblings), and deletes them before it runs.
+(`source_gen`, `classes_gen`, `test_gen`, …, with their `.caches` siblings, plus any configured extra output
+directories), and deletes them before it runs.
+
+#### Extra output directories
+
+Custom make facets and generators can write generated files to directories that module descriptors do not record (such
+as `doc_gen` written by `com.mbeddr.doc`). Declare those directories inside
+`mps.makeModulesSeparately { extraOutputs { ... } }`:
+
+```kotlin
+mps {
+    makeModulesSeparately {
+        extraOutputs {
+            language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
+            module("4078ebaa-02fd-430a-ab03-975592a2372c(com.mbeddr.doc.test.documents)") { directory("custom_out") }
+        }
+    }
+}
+```
+
+- `language(moduleReference)` and `module(moduleReference)` accept an MPS module reference (as copied by _Copy Module
+  Reference_ in MPS) or a bare module ID (a UUID or `~<name>`). Repeated `extraOutputs` blocks inside
+  `makeModulesSeparately { ... }` add to earlier rules; configuring extra outputs outside that block fails
+  configuration. Unmatched rules are ignored.
+- `language(...)` matches own modules (including build solutions) whose models import the language directly, import an
+  own devkit that exports it (directly or through extended own devkits), or engage the language on generation. External
+  devkits are not expanded at configuration time; target affected modules with `module(...)` if needed.
+- `directory(path)` takes a relative path inside the base directory (no `.`, `..` escape, leading separator, or `${...}`
+  path variables). Paths resolve relative to the parent of the module's output root (the module directory for standard
+  languages and solutions, and `<module>/generator` for nested generators).
+- Extra outputs are skipped for modules without make tasks (devkits, `ext` modules, or modules without generation
+  targets) and when a module's output root is missing or outside the module directory. Configuration fails if an extra
+  output matches a module whose output root is the module directory itself, or if it overlaps sources or another output
+  directory.
+- Matched directories become part of the make task's outputs, selective `extraOutputPathsByModule` cache key, downstream
+  `dependencyOutputs` and per-module variants, and `cleanMpsGenerated`.
 
 #### Task types
 
@@ -443,8 +480,10 @@ Based on the above configuration, the plugin creates the following tasks:
 - `resolveMpsLibraries` – downloads external MPS libraries and extracts them into `mps.externalLibrariesDirectory`.
 - `zip` – packages all artifacts of published main builds into a zip file.
 - `cleanMpsGenerated` – deletes directories with MPS-generated files (`source_gen`, `source_gen.caches`, `classes_gen`,
-  `test_gen`, `test_gen.caches`) found in the `mpsProjectDirectory` of any MPS build. Symbolic links, hidden
-  directories, the build directory, and the directories of subprojects are not searched. `clean` depends on this task.
+  `test_gen`, `test_gen.caches`) found in the `mpsProjectDirectory` of any MPS build, plus any planned extra output
+  directories configured in `makeModulesSeparately { extraOutputs { ... } }` in Gradle projects that make modules
+  separately. Symbolic links, hidden directories, the build directory, and the directories of subprojects are not
+  searched. `clean` depends on this task.
 - `test` – runs tests in all test build scripts. `test` is a lifecycle task that does nothing on its own but depends on
   `check<Name>` tasks of all test build scripts.
 

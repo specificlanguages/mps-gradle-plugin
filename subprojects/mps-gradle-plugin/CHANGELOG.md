@@ -29,6 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   Gradle project dependencies that generate with Ant fall back to artifacts directories. Make tasks check at execution
   time that every required external module ID is loaded. It needs a stricter project layout, see the requirements in
   [Making modules separately](README.md#making-modules-separately-experimental).
+- `mps.makeModulesSeparately { extraOutputs { ... } }` (`MakeModulesSeparatelyOptions`, `ExtraOutputs`,
+  `ExtraOutputDirectories`, experimental) and `MakeTask.extraOutputPathsByModule`: declare extra output directories by
+  language or module (specified by module reference or module ID) for make tasks to delete before running, cache,
+  forward across Gradle project dependencies, and clean in `cleanMpsGenerated`.
 - `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
   by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
 - `generate`: lifecycle task that generates the Ant build scripts and generates and compiles the modules of all MPS
