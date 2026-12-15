@@ -404,26 +404,16 @@ class ProjectDependenciesTest {
                 """
                     .trimIndent()
             )
-        projectDir
-            .resolve("a/build.gradle.kts")
-            .appendText(
+        appendPrintMpsLibrariesView(
+            taskName = "printFiles",
+            label = "files",
+            attributeConfiguration =
                 """
-
-                tasks.register("printFiles") {
-                    val files = configurations["mpsLibraries"].incoming.artifactView {
-                        componentFilter { it is ProjectComponentIdentifier }
-                        attributes.attribute(
-                            Attribute.of("com.specificlanguages.mps.contents", String::class.java), "build-solutions"
-                        )
-                    }.files
-                    val root = rootDir
-                    doLast {
-                        println("files=" + files.files.map { it.relativeTo(root).invariantSeparatorsPath })
-                    }
-                }
-                """
-                    .trimIndent()
-            )
+                attributes.attribute(
+                    Attribute.of("com.specificlanguages.mps.contents", String::class.java), "build-solutions"
+                )
+                """,
+        )
 
         val lines = runner(":a:printFiles", "-x", ":b:setup").build().output.lines()
 
@@ -575,24 +565,20 @@ class ProjectDependenciesTest {
                     mavenCentral()
                 }
 
-                val antLibraries = configurations.create("antLibraries")
-
-                dependencies {
-                    antLibraries("org.apache.ant:ant-launcher:1.10.15")
-                    antLibraries("org.apache.ant:ant:1.10.15")
-                }
-
-                mpsDefaults {
-                    javaLauncher = the<JavaToolchainService>().launcherFor { }
-                    antClasspath.from(antLibraries)
-                }
-
-                tasks.named<RunAnt>("antGenerateMain") {
-                    buildFile = file("echo.xml")
-                    targets = listOf("echo")
-                }
                 """
-                    .trimIndent() + "\n" + extraConfiguration.trimIndent()
+                    .trimIndent() +
+                    "\n" +
+                    antClasspathBuildScript() +
+                    "\n\n" +
+                    """
+                    tasks.named<RunAnt>("antGenerateMain") {
+                        buildFile = file("echo.xml")
+                        targets = listOf("echo")
+                    }
+                    """
+                        .trimIndent() +
+                    "\n" +
+                    extraConfiguration.trimIndent()
             )
 
         return runner(
@@ -610,6 +596,27 @@ class ProjectDependenciesTest {
             .output
             .lines()
             .map { it.trim() }
+    }
+
+    private fun appendPrintMpsLibrariesView(taskName: String, label: String, attributeConfiguration: String) {
+        projectDir
+            .resolve("a/build.gradle.kts")
+            .appendText(
+                """
+
+                tasks.register("$taskName") {
+                    val files = configurations["mpsLibraries"].incoming.artifactView {
+                        componentFilter { it is ProjectComponentIdentifier }
+                        ${attributeConfiguration.trimIndent().replaceIndent("                        ").trimStart()}
+                    }.files
+                    val root = rootDir
+                    doLast {
+                        println("$label=" + files.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
+                    }
+                }
+                """
+                    .trimIndent()
+            )
     }
 
     private fun runner(vararg arguments: String): GradleRunner =

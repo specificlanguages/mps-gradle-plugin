@@ -78,44 +78,12 @@ class CleanAndWorkingDirectoryTest {
 
     @Test
     fun `RunAnt deletes only its default working directory`(@TempDir projectDir: File) {
-        projectDir
-            .resolve("settings.gradle.kts")
-            .writeText(
+        writeAntTestGradleBuild(
+            projectDir,
+            projectName = "run-ant-test",
+            imports = listOf("com.specificlanguages.mps.RunAnt"),
+            body =
                 """
-                rootProject.name = "run-ant-test"
-
-                dependencyResolutionManagement {
-                    repositories {
-                        mavenCentral()
-                    }
-                }
-                """
-                    .trimIndent()
-            )
-        projectDir
-            .resolve("build.gradle.kts")
-            .writeText(
-                """
-                import com.specificlanguages.mps.RunAnt
-
-                plugins {
-                    `java-base`
-                    id("com.specificlanguages.mps")
-                }
-
-                val antLibraries = configurations.create("antLibraries")
-
-                dependencies {
-                    antLibraries("org.apache.ant:ant-launcher:1.10.15")
-                    antLibraries("org.apache.ant:ant:1.10.15")
-                }
-
-                mpsDefaults {
-                    mpsHome = layout.projectDirectory.dir("fake-mps")
-                    javaLauncher = javaToolchains.launcherFor { }
-                    antClasspath.from(antLibraries)
-                }
-
                 tasks.register<RunAnt>("defaultWorkingDirectory") {
                     buildFile = layout.projectDirectory.file("build.xml")
                     targets = listOf("hello")
@@ -126,9 +94,8 @@ class CleanAndWorkingDirectoryTest {
                     targets = listOf("hello")
                     workingDirectory = layout.buildDirectory
                 }
-                """
-                    .trimIndent()
-            )
+                """,
+        )
         projectDir
             .resolve("build.xml")
             .writeText(

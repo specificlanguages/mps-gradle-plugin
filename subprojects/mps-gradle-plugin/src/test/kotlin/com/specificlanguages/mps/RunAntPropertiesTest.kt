@@ -5,7 +5,6 @@ import java.util.Properties
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -13,24 +12,6 @@ import org.junit.jupiter.api.io.TempDir
 class RunAntPropertiesTest {
 
     @TempDir lateinit var projectDir: File
-
-    @BeforeEach
-    fun setUp() {
-        projectDir
-            .resolve("settings.gradle.kts")
-            .writeText(
-                """
-                rootProject.name = "run-ant-properties-test"
-
-                dependencyResolutionManagement {
-                    repositories {
-                        mavenCentral()
-                    }
-                }
-                """
-                    .trimIndent()
-            )
-    }
 
     @Test
     fun `path and value properties reach Ant without being passed on the command line`() {
@@ -135,30 +116,12 @@ class RunAntPropertiesTest {
         targets: List<String> = listOf("echo"),
         extraBuildScript: String = "",
     ) {
-        projectDir
-            .resolve("build.gradle.kts")
-            .writeText(
+        writeAntTestGradleBuild(
+            projectDir,
+            projectName = "run-ant-properties-test",
+            imports = listOf("com.specificlanguages.mps.RunAnt"),
+            body =
                 """
-            import com.specificlanguages.mps.RunAnt
-
-            plugins {
-                `java-base`
-                id("com.specificlanguages.mps")
-            }
-
-            val antLibraries = configurations.create("antLibraries")
-
-            dependencies {
-                antLibraries("org.apache.ant:ant-launcher:1.10.15")
-                antLibraries("org.apache.ant:ant:1.10.15")
-            }
-
-            mpsDefaults {
-                mpsHome = layout.projectDirectory.dir("fake-mps")
-                javaLauncher = javaToolchains.launcherFor { }
-                antClasspath.from(antLibraries)
-            }
-
             ${extraBuildScript.trimIndent().replaceIndent("            ").trimStart()}
 
             tasks.register<RunAnt>("echoProperties") {
@@ -166,9 +129,8 @@ class RunAntPropertiesTest {
                 targets = listOf(${targets.joinToString { "\"$it\"" }})
                 ${taskConfiguration.trimIndent().replaceIndent("                ").trimStart()}
             }
-            """
-                    .trimIndent()
-            )
+            """,
+        )
 
         val echoes = echoedProperties.joinToString("\n") { """        <echo message="$it=${'$'}{$it}"/>""" }
         projectDir
