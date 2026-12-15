@@ -239,6 +239,24 @@ class BuildProjectsTest {
     }
 
     @Test
+    void rejectsMacroReferencePointingToAnotherModelEvenWithMatchingNodeId() {
+        String xml = MACRO_MODEL
+                .replace(
+                        "<persistence version=\"9\" />",
+                        "<persistence version=\"9\" />\n"
+                                + "  <imports><import index=\"other\" ref=\"r:99999999-9999-9999-9999-999999999999(other)\" /></imports>")
+                .replace(
+                        "<ref role=\"mm\" node=\"code\" resolve=\"code\" />",
+                        "<ref role=\"mm\" to=\"other:code\" resolve=\"code\" />");
+        ParsedModel model = ModelXmlParser.parse(xml.getBytes(StandardCharsets.UTF_8), "macros.mps");
+
+        MpsFileFormatException e = assertThrows(
+                MpsFileFormatException.class,
+                () -> BuildProjects.read(model, "macros.mps", Path.of("/base"), Map.of()));
+        assertTrue(e.getMessage().contains("not a folder macro"), e.getMessage());
+    }
+
+    @Test
     void failsOnAModuleWithoutUuid() {
         ParsedModel model = ModelXmlParser.parse(
                 MACRO_MODEL.replace("<property role=\"id\" value=\"a-id\" />", "").getBytes(StandardCharsets.UTF_8),

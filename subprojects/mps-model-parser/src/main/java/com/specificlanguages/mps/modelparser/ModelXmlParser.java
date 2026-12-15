@@ -59,6 +59,16 @@ public final class ModelXmlParser {
                     fileName + " uses model persistence version " + persistence + ", only version 9 is supported");
         }
 
+        String modelId = modelIdOf(root.getAttribute("ref"));
+        Map<String, String> imports = new HashMap<>();
+        for (Element imported : Xml.grandchildElements(root, "imports", "import")) {
+            String index = imported.getAttribute("index");
+            String importedModelId = modelIdOf(imported.getAttribute("ref"));
+            if (!index.isEmpty() && !importedModelId.isEmpty()) {
+                imports.put(index, importedModelId);
+            }
+        }
+
         Map<String, MetaId> concepts = new HashMap<>();
         Map<String, MetaId> features = new HashMap<>();
         for (Element language : Xml.grandchildElements(root, "registry", "language")) {
@@ -78,9 +88,9 @@ public final class ModelXmlParser {
 
         List<ModelNode> roots = new ArrayList<>();
         for (Element node : Xml.childElements(root, "node")) {
-            roots.add(readNode(node, concepts, features, fileName));
+            roots.add(readNode(node, modelId, imports, concepts, features, fileName));
         }
-        return new ParsedModel(roots);
+        return new ParsedModel(modelId, roots);
     }
 
     /**
@@ -162,7 +172,12 @@ public final class ModelXmlParser {
     }
 
     private static ModelNode readNode(
-            Element element, Map<String, MetaId> concepts, Map<String, MetaId> features, String fileName) {
+            Element element,
+            String modelId,
+            Map<String, String> imports,
+            Map<String, MetaId> concepts,
+            Map<String, MetaId> features,
+            String fileName) {
         String conceptIndex = element.getAttribute("concept");
         MetaId concept = concepts.get(conceptIndex);
         if (concept == null) {
@@ -171,7 +186,7 @@ public final class ModelXmlParser {
         }
         Map<Long, String> properties = new HashMap<>();
         List<ModelNode.Child> children = new ArrayList<>();
-        Map<Long, String> references = new HashMap<>();
+        Map<Long, NodeReference> references = new HashMap<>();
         for (Element child : Xml.childElements(element)) {
             MetaId feature = features.get(child.getAttribute("role"));
             switch (child.getTagName()) {
@@ -181,18 +196,47 @@ public final class ModelXmlParser {
                     }
                 }
                 case "ref" -> {
-                    String target = child.getAttribute("node");
-                    if (feature != null && !target.isEmpty()) {
-                        references.put(feature.feature(), target);
+                    if (feature != null) {
+                        String target = child.getAttribute("node");
+                        if (!target.isEmpty()) {
+                            references.put(feature.feature(), new NodeReference(modelId, target));
+                        } else {
+                            String to = child.getAttribute("to");
+                            int colon = to.indexOf(':');
+                            if (colon > 0 && colon < to.length() - 1) {
+                                String importedModelId = imports.get(to.substring(0, colon));
+                                if (importedModelId != null) {
+                                    references.put(
+                                            feature.feature(),
+                                            new NodeReference(importedModelId, to.substring(colon + 1)));
+                                }
+                            }
+                        }
                     }
                 }
                 case "node" -> children.add(new ModelNode.Child(
-                        feature == null ? -1L : feature.feature(), readNode(child, concepts, features, fileName)));
+                        feature == null ? -1L : feature.feature(),
+                        readNode(child, modelId, imports, concepts, features, fileName)));
                 default -> {
                 }
             }
         }
         return new ModelNode(element.getAttribute("id"), concept, properties, children, references);
+    }
+
+    /**
+     * Strips the trailing {@code (modelName)} and, on regular {@code r:} models, any leading {@code moduleId/} prefix
+     * so model references from {@code <model ref>} and {@code <import ref>} match.
+     */
+    private static String modelIdOf(String ref) {
+        String trimmed = ref.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        int parenthesis = trimmed.indexOf('(');
+        String withoutName = parenthesis < 0 ? trimmed : trimmed.substring(0, parenthesis);
+        int slash = withoutName.indexOf('/');
+        return slash >= 0 && withoutName.startsWith("r:", slash + 1) ? withoutName.substring(slash + 1) : withoutName;
     }
 
     private static long parseId(String id, String fileName) {

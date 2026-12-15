@@ -4,6 +4,7 @@ import com.specificlanguages.mps.modelparser.MetaId;
 import com.specificlanguages.mps.modelparser.ModelNode;
 import com.specificlanguages.mps.modelparser.ModuleId;
 import com.specificlanguages.mps.modelparser.MpsFileFormatException;
+import com.specificlanguages.mps.modelparser.NodeReference;
 import com.specificlanguages.mps.modelparser.ParsedModel;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -84,7 +85,8 @@ public final class BuildProjects {
         List<BuildProject> result = new ArrayList<>();
         for (ModelNode root : model.roots()) {
             if (root.concept().equals(BUILD_PROJECT)) {
-                result.add(new ProjectReader(root, modelFileName, buildSolutionDirectory, macroOverrides).read());
+                result.add(new ProjectReader(root, model.modelId(), modelFileName, buildSolutionDirectory, macroOverrides)
+                        .read());
             }
         }
         return result;
@@ -92,6 +94,7 @@ public final class BuildProjects {
 
     private static final class ProjectReader {
         private final ModelNode project;
+        private final String modelId;
         private final String modelFileName;
         private final Map<String, Path> macroOverrides;
         private final String name;
@@ -102,10 +105,12 @@ public final class BuildProjects {
 
         ProjectReader(
                 ModelNode project,
+                String modelId,
                 String modelFileName,
                 Path buildSolutionDirectory,
                 Map<String, Path> macroOverrides) {
             this.project = project;
+            this.modelId = modelId;
             this.modelFileName = modelFileName;
             this.macroOverrides = macroOverrides;
             String name = project.property(INAMED_NAME);
@@ -230,8 +235,10 @@ public final class BuildProjects {
             if (pathNode.concept().equals(BUILD_SOURCE_PROJECT_RELATIVE_PATH)) {
                 path = baseDirectory.resolve(compositePath(pathNode));
             } else if (pathNode.concept().equals(BUILD_SOURCE_MACRO_RELATIVE_PATH)) {
-                String macroId = pathNode.localReference(BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO);
-                ModelNode macroNode = macroId == null ? null : macroNodesById.get(macroId);
+                NodeReference macroRef = pathNode.reference(BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO);
+                ModelNode macroNode = macroRef != null && macroRef.modelId().equals(modelId)
+                        ? macroNodesById.get(macroRef.nodeId())
+                        : null;
                 if (macroNode == null) {
                     throw new MpsFileFormatException(modelFileName + ": " + context
                             + " refers to a macro that is not a folder macro of build project " + name);

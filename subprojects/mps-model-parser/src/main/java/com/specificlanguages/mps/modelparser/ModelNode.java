@@ -16,7 +16,7 @@ public final class ModelNode {
     private final MetaId concept;
     private final Map<Long, String> properties;
     private final List<Child> children;
-    private final Map<Long, String> localReferences;
+    private final Map<Long, NodeReference> references;
 
     /**
      * A child of a node in a child link.
@@ -33,19 +33,19 @@ public final class ModelNode {
     /**
      * @param properties property id to value
      * @param children children in model order
-     * @param localReferences reference link id to the id of the target node, for references to nodes of the same model
+     * @param references reference link id to the target node, for references to nodes of this model or imported models
      */
     public ModelNode(
             String id,
             MetaId concept,
             Map<Long, String> properties,
             List<Child> children,
-            Map<Long, String> localReferences) {
+            Map<Long, NodeReference> references) {
         this.id = Objects.requireNonNull(id, "id");
         this.concept = Objects.requireNonNull(concept, "concept");
         this.properties = Map.copyOf(properties);
         this.children = List.copyOf(children);
-        this.localReferences = Map.copyOf(localReferences);
+        this.references = Map.copyOf(references);
     }
 
     /** The id of the node in the model, as written in the model file. */
@@ -67,12 +67,9 @@ public final class ModelNode {
         return children;
     }
 
-    /**
-     * Reference link id to the id of the target node, for references to nodes of the same model. References to nodes
-     * of other models are left out.
-     */
-    public Map<Long, String> localReferences() {
-        return localReferences;
+    /** Reference link id to the target node, for references to nodes of this model or imported models. */
+    public Map<Long, NodeReference> references() {
+        return references;
     }
 
     /** The value of the property with the given id, or null if the node doesn't set it. */
@@ -96,11 +93,11 @@ public final class ModelNode {
     }
 
     /**
-     * The id of the node that the reference link with the given id points to, or null if the link is not set or points
-     * to a node of another model.
+     * The target node that the reference link with the given id points to, or null if the link is not set or points to
+     * an unknown import.
      */
-    public @Nullable String localReference(long linkId) {
-        return localReferences.get(linkId);
+    public @Nullable NodeReference reference(long linkId) {
+        return references.get(linkId);
     }
 
     /** All descendants of the node, depth first, in model order. */

@@ -25,6 +25,8 @@ class ModelXmlParserTest {
               <persistence version="9" />
               <imports>
                 <import index="other" ref="r:00000000-0000-0000-0000-000000000002(other)" />
+                <import index="prefixed" ref="11111111-1111-1111-1111-111111111111/r:00000000-0000-0000-0000-000000000003(prefixed)" />
+                <import index="foreign" ref="11111111-1111-1111-1111-111111111111/f:path/r:segment(foreign)" />
               </imports>
               <registry>
                 <language id="00000000-0000-0000-0000-000000000001" name="sample">
@@ -47,6 +49,21 @@ class ModelXmlParserTest {
                   <ref role="t" to="other:42" resolve="elsewhere" />
                   <node concept="it" id="c" role="i" />
                 </node>
+                <node concept="c" id="p" role="i">
+                  <ref role="t" to="prefixed:n1" resolve="prefixedTarget" />
+                </node>
+                <node concept="c" id="f" role="i">
+                  <ref role="t" to="foreign:n2" resolve="foreignTarget" />
+                </node>
+                <node concept="c" id="u" role="i">
+                  <ref role="t" to="missing:99" resolve="unknownImport" />
+                </node>
+                <node concept="c" id="m1" role="i">
+                  <ref role="t" to=":42" resolve="missingIndex" />
+                </node>
+                <node concept="c" id="m2" role="i">
+                  <ref role="t" to="other:" resolve="missingNode" />
+                </node>
               </node>
               <node concept="it" id="second" />
             </model>
@@ -56,23 +73,40 @@ class ModelXmlParserTest {
     void resolvesConceptsAndFeaturesThroughTheRegistry() {
         ParsedModel model = parse(MODEL);
 
+        assertEquals("r:00000000-0000-0000-0000-000000000000", model.modelId());
         assertEquals(List.of("root", "second"), model.roots().stream().map(ModelNode::id).collect(Collectors.toList()));
         ModelNode root = model.roots().get(0);
         assertEquals(new MetaId(LANGUAGE, 10), root.concept());
         assertEquals(Map.of(11L, "Root"), root.properties());
         assertEquals("Root", root.property(11));
         assertNull(root.property(99));
-        assertEquals(List.of("a", "b"), root.children(12).stream().map(ModelNode::id).collect(Collectors.toList()));
+        assertEquals(List.of("a", "b", "p", "f", "u", "m1", "m2"), root.children(12).stream().map(ModelNode::id).collect(Collectors.toList()));
         assertEquals("x1", Objects.requireNonNull(root.child(13)).id());
         assertNull(root.child(99));
-        assertEquals("b", root.localReference(14));
+        NodeReference localRef = new NodeReference("r:00000000-0000-0000-0000-000000000000", "b");
+        assertEquals(localRef, root.reference(14));
+        assertEquals(Map.of(14L, localRef), root.references());
     }
 
     @Test
-    void leavesOutReferencesToOtherModels() {
-        ModelNode b = Objects.requireNonNull(parse(MODEL).node("b"));
+    void parsesCrossModelReferences() {
+        ParsedModel model = parse(MODEL);
+        ModelNode b = Objects.requireNonNull(model.node("b"));
+        ModelNode p = Objects.requireNonNull(model.node("p"));
+        ModelNode f = Objects.requireNonNull(model.node("f"));
+        ModelNode u = Objects.requireNonNull(model.node("u"));
+        ModelNode m1 = Objects.requireNonNull(model.node("m1"));
+        ModelNode m2 = Objects.requireNonNull(model.node("m2"));
 
-        assertEquals(Map.of(), b.localReferences());
+        assertEquals(new NodeReference("r:00000000-0000-0000-0000-000000000002", "42"), b.reference(14));
+        assertEquals(Map.of(14L, new NodeReference("r:00000000-0000-0000-0000-000000000002", "42")), b.references());
+        assertEquals(new NodeReference("r:00000000-0000-0000-0000-000000000003", "n1"), p.reference(14));
+        assertEquals(
+                new NodeReference("11111111-1111-1111-1111-111111111111/f:path/r:segment", "n2"), f.reference(14));
+        assertNull(u.reference(14));
+        assertEquals(Map.of(), u.references());
+        assertNull(m1.reference(14));
+        assertNull(m2.reference(14));
     }
 
     @Test
@@ -80,7 +114,7 @@ class ModelXmlParserTest {
         ParsedModel model = parse(MODEL);
 
         assertEquals(
-                List.of("a", "x1", "b", "c"),
+                List.of("a", "x1", "b", "c", "p", "f", "u", "m1", "m2"),
                 model.roots().get(0).descendants().map(ModelNode::id).collect(Collectors.toList()));
         assertEquals(new MetaId(LANGUAGE, 20), Objects.requireNonNull(model.node("c")).concept());
         assertNull(model.node("missing"));
