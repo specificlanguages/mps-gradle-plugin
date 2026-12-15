@@ -43,20 +43,21 @@ internal data class ModuleSourceFiles(
 )
 
 /**
- * Decides the files of the make task that makes [modules] and loads [modulesToLoad]. A generator is loaded and made
- * through the descriptor of its language.
+ * Decides the files of the make task that makes [modules] and loads [modulesToLoad], resolving output directories with
+ * [outputs]. A generator is loaded and made through the descriptor of its language.
  */
 internal fun makeTaskFiles(
     modules: Collection<ModuleDescriptor>,
     modulesToLoad: Collection<ModuleDescriptor>,
+    outputs: OutputDirectories = OutputDirectories.STANDARD,
 ): MakeTaskFiles {
     val loaded = modulesToLoad.distinct().filter { it !in modules }
     return MakeTaskFiles(
         modulesToLoad = (modules + loaded).map { it.file().toFile() }.distinct(),
         moduleSources = modules.map(::sourcesOf),
         dependencySources = loaded.map(::sourcesOf),
-        dependencyOutputs = outputDirectoriesOf(loaded),
-        outputDirectories = outputDirectoriesOf(modules),
+        dependencyOutputs = outputs.of(loaded),
+        outputDirectories = outputs.of(modules),
     )
 }
 
