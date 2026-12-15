@@ -13,6 +13,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.logging.Logger
+import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.jvm.toolchain.JavaLauncher
@@ -63,15 +64,40 @@ interface MpsExtension {
     fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>)
 
     /**
-     * Replaces the Ant `generate` step of the main and test builds of this project with one task per MPS module (or
-     * module cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a long-lived
-     * worker process running MPS. The `generate<Name>` task of each build then depends on the make tasks of the build
-     * and on `generateBuildScripts`, which makes the build solutions.
+     * Replaces the Ant `generate` step of the main and test MPS builds of this Gradle project with one task per MPS
+     * module (or module cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a
+     * long-lived worker process running MPS. The `generate<Name>` task of each MPS build then depends on the make tasks
+     * of the MPS build and on `generateBuildScripts`, which makes the build solutions.
      *
-     * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created. It
-     * reads the build models and module descriptors of the builds when it is called.
+     * Call it after all [MpsBuild]s of the Gradle project have been created; afterwards no further MPS builds can be
+     * created. It reads the build models and module descriptors of the MPS builds when it is called.
      */
     @Incubating fun makeModulesSeparately()
+
+    /**
+     * Replaces the Ant `generate` step of the main and test MPS builds of this Gradle project with one task per MPS
+     * module (or module cycle), configuring [MakeModulesSeparatelyOptions] such as
+     * [MakeModulesSeparatelyOptions.extraOutputs] in [configure].
+     *
+     * Call it after all [MpsBuild]s of the Gradle project have been created; afterwards no further MPS builds can be
+     * created. It reads the build models and module descriptors of the MPS builds when it is called.
+     */
+    @Incubating fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>)
+}
+
+/**
+ * Options for making MPS modules separately, configured inside [MpsExtension.makeModulesSeparately].
+ *
+ * This type is experimental, like [MpsExtension.makeModulesSeparately]: its methods may change in minor releases.
+ */
+@Incubating
+interface MakeModulesSeparatelyOptions {
+    /**
+     * Declares extra output directories of make tasks by used or engaged language or by module, for outputs written by
+     * MPS make facets or generators that module descriptors do not record. Repeated calls within the
+     * `makeModulesSeparately` block add to earlier rules.
+     */
+    fun extraOutputs(configure: Action<in ExtraOutputs>)
 }
 
 internal abstract class DefaultMpsExtension
@@ -84,6 +110,8 @@ constructor(
     private val mpsBuildProjects: MpsBuildProjects,
     private val logger: Logger,
 ) : MpsExtension {
+    @get:Inject protected abstract val objects: ObjectFactory
+
     override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)
 
     override fun buildsFromBuildSolutions(vararg descriptors: Any) =
@@ -100,22 +128,57 @@ constructor(
         action.execute(bundledDependencies)
 
     override fun makeModulesSeparately() = makeModulesSeparatelyOptIn.request()
+
+    override fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>) =
+        makeModulesSeparatelyOptIn.request { rules ->
+            configure.execute(objects.newInstance(DefaultMakeModulesSeparatelyOptions::class.java, rules))
+        }
 }
 
-/** Whether the project makes its modules separately, and what to do once it opts in. */
+internal abstract class DefaultMakeModulesSeparatelyOptions
+@Inject
+constructor(private val rules: MutableExtraOutputRules) : MakeModulesSeparatelyOptions {
+    @get:Inject protected abstract val objects: ObjectFactory
+
+    override fun extraOutputs(configure: Action<in ExtraOutputs>) {
+        rules.checkMutable()
+        configure.execute(objects.newInstance(DefaultExtraOutputs::class.java, rules))
+    }
+}
+
+/** Whether the Gradle project makes its modules separately, and what to do once it opts in. */
 internal class MakeModulesSeparatelyOptIn {
     var requested = false
         private set
 
+    var extraOutputRules: ExtraOutputRules = ExtraOutputRules.EMPTY
+        private set
+
+    private var inProgress = false
     private val actions = mutableListOf<() -> Unit>()
 
-    fun request() {
-        if (requested) throw GradleException("mps.makeModulesSeparately() was already called.")
-        requested = true
+    /** Whether [request] has been entered or completed, locking `mps.builds` against further changes. */
+    val isLocked: Boolean
+        get() = requested || inProgress
+
+    fun request(configure: (MutableExtraOutputRules) -> Unit = {}) {
+        if (isLocked) {
+            throw GradleException("mps.makeModulesSeparately() was already called.")
+        }
+        inProgress = true
+        val rules = MutableExtraOutputRules()
+        try {
+            configure(rules)
+            extraOutputRules = rules.snapshot()
+            requested = true
+        } finally {
+            rules.freeze()
+            inProgress = false
+        }
         actions.forEach { it() }
     }
 
-    /** Runs [action] when the project opts in, or right away if it already has. */
+    /** Runs [action] when the Gradle project opts in, or right away if it already has. */
     fun whenRequested(action: () -> Unit) {
         actions.add(action)
         if (requested) action()

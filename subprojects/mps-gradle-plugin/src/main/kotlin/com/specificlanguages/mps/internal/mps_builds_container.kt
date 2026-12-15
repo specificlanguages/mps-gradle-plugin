@@ -75,7 +75,7 @@ private fun validateContainerState(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
     optIn: MakeModulesSeparatelyOptIn,
 ) {
-    if (optIn.requested) {
+    if (optIn.isLocked) {
         throw GradleException("mps.buildsFromBuildSolutions() must be called before mps.makeModulesSeparately().")
     }
     if (builds.isNotEmpty()) {

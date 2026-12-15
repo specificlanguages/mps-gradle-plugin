@@ -35,6 +35,9 @@ import java.util.zip.ZipFile;
  * class loader without Kotlin, so it is written in Java.
  */
 public final class FakeMakeWorker implements MakeWorker {
+    /** Language ID recognized by the fake worker to simulate an unrecorded {@code doc_gen} extra output directory. */
+    public static final String DOC_LANGUAGE_ID = "2374bc90-7e37-41f1-a9c4-c2e35194c36a";
+
     private static final Pattern MODULE_ID = Pattern.compile("uuid=\"([^\"]+)\"");
 
     private record MakeTarget(Path descriptor, boolean generator) {}
@@ -90,8 +93,21 @@ public final class FakeMakeWorker implements MakeWorker {
             if (!target.generator() && Files.readString(target.descriptor()).contains("<facet type=\"tests\"")) {
                 write(moduleDirectory.resolve("test_gen/GeneratedTest.java"), "// models " + digest + "\n");
             }
+            if (modelsContain(outputBase.resolve(target.generator() ? "templates" : "models"), DOC_LANGUAGE_ID)) {
+                write(outputBase.resolve("doc_gen/Doc.html"), "<html>" + digest + "</html>\n");
+            }
         }
         return new MakeResult(List.of());
+    }
+
+    private static boolean modelsContain(Path modelRoot, String text) throws IOException {
+        if (!Files.isDirectory(modelRoot)) return false;
+        try (Stream<Path> files = Files.walk(modelRoot)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".mps")).toList()) {
+                if (Files.readString(file).contains(text)) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isBuildSolution(Path descriptor) throws IOException {

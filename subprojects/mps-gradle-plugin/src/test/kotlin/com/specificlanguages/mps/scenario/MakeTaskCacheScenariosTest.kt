@@ -2,10 +2,12 @@ package com.specificlanguages.mps.scenario
 
 import com.specificlanguages.mps.scenario.MpsJsonFixture.LANGUAGE
 import java.io.File
+import java.util.UUID
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.TestFactory
@@ -81,6 +83,60 @@ class MakeTaskCacheScenariosTest {
                 expect {
                     rerun("make_t")
                     upToDate("make_l", "generateBuildScripts")
+                }
+            },
+            cacheScenario(
+                "extra output directories are deleted before make, cleaned, cached, and invalidated selectively"
+            ) {
+                mpsProject {
+                    language("doc", uuid = UUID.fromString(FakeMakeWorker.DOC_LANGUAGE_ID))
+                    solution("a", usedLanguages = listOf("doc"))
+                    solution("b")
+                    extraOutputs(
+                        """
+                        language("${moduleReference("doc")}") { directory("doc_gen") }
+                        """
+                    )
+                }
+                build("generateMain")
+                verify { projectDir ->
+                    assertTrue(projectDir.resolve("solutions/a/doc_gen/Doc.html").isFile)
+                }
+                clean()
+                verify { projectDir ->
+                    assertFalse(projectDir.resolve("solutions/a/doc_gen").exists())
+                }
+                expect { fromCache("make_doc", "make_a", "make_b", "generateBuildScripts") }
+                verify { projectDir ->
+                    assertTrue(projectDir.resolve("solutions/a/doc_gen/Doc.html").isFile)
+                }
+                edit {
+                    moduleFile("a", "doc_gen/stale.txt").write("stale")
+                    model("a").touch()
+                }
+                expect {
+                    rerun("make_a")
+                    upToDate("make_doc", "make_b", "generateBuildScripts")
+                }
+                verify { projectDir ->
+                    assertFalse(projectDir.resolve("solutions/a/doc_gen/stale.txt").exists())
+                    assertTrue(projectDir.resolve("solutions/a/doc_gen/Doc.html").isFile)
+                }
+                edit {
+                    val buildGradle = projectFile("build.gradle.kts")
+                    buildGradle.write(
+                        buildGradle
+                            .readText()
+                            .replace("""directory("doc_gen")""", """directory("doc_gen"); directory("doc_gen2")""")
+                    )
+                }
+                expect {
+                    rerun("make_a")
+                    upToDate("make_doc", "make_b", "generateBuildScripts")
+                }
+                clean()
+                verify { projectDir ->
+                    assertFalse(projectDir.resolve("solutions/a/doc_gen").exists())
                 }
             },
         )

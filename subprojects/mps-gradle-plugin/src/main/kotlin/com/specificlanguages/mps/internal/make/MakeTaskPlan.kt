@@ -1,13 +1,12 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.ExtraOutputRules
 import com.specificlanguages.mps.MainBuild
+import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
-import com.specificlanguages.mps.modelparser.DevKit
-import com.specificlanguages.mps.modelparser.JavaCompile
 import com.specificlanguages.mps.modelparser.Language
-import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
 import com.specificlanguages.mps.modelparser.build.BuildProject
@@ -66,6 +65,12 @@ internal class MakeTaskPlan(
      */
     val moduleVariantPlans: List<ModuleVariantPlan>
         get() = modulePlans.variantPlans
+
+    /** All resolved extra output directories of the Gradle project's make tasks, for cleaning. */
+    val extraOutputDirectories: List<File>
+        get() =
+            (buildSolutionPlan.extraOutputDirectories + moduleCyclePlans.flatMap { it.extraOutputDirectories })
+                .distinct()
 }
 
 internal class ModulePlans(
@@ -81,6 +86,10 @@ internal class BuildSolutionMakeTaskPlan(
     /** Sorted IDs of external modules in the generation closure of the build solutions. */
     val externalModuleIds: List<ModuleId>,
     private val graph: ModuleGraph,
+    /** Normalized relative paths of extra output directories for the build solutions, keyed by module ID. */
+    val extraOutputPathsByModule: Map<ModuleId, List<String>>,
+    /** Extra output directories resolved for the build solutions, for cleaning. */
+    val extraOutputDirectories: List<File>,
 ) {
     /**
      * The files exported for other Gradle projects to load the build solutions [published] as source modules: the
@@ -120,6 +129,10 @@ internal class ModuleCycleMakeTaskPlan(
     val runsAfterBuildSolutionMakeTask: Boolean,
     /** Sorted IDs of external modules in the generation closure of the modules to make. */
     val externalModuleIds: List<ModuleId>,
+    /** Normalized relative paths of extra output directories for the modules to make, keyed by module ID. */
+    val extraOutputPathsByModule: Map<ModuleId, List<String>>,
+    /** Extra output directories resolved for the modules to make, for cleaning. */
+    val extraOutputDirectories: List<File>,
     private val moduleDirectories: ModuleDirectories,
 ) {
     /** Whether [directory] is in the directory of a module that the task makes or loads. */
@@ -170,9 +183,10 @@ internal fun planMakeTasks(
     pathVariables: Map<String, File>,
     read: FileReader = readFromDisk,
     modelLanguageImports: ModelLanguageImportsReader = readModelLanguageImportsFromDisk,
+    extraOutputs: ExtraOutputRules = ExtraOutputRules.EMPTY,
 ): MakeTaskPlan {
     val moduleReader = ModuleReader(read, modelLanguageImports)
-    return planMakeTasks(builds, pathVariables, moduleReader, MpsBuildProjects(read, moduleReader))
+    return planMakeTasks(builds, pathVariables, moduleReader, MpsBuildProjects(read, moduleReader), extraOutputs)
 }
 
 /**
@@ -184,6 +198,7 @@ internal fun planMakeTasks(
     pathVariables: Map<String, File>,
     moduleReader: ModuleReader,
     mpsBuildProjects: MpsBuildProjects,
+    extraOutputs: ExtraOutputRules = ExtraOutputRules.EMPTY,
 ): MakeTaskPlan {
     val pathVariablePaths = pathVariables.mapValues { it.value.toPath() }
     val buildSolutions = moduleReader.modules(builds.map { it.buildSolutionDescriptor })
@@ -198,7 +213,7 @@ internal fun planMakeTasks(
             }
             .toMap()
     val reachedGraph = moduleReader.reachableGraph(buildSolutions, listedDescriptors)
-    val buildSolutionOutputs = OutputDirectories.STANDARD
+    val buildSolutionOutputs = outputDirectories(reachedGraph, extraOutputs)
     return MakeTaskPlan(
         planBuildSolutionMakeTask(
             builds,
@@ -211,7 +226,7 @@ internal fun planMakeTasks(
     ) {
         val graph =
             moduleReader.graph(buildSolutions + moduleReader.modules(listedModules.map { it.descriptor().toFile() }))
-        val moduleOutputs = OutputDirectories.STANDARD
+        val moduleOutputs = outputDirectories(graph, extraOutputs)
         ModuleCyclePlanner(builds, buildSolutions, graph, mpsBuildProjects, pathVariablePaths, moduleOutputs).plan()
     }
 }
@@ -226,9 +241,16 @@ internal fun projectMakeTaskPlan(
     providers: ProviderFactory,
     moduleReader: ModuleReader,
     mpsBuildProjects: MpsBuildProjects,
+    optIn: MakeModulesSeparatelyOptIn,
 ): Provider<MakeTaskPlan> {
     val plan by lazy {
-        planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), moduleReader, mpsBuildProjects)
+        planMakeTasks(
+            resolvedMpsBuilds(mpsBuilds),
+            pathVariables.get(),
+            moduleReader,
+            mpsBuildProjects,
+            optIn.extraOutputRules,
+        )
     }
     return providers.provider { plan }
 }
@@ -269,6 +291,8 @@ private fun planBuildSolutionMakeTask(
         buildSolutions.map { it.id() },
         closure.external.sortedBy { it.value() },
         graph,
+        extraOutputPathsByModule = outputs.extraOutputPathsByModuleOf(buildSolutions),
+        extraOutputDirectories = outputs.extraOutputDirectoriesOf(buildSolutions),
     )
 }
 
@@ -330,6 +354,8 @@ private class ModuleCyclePlanner(
                     predecessors = predecessors.map { it.gradleTaskName },
                     runsAfterBuildSolutionMakeTask = loaded.any { it.id() in buildSolutionIds },
                     externalModuleIds = closure.external.sortedBy { it.value() },
+                    extraOutputPathsByModule = outputs.extraOutputPathsByModuleOf(targets),
+                    extraOutputDirectories = outputs.extraOutputDirectoriesOf(targets),
                     moduleDirectories = ModuleDirectories(targets + loaded),
                 )
             cyclePlans.add(plan)
@@ -414,40 +440,36 @@ private fun mpsBuildsOfListedModules(
 }
 
 /**
- * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),
- * and modules without a facet that MPS generates into are only loaded.
- */
-private fun ModuleDescriptor.isMade(): Boolean =
-    when (this) {
-        is DevKit -> false
-        is ModelModule -> javaFacet()?.compile() != JavaCompile.EXT && hasGenerationTarget()
-    }
-
-/**
- * Fails if MPS writes the same directory for two made modules, or one inside the other. Each make task caches the
- * directories it writes, so it can't share them with another make task. Modules in one cycle are made by one task, but
- * are checked like modules of separate tasks.
+ * Fails if MPS writes the same directory for two made modules, or one inside the other (including nested directories
+ * written for the same module). Each make task caches the directories it writes, so it can't share them with another
+ * make task or cache nested output directories separately.
  */
 private fun checkOutputsDontOverlap(outputs: List<Pair<File, ModuleDescriptor>>) {
     for ((index, first) in outputs.withIndex()) {
         val (directory, writer) = first
         for ((otherDirectory, otherWriter) in outputs.subList(index + 1, outputs.size)) {
-            if (writer == otherWriter) continue
-            if (directory.startsWith(otherDirectory) || otherDirectory.startsWith(directory)) {
+            if (!directory.startsWith(otherDirectory) && !otherDirectory.startsWith(directory)) continue
+            if (writer == otherWriter) {
                 throw GradleException(
-                    "MPS writes $directory for ${writer.name()} and $otherDirectory for ${otherWriter.name()}. " +
-                        "Make tasks can't make modules whose output directories overlap; give each " +
-                        "its own output directories."
+                    "MPS writes overlapping output directories $directory and $otherDirectory for ${writer.name()}. " +
+                        "Make tasks can't cache nested output directories; configure non-overlapping output " +
+                        "directories."
                 )
             }
+            throw GradleException(
+                "MPS writes $directory for ${writer.name()} and $otherDirectory for ${otherWriter.name()}. " +
+                    "Make tasks can't make modules whose output directories overlap; give each " +
+                    "its own output directories."
+            )
         }
     }
 }
 
 /**
- * Fails if MPS writes a directory for a made module inside a source location of one of [modules], or at it. Make tasks
- * read the source locations of the modules they make and load whole, so such a directory would be read by make tasks
- * that don't write it.
+ * Fails if MPS writes a directory for a made module that overlaps a source location of one of [modules] (either inside
+ * or at the source location, or enclosing it). Make tasks read the source locations of the modules they make and load
+ * whole, and delete their own output directories before running, so an overlapping output would either be read by make
+ * tasks that don't write it or delete module sources.
  */
 private fun checkOutputsOutsideSources(
     modules: List<ModuleDescriptor>,
@@ -456,12 +478,21 @@ private fun checkOutputsOutsideSources(
     for (module in modules) {
         for (location in sourcesOf(module).locations) {
             val canonicalLocation = location.canonicalFile
-            val (output, writer) = outputs.firstOrNull { it.first.startsWith(canonicalLocation) } ?: continue
-            throw GradleException(
-                "$location, a model root or Java library of module ${module.name()}, contains $output, which MPS " +
-                    "writes for module ${writer.name()}. Make tasks can't make modules whose sources contain " +
-                    "generated files; move the model root or the output directory."
-            )
+            val (output, writer) =
+                outputs.firstOrNull { (out, _) ->
+                    out.startsWith(canonicalLocation) || canonicalLocation.startsWith(out)
+                } ?: continue
+            val message =
+                if (output.startsWith(canonicalLocation)) {
+                    "$location, a model root or Java library of module ${module.name()}, contains $output, which " +
+                        "MPS writes for module ${writer.name()}. Make tasks can't make modules whose sources " +
+                        "contain generated files; move the model root or the output directory."
+                } else {
+                    "$output, which MPS writes for module ${writer.name()}, contains $location, a model root or " +
+                        "Java library of module ${module.name()}. Make tasks delete their output directories " +
+                        "before running; move the model root or the output directory."
+                }
+            throw GradleException(message)
         }
     }
 }

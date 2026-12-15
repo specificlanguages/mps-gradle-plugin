@@ -20,13 +20,14 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
         val kind: Kind,
         val dependsOn: List<String>,
         val mpsBuildProject: MpsBuildProject = MpsBuildProject.MAIN,
+        val usedLanguages: List<String> = emptyList(),
+        val uuid: UUID = UUID.nameUUIDFromBytes(name.toByteArray()),
     ) {
         enum class Kind(val directory: String, val extension: String) {
             SOLUTION("solutions", "msd"),
             LANGUAGE("languages", "mpl"),
         }
 
-        val uuid: UUID = UUID.nameUUIDFromBytes(name.toByteArray())
         val directory
             get() = "${kind.directory}/$name"
 
@@ -35,9 +36,10 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
     }
 
     private val modules = mutableListOf<Module>()
+    private var extraOutputsBlock: String = ""
 
-    fun solution(name: String, dependsOn: List<String> = emptyList()) =
-        add(Module(name, Module.Kind.SOLUTION, dependsOn))
+    fun solution(name: String, dependsOn: List<String> = emptyList(), usedLanguages: List<String> = emptyList()) =
+        add(Module(name, Module.Kind.SOLUTION, dependsOn, usedLanguages = usedLanguages))
 
     fun solution(name: String, dependsOn: String) = solution(name, listOf(dependsOn))
 
@@ -46,10 +48,22 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
 
     fun testSolution(name: String, dependsOn: String) = testSolution(name, listOf(dependsOn))
 
-    fun language(name: String, dependsOn: List<String> = emptyList()) =
-        add(Module(name, Module.Kind.LANGUAGE, dependsOn))
+    fun language(
+        name: String,
+        dependsOn: List<String> = emptyList(),
+        uuid: UUID = UUID.nameUUIDFromBytes(name.toByteArray()),
+    ) = add(Module(name, Module.Kind.LANGUAGE, dependsOn, uuid = uuid))
 
     fun language(name: String, dependsOn: String) = language(name, listOf(dependsOn))
+
+    fun extraOutputs(block: String) {
+        extraOutputsBlock = block
+    }
+
+    fun moduleReference(name: String): String {
+        val module = modules.singleOrNull { it.name == name } ?: error("No module $name in the project.")
+        return "${module.uuid}(${module.name})"
+    }
 
     private fun add(module: Module) {
         require(modules.none { it.name == module.name }) { "Module ${module.name} is defined twice." }
@@ -65,7 +79,9 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
         for (module in modules) {
             for (dependency in module.dependsOn) moduleDirectory(dependency)
             projectDir.resolve(module.descriptor).write(descriptor(module))
-            projectDir.resolve("${module.directory}/models/${module.name}.m1.mps").write(modelXml("${module.name}.m1"))
+            projectDir
+                .resolve("${module.directory}/models/${module.name}.m1.mps")
+                .write(modelXml("${module.name}.m1", module.usedLanguages))
         }
         val buildSolution = Module(BUILD_SOLUTION, Module.Kind.SOLUTION, emptyList())
         check(buildSolution.descriptor == BUILD_SOLUTION_DESCRIPTOR)
@@ -116,8 +132,9 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
                     }
                 }
 
-                makeModulesSeparately()
             }
+
+            ${makeModulesSeparatelyBlock(extraOutputsBlock)}
             """
                     .trimIndent()
             )
@@ -162,17 +179,24 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
             .trimMargin()
     }
 
-    private fun modelXml(name: String): String =
-        """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <model ref="r:${UUID.nameUUIDFromBytes(name.toByteArray())}($name)">
-          <persistence version="9" />
-          <languages />
-          <imports />
-          <registry />
-        </model>
-        """
-            .trimIndent() + "\n"
+    private fun modelXml(name: String, usedLanguages: List<String> = emptyList()): String {
+        val uses =
+            usedLanguages.joinToString("\n|    ") { langName ->
+                val lang = modules.single { it.name == langName }
+                """<use id="${lang.uuid}" name="${lang.name}" version="0" />"""
+            }
+        val languagesElement = if (uses.isEmpty()) "<languages />" else "<languages>\n|    $uses\n|  </languages>"
+        return """
+            |<?xml version="1.0" encoding="UTF-8"?>
+            |<model ref="r:${UUID.nameUUIDFromBytes(name.toByteArray())}($name)">
+            |  <persistence version="9" />
+            |  $languagesElement
+            |  <imports />
+            |  <registry />
+            |</model>
+            """
+            .trimMargin() + "\n"
+    }
 
     private fun moduleList(modules: List<Module>): String {
         val paths =
@@ -248,3 +272,17 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
         const val TESTS_JAVA_LEVEL = "17"
     }
 }
+
+internal fun makeModulesSeparatelyBlock(extraOutputsDsl: String): String =
+    if (extraOutputsDsl.isBlank()) "mps.makeModulesSeparately()"
+    else
+        """
+        mps {
+            makeModulesSeparately {
+                extraOutputs {
+                    ${extraOutputsDsl.trimIndent().replace("\n", "\n            ")}
+                }
+            }
+        }
+        """
+            .trimIndent()

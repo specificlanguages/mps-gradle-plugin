@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.TestModules
 import java.io.File
 import java.nio.file.Files
 import org.gradle.testkit.runner.GradleRunner
@@ -74,6 +75,100 @@ class CleanAndWorkingDirectoryTest {
         val result = runner(projectDir, ":sub:clean").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":sub:cleanMpsGenerated")?.outcome)
         assertFalse(subGenerated.exists(), "$subGenerated should be deleted by the subproject's clean")
+    }
+
+    @Test
+    fun `cleanMpsGenerated deletes planned extra output directories in opted-in projects`(@TempDir tempDir: File) {
+        val projectDir = tempDir.canonicalFile
+        val optedInDir = projectDir.resolve("opted")
+        val modules = TestModules(optedInDir)
+        val moduleId = "4078ebaa-02fd-430a-ab03-975592a2372c"
+        val docUser = modules.solution("docUser", id = moduleId)
+        val buildId = "b0da2755-2091-3e23-9d61-5e2a747528f1"
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(docUser)))
+        buildSolution.writeText(buildSolution.readText().replace("""uuid="build"""", """uuid="$buildId""""))
+        optedInDir.resolve("buildMps").mkdirs()
+        optedInDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"clean-extra-outputs\"\n")
+        val nonOptedDir = projectDir.resolve("unopted").also { optedInDir.copyRecursively(it) }
+
+        val optInBlock =
+            """
+            mps {
+                makeModulesSeparately {
+                    extraOutputs {
+                        module("$moduleId(docUser)") { directory("doc_gen") }
+                        module("$buildId(build)") { directory("build_extra") }
+                    }
+                }
+            }
+            """
+                .trimIndent()
+
+        fun buildScript(optIn: Boolean) =
+            """
+            import com.specificlanguages.mps.MainBuild
+
+            plugins {
+                id("com.specificlanguages.mps")
+            }
+
+            mps {
+                mpsHome = layout.projectDirectory.dir("fake-mps")
+
+                builds {
+                    create<MainBuild>("main") {
+                        // The module and build solution live outside mpsProjectDirectory, like MPS-extensions :platform.
+                        mpsProjectDirectory = layout.projectDirectory.dir("buildMps")
+                        buildSolutionDescriptor = layout.projectDirectory.file("${buildSolution.relativeTo(optedInDir).invariantSeparatorsPath}")
+                        antBuildScript = layout.projectDirectory.file("main.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                    }
+                }
+            }
+
+            ${if (optIn) optInBlock else ""}
+            """
+                .trimIndent()
+
+        optedInDir.resolve("build.gradle.kts").writeText(buildScript(optIn = true))
+        nonOptedDir.resolve("build.gradle.kts").writeText(buildScript(optIn = false))
+
+        val extraDir =
+            optedInDir.resolve("docUser/doc_gen").also {
+                it.mkdirs()
+                it.resolve("Doc.html").writeText("html")
+            }
+        val buildExtraDir =
+            optedInDir.resolve("build/build_extra").also {
+                it.mkdirs()
+                it.resolve("out.txt").writeText("build")
+            }
+        val unrelatedDir =
+            optedInDir.resolve("other/doc_gen").also {
+                it.mkdirs()
+                it.resolve("keep.txt").writeText("keep")
+            }
+
+        runner(optedInDir, "cleanMpsGenerated").build()
+        assertFalse(extraDir.exists(), "$extraDir should be deleted by cleanMpsGenerated")
+        assertFalse(buildExtraDir.exists(), "$buildExtraDir should be deleted by cleanMpsGenerated")
+        assertTrue(unrelatedDir.exists(), "$unrelatedDir should be kept")
+
+        // Second run reuses the configuration cache and deletes recreated extra outputs too.
+        extraDir.mkdirs()
+        extraDir.resolve("Doc.html").writeText("html2")
+        val second = runner(optedInDir, "cleanMpsGenerated").build()
+        assertTrue(second.output.contains("Reusing configuration cache."), second.output)
+        assertFalse(extraDir.exists(), "$extraDir should be deleted on cached cleanMpsGenerated run")
+
+        // Without makeModulesSeparately(), extraOutputs rules do not make cleanMpsGenerated delete extra directories.
+        val unoptedExtraDir =
+            nonOptedDir.resolve("docUser/doc_gen").also {
+                it.mkdirs()
+                it.resolve("Doc.html").writeText("keep")
+            }
+        runner(nonOptedDir, "cleanMpsGenerated").build()
+        assertTrue(unoptedExtraDir.exists(), "$unoptedExtraDir must not be deleted when not opted in")
     }
 
     @Test

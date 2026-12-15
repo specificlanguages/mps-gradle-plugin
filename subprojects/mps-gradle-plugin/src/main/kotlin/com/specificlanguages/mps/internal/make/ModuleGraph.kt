@@ -73,6 +73,12 @@ internal class ModuleGraph(
     /** The module with the ID [id], if the graph has it. */
     fun module(id: ModuleId): ModuleDescriptor? = modulesById[id]
 
+    /**
+     * The IDs of the languages that module [id] uses (directly or via own devkits) or engages on generation, or an
+     * empty list if none.
+     */
+    fun usedAndEngagedLanguagesOf(id: ModuleId): List<ModuleId> = usedAndEngagedLanguages[id].orEmpty()
+
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
     fun modulesOf(files: Collection<File>): List<ModuleDescriptor> =
         files.flatMap { modulesByFile[key(it)].orEmpty() }.distinct()

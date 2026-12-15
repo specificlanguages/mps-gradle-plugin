@@ -1,10 +1,20 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.ExtraOutputRules
+import com.specificlanguages.mps.modelparser.ModelLanguageImports
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
+import com.specificlanguages.mps.modelparser.ModuleId
+import java.io.File
 import java.nio.file.Path
+import org.gradle.api.GradleException
+import org.hamcrest.MatcherAssert.assertThat
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.hasItem
+import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class OutputDirectoriesTest {
     private val file = Path.of("/project/languages/l/l.mpl").toAbsolutePath()
@@ -125,5 +135,174 @@ class OutputDirectoriesTest {
             )
 
         assertEquals(emptyList<Path>(), OutputDirectories.STANDARD.of(devKit))
+    }
+
+    @Test
+    fun `resolves extra output directories relative to the parent of each module's output root`() {
+        val docLangId = ModuleId("2374bc90-7e37-41f1-a9c4-c2e35194c36a")
+        val outputs =
+            OutputDirectories(
+                extraOutputsFor = { module ->
+                    if (
+                        module.id() == language.id() || module.id() == modules[1].id() || module.id() == modules[2].id()
+                    ) {
+                        listOf("doc_gen")
+                    } else {
+                        emptyList()
+                    }
+                }
+            )
+        // Language: default outputRoot ${module}/source_gen -> ${module}/doc_gen
+        assertEquals(
+            listOf(
+                directory.resolve("source_gen"),
+                directory.resolve("source_gen.caches"),
+                directory.resolve("classes_gen"),
+                directory.resolve("test_gen"),
+                directory.resolve("test_gen.caches"),
+                directory.resolve("doc_gen"),
+            ),
+            outputs.of(language).map { it.toFile() },
+        )
+        // First generator: default outputRoot ${module}/generator/source_gen -> ${module}/generator/doc_gen
+        assertEquals(
+            listOf(
+                directory.resolve("generator/source_gen"),
+                directory.resolve("generator/source_gen.caches"),
+                directory.resolve("generator/classes_gen"),
+                directory.resolve("generator/doc_gen"),
+            ),
+            outputs.of(modules[1]).map { it.toFile() },
+        )
+        // Second generator: custom outputRoot ${module}/gen2/source_gen -> ${module}/gen2/doc_gen
+        assertEquals(
+            listOf(
+                directory.resolve("gen2/source_gen"),
+                directory.resolve("gen2/source_gen.caches"),
+                directory.resolve("gen2/classes_gen"),
+                directory.resolve("gen2/doc_gen"),
+            ),
+            outputs.of(modules[2]).map { it.toFile() },
+        )
+        assertEquals(
+            mapOf(language.id() to listOf("doc_gen")),
+            outputs.extraOutputPathsByModuleOf(listOf(language)),
+        )
+        assertEquals(
+            listOf(directory.resolve("doc_gen")),
+            outputs.extraOutputDirectoriesOf(listOf(language)),
+        )
+        // Graph-backed helper combines language and module rules
+        val graph =
+            ModuleGraph(
+                modules,
+                mapOf(language.id() to ModelLanguageImports(sortedSetOf(docLangId), sortedSetOf(), sortedSetOf())),
+            )
+        val rules =
+            ExtraOutputRules(
+                byLanguage = mapOf(docLangId to listOf("doc_gen")),
+                byModule = mapOf(language.id() to listOf("extra")),
+            )
+        assertEquals(
+            listOf(directory.resolve("doc_gen"), directory.resolve("extra")),
+            outputDirectories(graph, rules).extraOutputDirectoriesOf(listOf(language)),
+        )
+    }
+
+    @Test
+    fun `deduplicates an extra output directory that matches a documentation facet`() {
+        val solution =
+            parseModule(
+                "/project/solutions/s/s.msd",
+                """
+                <solution name="s" uuid="44444444-4444-4444-4444-444444444444">
+                  <facets><facet type="documentation" /></facets>
+                </solution>
+                """,
+            )
+        val outputs = OutputDirectories(extraOutputsFor = { listOf("doc_gen") })
+
+        assertEquals(
+            listOf(solution.moduleDirectory().toFile().resolve("doc_gen")),
+            outputs.of(solution).map { it.toFile() },
+        )
+    }
+
+    @Test
+    fun `skips extra outputs when outputRoot is missing, uses another path variable, or is outside module directory`() {
+        fun solution(outputPathAttr: String) =
+            parseModule(
+                "/project/solutions/s/s.msd",
+                """
+                <solution name="s" uuid="44444444-4444-4444-4444-444444444444" $outputPathAttr>
+                  <facets><facet type="java" compile="mps" /></facets>
+                </solution>
+                """,
+            )
+
+        val outputs = OutputDirectories(extraOutputsFor = { listOf("doc_gen") })
+        for (attr in
+            listOf(
+                """generatorOutputPath=""""",
+                """generatorOutputPath="${'$'}{other}/src"""",
+                """generatorOutputPath="${'$'}{module}/../outside/src"""",
+            )) {
+            val module = solution(attr)
+            assertEquals(emptyList<File>(), outputs.extraOutputDirectoriesOf(listOf(module)))
+            assertEquals(emptyMap<ModuleId, List<String>>(), outputs.extraOutputPathsByModuleOf(listOf(module)))
+        }
+    }
+
+    @Test
+    fun `fails when an extra output applies to a module whose outputRoot is the module directory`() {
+        val solution =
+            parseModule(
+                "/project/solutions/s/s.msd",
+                """
+                <solution name="s" uuid="44444444-4444-4444-4444-444444444444" generatorOutputPath="${'$'}{module}">
+                  <facets><facet type="java" compile="mps" /></facets>
+                </solution>
+                """,
+            )
+        val outputs = OutputDirectories(extraOutputsFor = { listOf("doc_gen") })
+
+        val error = assertThrows<GradleException> { outputs.of(solution) }
+        assertThat(error.message, containsString("module directory"))
+    }
+
+    @Test
+    fun `skips extra outputs for modules that make tasks do not make`() {
+        val extSolution =
+            parseModule(
+                "/project/solutions/ext/ext.msd",
+                """
+                <solution name="ext" uuid="66666666-6666-6666-6666-666666666666">
+                  <facets><facet type="java" compile="ext" /></facets>
+                </solution>
+                """,
+            )
+        val facetLess =
+            parseModule(
+                "/project/solutions/plain/plain.msd",
+                """<solution name="plain" uuid="77777777-7777-7777-7777-777777777777" />""",
+            )
+        val devKit =
+            parseModule(
+                "/project/devkits/d/d.devkit",
+                """<dev-kit name="d" uuid="55555555-5555-5555-5555-555555555555" />""",
+            )
+        val outputs = OutputDirectories(extraOutputsFor = { listOf("doc_gen") })
+
+        assertEquals(emptyList<File>(), outputs.extraOutputDirectoriesOf(listOf(extSolution, facetLess, devKit)))
+        assertEquals(
+            emptyMap<ModuleId, List<String>>(),
+            outputs.extraOutputPathsByModuleOf(listOf(extSolution, facetLess, devKit)),
+        )
+        assertThat(
+            outputs.of(extSolution).map { it.toFile() },
+            not(hasItem(extSolution.moduleDirectory().toFile().resolve("doc_gen"))),
+        )
+        assertEquals(emptyList<Path>(), outputs.of(facetLess))
+        assertEquals(emptyList<Path>(), outputs.of(devKit))
     }
 }

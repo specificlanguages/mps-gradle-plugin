@@ -94,6 +94,7 @@ private fun Project.configureMakeTaskDefaults(mps: MpsExtension, libraries: MpsL
         javaLauncher.convention(mps.javaLauncher)
         maxHeapSize.convention("2g")
         workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
+        extraOutputPathsByModule.convention(emptyMap())
     }
 }
 
@@ -160,10 +161,12 @@ private fun Project.configureModuleCycleMakeTasks(
     externalViews: ExternalModuleViews,
 ) {
     var makeTasksByBuild = emptyMap<String, List<TaskProvider<MakeModuleCycle>>>()
-    optIn.whenRequested {
-        mpsBuilds.whenObjectAdded {
+    mpsBuilds.whenObjectAdded {
+        if (optIn.isLocked) {
             throw GradleException("MPS build $name cannot be created after mps.makeModulesSeparately() was called.")
         }
+    }
+    optIn.whenRequested {
         makeTasksByBuild =
             registerMakeTasks(
                 tasks,
@@ -215,6 +218,7 @@ private fun registerMakeTasks(
     generateBuildScriptsTask.configure {
         listedModuleDescriptors.from(buildSolutionFiles.listedModuleDescriptors)
         antBuildScripts.from(buildSolutionFiles.antBuildScripts)
+        extraOutputPathsByModule.set(buildSolutionPlan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
         declareInputs(buildSolutionFiles, sources)
         wireExternalModules(buildSolutionPlan.externalModuleIds, externalViews, nonOptedInArtifacts)
     }
@@ -226,6 +230,7 @@ private fun registerMakeTasks(
                     description = "Generates and compiles ${plan.moduleNames.joinToString()}."
 
                     moduleIds.set(plan.moduleIds.map { it.value() })
+                    extraOutputPathsByModule.set(plan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
                     modulesToLoad.from(plan.files.modulesToLoad)
                     outputDirectories.from(plan.files.outputDirectories)
                     declareInputs(plan.files, sources)

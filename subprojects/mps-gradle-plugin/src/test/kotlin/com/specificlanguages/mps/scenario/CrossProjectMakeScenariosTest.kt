@@ -2,11 +2,13 @@ package com.specificlanguages.mps.scenario
 
 import com.specificlanguages.mps.internal.make.TestModules
 import java.io.File
+import java.util.UUID
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.not
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.Test
@@ -238,6 +240,67 @@ class CrossProjectMakeScenariosTest {
                     upToDate(":opted:make_rt", ":app:make_a")
                 }
             },
+            cacheScenario("extra output directories of published modules cross projects even when absent on disk") {
+                val withDocId = UUID.nameUUIDFromBytes("withDoc".toByteArray()).toString()
+                val missingExtraId = UUID.nameUUIDFromBytes("missingExtra".toByteArray()).toString()
+                mpsProject(
+                    multiProjectScenario {
+                        project("lib") {
+                            language("doc", id = FakeMakeWorker.DOC_LANGUAGE_ID)
+                            solution("withDoc", id = withDocId, usedLanguages = listOf(FakeMakeWorker.DOC_LANGUAGE_ID))
+                            solution("missingExtra", id = missingExtraId)
+                            extraOutputs(
+                                """
+                                language("${FakeMakeWorker.DOC_LANGUAGE_ID}(doc)") { directory("doc_gen") }
+                                module("$missingExtraId(missingExtra)") { directory("never_created") }
+                                """
+                            )
+                        }
+                        project("app", api = listOf("lib")) {
+                            solution("consumer", dependsOn = listOf(withDocId, missingExtraId))
+                        }
+                    }
+                )
+                build(":app:generateMain") {
+                    rerun(
+                        ":lib:make_doc",
+                        ":lib:make_doc.generator",
+                        ":lib:make_withDoc",
+                        ":lib:make_missingExtra",
+                        ":app:make_consumer",
+                        ":app:generateBuildScripts",
+                    )
+                }
+                verify { projectDir ->
+                    assertTrue(projectDir.resolve("lib/withDoc/doc_gen/Doc.html").isFile)
+                    assertFalse(projectDir.resolve("lib/missingExtra/never_created").exists())
+                }
+                clean()
+                expect {
+                    fromCache(
+                        ":lib:make_doc",
+                        ":lib:make_doc.generator",
+                        ":lib:make_withDoc",
+                        ":lib:make_missingExtra",
+                        ":app:make_consumer",
+                        ":app:generateBuildScripts",
+                    )
+                }
+                verify { projectDir ->
+                    assertTrue(projectDir.resolve("lib/withDoc/doc_gen/Doc.html").isFile)
+                    assertFalse(projectDir.resolve("lib/missingExtra/never_created").exists())
+                }
+                edit { model("lib", "withDoc").touch() }
+                expect {
+                    rerun(":lib:make_withDoc", ":app:make_consumer")
+                    upToDate(
+                        ":lib:make_doc",
+                        ":lib:make_doc.generator",
+                        ":lib:make_missingExtra",
+                        ":app:generateBuildScripts",
+                    )
+                }
+            },
         )
 
     @Test
@@ -279,6 +342,85 @@ class CrossProjectMakeScenariosTest {
         assertThat(result.output, containsString("Required external module secret is not loaded."))
     }
 
+    @Test
+    fun `per-module variants forward extra output directories across 3 projects even when absent on disk`(
+        @TempDir tempDir: File
+    ) {
+        val workDir = tempDir.canonicalFile
+        val withDocId = UUID.nameUUIDFromBytes("withDoc".toByteArray()).toString()
+        val missingExtraId = UUID.nameUUIDFromBytes("missingExtra".toByteArray()).toString()
+        multiProjectScenario {
+                project("base") {
+                    language("doc", id = FakeMakeWorker.DOC_LANGUAGE_ID)
+                    solution("withDoc", id = withDocId, usedLanguages = listOf(FakeMakeWorker.DOC_LANGUAGE_ID))
+                    solution("missingExtra", id = missingExtraId)
+                    extraOutputs(
+                        """
+                    language("${FakeMakeWorker.DOC_LANGUAGE_ID}(doc)") { directory("doc_gen") }
+                    module("$missingExtraId(missingExtra)") { directory("never_created") }
+                    """
+                    )
+                }
+                project("mid", api = listOf("base")) {
+                    solution("bridge", dependsOn = listOf(withDocId, missingExtraId))
+                }
+                project("app", api = listOf("mid")) {
+                    solution("consumer", dependsOn = listOf("bridge"))
+                }
+            }
+            .writeTo(workDir, workDir.resolve("build-cache"))
+
+        workDir
+            .resolve("base/build.gradle.kts")
+            .appendText(
+                """
+
+                tasks.register("verifyVariants") {
+                    val variants = configurations.getByName("apiElements").outgoing.variants
+                    val withDocFiles = variants.getByName("mpsModule_$withDocId").artifacts.files
+                    val missingFiles = variants.getByName("mpsModule_$missingExtraId").artifacts.files
+                    val root = layout.projectDirectory.asFile
+                    doLast {
+                        println("withDocVariant=" + withDocFiles.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
+                        println("missingVariant=" + missingFiles.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+        workDir
+            .resolve("app/build.gradle.kts")
+            .appendText(
+                """
+
+                tasks.register("verifyConsumerDeps") {
+                    val depOutputs = tasks.named<com.specificlanguages.mps.MakeModuleCycle>("make_consumer").get().dependencyOutputs
+                    val workspaceRoot = layout.settingsDirectory.asFile
+                    doLast {
+                        println("consumerDeps=" + depOutputs.files.map { it.relativeTo(workspaceRoot).invariantSeparatorsPath }.sorted())
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val result =
+            GradleRunner.create()
+                .withProjectDir(workDir)
+                .withPluginClasspath()
+                .withArguments(":base:verifyVariants", ":app:make_consumer", ":app:verifyConsumerDeps")
+                .build()
+
+        val withDocLine = result.output.lineSequence().single { it.startsWith("withDocVariant=") }
+        val missingLine = result.output.lineSequence().single { it.startsWith("missingVariant=") }
+        val consumerLine = result.output.lineSequence().single { it.startsWith("consumerDeps=") }
+        assertThat(withDocLine, containsString("withDoc/doc_gen"))
+        assertThat(missingLine, containsString("missingExtra/never_created"))
+        assertThat(consumerLine, containsString("base/withDoc/doc_gen"))
+        assertThat(consumerLine, containsString("base/missingExtra/never_created"))
+        assertFalse(workDir.resolve("base/missingExtra/never_created").exists())
+    }
+
     private fun Edits.model(subproject: String, module: String): File =
         projectFile("$subproject/$module/models/$module.m1.mps")
 }
@@ -313,6 +455,7 @@ private class SubprojectBuilder(
     private val devKits = mutableListOf<DevKitSpec>()
     private val buildDependencies = mutableListOf<String>()
     private val buildUsedLanguages = mutableListOf<String>()
+    private var extraOutputsBlock: String = ""
 
     fun buildSolutionDependsOn(vararg modules: String) {
         buildDependencies += modules
@@ -324,6 +467,7 @@ private class SubprojectBuilder(
 
     fun solution(
         name: String,
+        id: String = name,
         dependsOn: List<String> = emptyList(),
         usedLanguages: List<String> = emptyList(),
         devKits: List<String> = emptyList(),
@@ -331,16 +475,17 @@ private class SubprojectBuilder(
         published: Boolean = true,
         bundledJar: String? = null,
     ) {
-        solutions += SolutionSpec(name, dependsOn, usedLanguages, devKits, compile, published, bundledJar)
+        solutions += SolutionSpec(name, id, dependsOn, usedLanguages, devKits, compile, published, bundledJar)
     }
 
     fun language(
         name: String,
+        id: String = name,
         runtimes: List<String> = emptyList(),
         generatorDependencies: List<String> = emptyList(),
         published: Boolean = true,
     ) {
-        languages += LanguageSpec(name, runtimes, generatorDependencies, published)
+        languages += LanguageSpec(name, id, runtimes, generatorDependencies, published)
     }
 
     fun devkit(
@@ -350,6 +495,10 @@ private class SubprojectBuilder(
         published: Boolean = true,
     ) {
         devKits += DevKitSpec(name, exportedLanguages, exportedSolutions, published)
+    }
+
+    fun extraOutputs(block: String) {
+        extraOutputsBlock = block
     }
 
     fun spec() =
@@ -363,6 +512,7 @@ private class SubprojectBuilder(
             devKits,
             buildDependencies,
             buildUsedLanguages,
+            extraOutputsBlock,
         )
 }
 
@@ -376,10 +526,12 @@ private class SubprojectSpec(
     val devKits: List<DevKitSpec>,
     val buildDependencies: List<String>,
     val buildUsedLanguages: List<String>,
+    val extraOutputsBlock: String,
 )
 
 private class SolutionSpec(
     val name: String,
+    val id: String,
     val dependsOn: List<String>,
     val usedLanguages: List<String>,
     val devKits: List<String>,
@@ -390,6 +542,7 @@ private class SolutionSpec(
 
 private class LanguageSpec(
     val name: String,
+    val id: String,
     val runtimes: List<String>,
     val generatorDependencies: List<String>,
     val published: Boolean,
@@ -427,6 +580,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
             val descriptor =
                 modules.solution(
                     sol.name,
+                    id = sol.id,
                     dependencies = sol.dependsOn,
                     usedLanguages = sol.usedLanguages,
                     compile = sol.compile,
@@ -445,6 +599,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
             val descriptor =
                 modules.language(
                     lang.name,
+                    id = lang.id,
                     runtimes = lang.runtimes,
                     generatorDependencies = lang.generatorDependencies,
                 )
@@ -526,6 +681,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                 }
                 """
                     .trimIndent()
+        val makeSeparately = if (spec.optedIn) makeModulesSeparatelyBlock(spec.extraOutputsBlock) else ""
         dir.resolve("build.gradle.kts")
             .writeText(
                 """
@@ -555,7 +711,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                 }
 
                 $bundled
-                ${if (spec.optedIn) "mps.makeModulesSeparately()" else ""}
+                $makeSeparately
                 $legacyOverrides
                 """
                     .trimIndent()
