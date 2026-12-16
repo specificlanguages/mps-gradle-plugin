@@ -304,16 +304,19 @@ private class SourceFileCollections(private val objects: ObjectFactory) {
         }
 }
 
-/** Lets one make task at a time run across the build. */
+/** Caps concurrent make tasks across the Gradle build to the resolved worker parallelism limit. */
 internal abstract class MakeWorkerSlot : BuildService<BuildServiceParameters.None>
 
 /**
- * Registers the build service that lets one make task at a time run across the build. Tasks declare their use of it
+ * Registers the build service that caps concurrent make tasks across the Gradle build. Tasks declare their use of it
  * with [usesService][Task.usesService] only: a project whose plugin classes come from another class loader than those
  * of the project that registered the service gets a provider of a service whose class differs from its own
  * [MakeWorkerSlot].
  */
-internal fun registerMakeWorkerSlot(project: Project): Provider<out BuildService<*>> =
-    project.gradle.sharedServices.registerIfAbsent("mpsMakeWorkerSlot", MakeWorkerSlot::class.java) {
-        maxParallelUsages.set(1)
+internal fun registerMakeWorkerSlot(project: Project): Provider<out BuildService<*>> {
+    val resolved = resolveMaxParallelMakeTasks(project)
+    return project.gradle.sharedServices.registerIfAbsent("mpsMakeWorkerSlot", MakeWorkerSlot::class.java) {
+        maxParallelUsages.set(resolved.value)
+        project.logger.info("MPS make task parallelism cap set to {} ({}).", resolved.value, resolved.reason)
     }
+}
