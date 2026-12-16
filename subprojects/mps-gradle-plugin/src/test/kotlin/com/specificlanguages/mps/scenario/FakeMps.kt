@@ -28,24 +28,39 @@ internal object FakeMps {
         }
     }
 
-    val workerJar: File by lazy {
-        val jar = root.resolve("fake-make-worker.jar")
-        val workerClass = FakeMakeWorker::class.java
-        val packagePath = workerClass.packageName.replace('.', '/')
-        val classes =
-            File(workerClass.protectionDomain.codeSource.location.toURI())
-                .resolve(packagePath)
-                .listFiles { file -> file.name.startsWith(workerClass.simpleName) && file.name.endsWith(".class") }
-                .orEmpty()
-        check(classes.isNotEmpty()) { "The classes of ${workerClass.name} were not found." }
-        JarOutputStream(jar.outputStream()).use { out ->
-            for (classFile in classes) {
-                out.putNextEntry(JarEntry("$packagePath/${classFile.name}"))
-                classFile.inputStream().use { it.copyTo(out) }
+    private val workerJars = mutableMapOf<List<Class<*>>, File>()
+
+    val workerJar: File by lazy { workerJar(FakeMakeWorker::class.java) }
+
+    /**
+     * Packages a jar for `mpsMakeWorker` providing [workerClass] as the [MakeWorker] service, along with any
+     * [helperClasses] it references.
+     */
+    fun workerJar(workerClass: Class<out MakeWorker>, vararg helperClasses: Class<*>): File {
+        val allClasses = listOf(workerClass, *helperClasses)
+        return workerJars.getOrPut(allClasses) {
+            val jar = root.resolve("${allClasses.joinToString("-") { it.simpleName }}.jar")
+            JarOutputStream(jar.outputStream()).use { out ->
+                for (clazz in allClasses) {
+                    val packagePath = clazz.packageName.replace('.', '/')
+                    val classFiles =
+                        File(clazz.protectionDomain.codeSource.location.toURI())
+                            .resolve(packagePath)
+                            .listFiles { file ->
+                                (file.name == "${clazz.simpleName}.class" ||
+                                    file.name.startsWith("${clazz.simpleName}$")) && file.name.endsWith(".class")
+                            }
+                            .orEmpty()
+                    check(classFiles.isNotEmpty()) { "The classes of ${clazz.name} were not found." }
+                    for (classFile in classFiles) {
+                        out.putNextEntry(JarEntry("$packagePath/${classFile.name}"))
+                        classFile.inputStream().use { it.copyTo(out) }
+                    }
+                }
+                out.putNextEntry(JarEntry("META-INF/services/${MakeWorker::class.java.name}"))
+                out.write("${workerClass.name}\n".toByteArray())
             }
-            out.putNextEntry(JarEntry("META-INF/services/${MakeWorker::class.java.name}"))
-            out.write("${workerClass.name}\n".toByteArray())
+            jar
         }
-        jar
     }
 }
