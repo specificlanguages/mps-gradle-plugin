@@ -99,10 +99,21 @@ sourceSets.test {
     runtimeClasspath += worker.output
 }
 
+// Passes the MPS platform cache location as an internal JVM argument so its absolute path does not enter the test
+// task's build cache key and prevent cache hits across checkouts.
+class PlatformCacheRootArgumentProvider(@get:Internal val cacheRoot: Provider<Directory>) :
+    CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf("-Dtest.mps-platform-cache.cacheRoot=${cacheRoot.get().asFile.absolutePath}")
+}
+
 tasks.test {
-    systemProperty(
-        "test.mps-platform-cache.cacheRoot",
-        rootProject.layout.buildDirectory.dir("mps-platform-cache").get().asFile.absolutePath,
+    inputs
+        .dir(layout.projectDirectory.dir("etc/test-projects"))
+        .withPropertyName("testProjects")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add(
+        PlatformCacheRootArgumentProvider(rootProject.layout.buildDirectory.dir("mps-platform-cache"))
     )
     providers.systemProperty("kotest.proptest.default.seed").orNull?.let {
         systemProperty("kotest.proptest.default.seed", it)

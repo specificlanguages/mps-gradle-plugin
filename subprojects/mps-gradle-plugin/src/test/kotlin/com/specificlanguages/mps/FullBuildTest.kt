@@ -28,7 +28,7 @@ class FullBuildTest {
                 System.getProperty("test.mps-platform-cache.cacheRoot")
                     ?: error(
                         "System property 'test.mps-platform-cache.cacheRoot' is not set. " +
-                            "Configure it in the build file via tasks.test { systemProperty(...) }."
+                            "Configure it in subprojects/mps-gradle-plugin/build.gradle.kts."
                     )
             )
     }
