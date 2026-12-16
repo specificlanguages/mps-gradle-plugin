@@ -45,7 +45,7 @@ internal class MakeWorkerSpec(
     val workerClasspath: Set<File>,
     val javaLauncher: Provider<JavaLauncher>,
     val maxHeapSize: String,
-    /** Configuration and system directories of MPS. */
+    /** Base directory holding per-worker MPS configuration, system, and log directories. */
     val workerDirectory: File,
 )
 
@@ -78,9 +78,12 @@ internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: 
         workerClasspath.from(spec.workerClasspath)
         mpsClassPath.set(productInfo.classPath().map { it.toFile() })
         identity.set(spec.identity)
+        workerDirectory.set(spec.workerDirectory)
         this.request.set(request)
     }
-    queue.await()
+    // Do not call queue.await(): DefaultWorkQueue.await() holds the project lock across tasks and would block
+    // intra-project parallelism. Gradle's TaskExecution awaits submitted work with RELEASE_PROJECT_LOCKS while keeping
+    // the MakeWorkerSlot lease until the work item finishes and before snapshotting outputs.
 }
 
 /** Fork options without a working directory, which workers don't support. */
@@ -101,13 +104,19 @@ internal interface MakeParameters : WorkParameters {
     /** The class path of MPS, in order. */
     val mpsClassPath: ListProperty<File>
     val identity: Property<WorkerIdentity>
+    val workerDirectory: Property<File>
     val request: Property<MakeRequest>
 }
 
 /** Runs one make request in the worker process. */
 internal abstract class MakeAction : WorkAction<MakeParameters> {
     override fun execute() {
-        val worker = WorkerClassLoaders.worker(parameters.mpsClassPath.get(), parameters.workerClasspath.files.toList())
+        val worker =
+            WorkerClassLoaders.worker(
+                parameters.mpsClassPath.get(),
+                parameters.workerClasspath.files.toList(),
+                parameters.workerDirectory.get(),
+            )
         fun logHint() = "MPS's other messages are in ${worker.logFile()}."
 
         // MakeWorker.make declares `throws Exception`.
@@ -143,10 +152,24 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
  */
 private object WorkerClassLoaders {
     private val workers = mutableMapOf<Pair<List<File>, List<File>>, MakeWorker>()
+    private var slotDirectory: WorkerSlotDirectory? = null
 
     @Synchronized
-    fun worker(mpsClassPath: List<File>, workerClasspath: List<File>): MakeWorker =
-        workers.getOrPut(mpsClassPath to workerClasspath) {
+    fun worker(mpsClassPath: List<File>, workerClasspath: List<File>, workerDirectory: File): MakeWorker {
+        // Isolate IDEA config/system/log per worker JVM before MPS's PathManager loads and caches those properties.
+        val existingSlot = slotDirectory
+        if (existingSlot == null) {
+            val acquired = WorkerSlotDirectory.acquire(workerDirectory)
+            System.setProperty("idea.config.path", acquired.configDirectory.absolutePath)
+            System.setProperty("idea.system.path", acquired.systemDirectory.absolutePath)
+            slotDirectory = acquired
+        } else {
+            check(existingSlot.isIn(workerDirectory)) {
+                "Worker process already initialized in ${existingSlot.baseDirectory}, " +
+                    "cannot switch to $workerDirectory."
+            }
+        }
+        return workers.getOrPut(mpsClassPath to workerClasspath) {
             val mpsJars = mpsClassPath.map { it.toURI().toURL() }
             val mpsLoader = URLClassLoader("mps", mpsJars.toTypedArray(), ClassLoader.getPlatformClassLoader())
             val parent = ProtocolSharingClassLoader(MakeWorker::class.java.classLoader, mpsLoader)
@@ -156,6 +179,7 @@ private object WorkerClassLoaders {
                 Class.forName(WORKER_CLASS_NAME, true, workerLoader).getConstructor().newInstance() as MakeWorker
             }
         }
+    }
 }
 
 /** Loads the classes of the protocol package from [protocolLoader] and all others from [parent]. */

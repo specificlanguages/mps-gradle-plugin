@@ -434,9 +434,9 @@ internal fun gradleBuildScript(
     useFakeWorker: Boolean = false,
     optIn: Boolean = true,
     preDependencies: String = "",
+    workerJar: File = FakeMps.workerJar,
 ): String {
-    val workerDependency =
-        if (useFakeWorker) """mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))""" else ""
+    val workerDependency = if (useFakeWorker) """mpsMakeWorker(files("${workerJar.invariantSeparatorsPath}"))""" else ""
     val combinedDependencies = listOfNotNull(workerDependency.ifEmpty { null }, dependencies.ifEmpty { null })
     val mpsDefaultsBlock =
         if (useFakeWorker) {
