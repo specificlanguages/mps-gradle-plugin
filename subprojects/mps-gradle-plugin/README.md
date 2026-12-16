@@ -270,7 +270,10 @@ calls `makeModulesSeparately()`:
 
 Modules of external libraries are loaded from the extracted libraries. Make tasks verify at execution time that every
 required external module ID is loaded (from loaded descriptors or artifact roots) and fail naming the missing module if
-not. Make tasks run one at a time.
+not. Make tasks run concurrently across multiple make workers, capped across the Gradle build by
+`max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by Gradle's `--max-workers`) and overridable
+via the Gradle property `com.specificlanguages.mps.maxParallelMakeTasks` (a positive integer in the root
+`gradle.properties`, `~/.gradle/gradle.properties`, or `-Pcom.specificlanguages.mps.maxParallelMakeTasks=<n>`).
 
 #### Caching
 
@@ -290,9 +293,10 @@ The make tasks are of type `MakeModuleCycle` (the `make_<module>` and `make_<mod
 `MakeBuildSolutions` (`generateBuildScripts`), both subtypes of `MakeTask`. Like `makeModulesSeparately()`, these types
 are experimental, and their properties may change in minor releases. The plugin sets their inputs and outputs; a Gradle
 build can configure the JVM of the make worker through `javaLauncher` (by default `mpsDefaults.javaLauncher`),
-`maxHeapSize` (by default `2g`) and `workerDirectory`, the configuration and system directories of MPS (by default
-`build/tmp/mpsMakeWorker`). Configure them on `MakeTask` to keep them the same for all make tasks, which then share one
-make worker:
+`maxHeapSize` (by default `2g`) and `workerDirectory`, the base directory under which each make worker process gets an
+isolated `worker-<n>` subdirectory for MPS's configuration, system, and log files (by default
+`build/tmp/mpsMakeWorker`). Configure them on `MakeTask` to keep them the same for all make tasks, which then share the
+same make workers:
 
 ```kotlin
 import com.specificlanguages.mps.MakeTask
@@ -340,8 +344,8 @@ tasks. Its outputs are the directories of the build solutions and the Ant build 
 their models. In Gradle projects that generate with Ant, `generateBuildScripts` runs every time.
 
 When MPS fails to make the build solutions, the task shows the errors that MPS reported. MPS writes its other messages
-to the `idea.log` of the worker in `build/tmp/mpsMakeWorker/system/log`. The task names that file when making fails, and
-with `--info` also when it succeeds.
+to the `idea.log` of the worker in `build/tmp/mpsMakeWorker/worker-<n>/system/log`. The task names that file when making
+fails, and with `--info` also when it succeeds.
 
 The worker uses project-loader from [mps-build-backends](https://github.com/mbeddr/mps-build-backends), which the
 `mpsMakeWorker` configuration resolves. Declare a dependency in that configuration to use a different version.

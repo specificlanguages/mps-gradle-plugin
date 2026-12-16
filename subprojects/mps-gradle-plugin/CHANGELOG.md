@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
 - `generate`: lifecycle task that generates the Ant build scripts and generates and compiles the modules of all MPS
   builds (`generateBuildScripts` and `generate<Name>` of every main and test build, including unpublished main builds).
+- Parallel make workers: make tasks run concurrently across multiple make worker processes, capped across the Gradle
+  build by a build service defaulting to `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by
+  `--max-workers`) and overridable with the Gradle property `com.specificlanguages.mps.maxParallelMakeTasks`. Each make
+  worker isolates its MPS configuration, system, and log files in a `worker-<n>` subdirectory under
+  `MakeTask.workerDirectory`, cleaned when the worker starts.
 
 ### Changed
 

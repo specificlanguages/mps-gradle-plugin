@@ -143,7 +143,8 @@ abstract class MakeTask : DefaultTask() {
     @get:Internal abstract val maxHeapSize: Property<String>
 
     /**
-     * Configuration and system directories of MPS in the make worker. Defaults to `tmp/mpsMakeWorker` in the build
+     * Base directory under which each make worker process gets an isolated `worker-<n>` subdirectory for MPS's
+     * configuration, system, and log files (wiped on worker startup). Defaults to `tmp/mpsMakeWorker` in the build
      * directory.
      */
     @get:Internal abstract val workerDirectory: DirectoryProperty
