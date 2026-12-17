@@ -12,9 +12,9 @@ The plugin has been tested with Gradle 9.2.1.
 
 ## Overview
 
-The plugin adds several extensions to the Gradle project. The build author uses these extensions to describe the MPS
-project, mainly specifying which build scripts it contains and what are the dependencies between them. The plugin then
-uses this information to create Gradle tasks to build the project.
+The plugin adds an `mps` extension (`MpsExtension`) to the Gradle project. The build author uses it to describe the MPS
+project, mainly specifying its MPS builds and what the dependencies between them are. The plugin then uses this
+information to create Gradle tasks to build the project.
 
 ## Prerequisites
 
@@ -118,15 +118,14 @@ There is no `implementation` configuration because MPS cannot hide implementatio
 generate and compile a consumer, MPS loads every module that its modules depend on, directly or indirectly, so the
 consumer needs the artifacts of every library in the dependency graph.
 
-External libraries are extracted into `mpsDefaults.mpsLibrariesDirectory` (`build/dependencies` by default).
+External libraries are extracted into `mps.externalLibrariesDirectory` (`build/dependencies` by default).
 
 MPS build scripts find the extracted libraries and the other projects they depend on without additional configuration:
 there is no need to define path variables for them or to specify their location in the build model. With MPS versions
 that contain the fix for
 [MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies) (2026.1 and
 later), build models may also leave out the build projects that they only reach through other dependencies. To use a
-different location for the artifacts of a dependency build project `X`, set `artifacts.X` in
-`mpsDefaults.pathVariables`.
+different location for the artifacts of a dependency build project `X`, set `artifacts.X` in `mps.pathVariables`.
 
 ### Internal dependencies (on other projects)
 
@@ -140,7 +139,7 @@ _project dependency_). The plugin recognizes such dependencies and treats them s
   bundled JARs).
 - MPS build scripts do require the dependencies to be built. Tasks that run those scripts with Ant depend on assembling
   the published main builds of the other projects, and the scripts use their artifacts directly from their
-  `buildArtifactsDirectory`.
+  `artifactsDirectory`.
 
 ### Embedded dependencies
 
@@ -163,40 +162,41 @@ project need to `api`.
 Example:
 
 ```kotlin
-mpsBuilds {
-    val languages by creating(MainBuild::class) {
-        mpsProjectDirectory = layout.projectDirectory.dir("code") // defaults to layout.projectDirectory
-        buildArtifactsDirectory =
-            layout.buildDirectory.dir("artifacts/my.languages") // usually `build/artifacts/<MPS-build-script-name>`
-        buildSolutionDescriptor = layout.projectDirectory.file("solutions/my.library.build/my.library.build.msd")
-        buildFile = layout.buildDirectory.file("generated/build-main.xml")
-    }
+mps {
+    builds {
+        val languages = create<MainBuild>("languages") {
+            mpsProjectDirectory = layout.projectDirectory.dir("code") // defaults to layout.projectDirectory
+            artifactsDirectory =
+                layout.buildDirectory.dir("artifacts/my.languages") // usually `build/artifacts/<MPS-build-project-name>`
+            buildSolutionDescriptor = layout.projectDirectory.file("solutions/my.library.build/my.library.build.msd")
+            antBuildScript = layout.buildDirectory.file("generated/build-main.xml")
+        }
 
-    val tests by creating(TestBuild::class) {
-        dependsOn(languages)
-        mpsProjectDirectory = layout.projectDirectory.dir("code") // defaults to layout.projectDirectory
-        buildArtifactsDirectory =
-            layout.buildDirectory.dir("artifacts/my.tests") // usually `build/artifacts/<MPS-build-script-name>`
-        buildSolutionDescriptor = layout.projectDirectory.file("solutions/my.tests.build/my.tests.build.msd")
-        buildFile = layout.buildDirectory.file("generated/build-tests.xml")
+        create<TestBuild>("tests") {
+            dependsOn(languages)
+            mpsProjectDirectory = layout.projectDirectory.dir("code") // defaults to layout.projectDirectory
+            artifactsDirectory =
+                layout.buildDirectory.dir("artifacts/my.tests") // usually `build/artifacts/<MPS-build-project-name>`
+            buildSolutionDescriptor = layout.projectDirectory.file("solutions/my.tests.build/my.tests.build.msd")
+            antBuildScript = layout.buildDirectory.file("generated/build-tests.xml")
+        }
     }
 }
 ```
 
-For each MPS build script that you have in your project, you have to add an entry to the `mpsBuilds` container. Main
-(production) build scripts are represented by an object of class `MainBuild`, test scripts are represented by
-`TestBuild` objects.
+For each MPS build project that you have in your project, add an entry to the `mps.builds` container. Main (production)
+builds are represented by an object of class `MainBuild`, test builds are represented by `TestBuild` objects.
 
-For each build script (`BuildProject` MPS root), specify:
+For each MPS build (`BuildProject` MPS root), specify:
 
 - `mpsProjectDirectory` – the MPS project directory (if different from the Gradle project directory).
-- `buildArtifactsDirectory` – the directory where the build places (or should place) its artifacts. By default, this is
+- `artifactsDirectory` – the directory where the build places (or should place) its artifacts. By default, this is
   `build/artifacts/<BuildProject.name>`, where `BuildProject.name` is the name of the build project root node. However,
   it has to be specified explicitly because the plugin does not read MPS build models. The name of the directory must
-  match the name of the build project because build scripts that depend on this build find its artifacts by that name.
-  Ant property `build.layout` will be set to this directory when the corresponding Ant script is executed.
+  match the name of the build project because Ant build scripts that depend on this build find its artifacts by that
+  name. Ant property `build.layout` will be set to this directory when the corresponding Ant build script is executed.
 - `buildSolutionDescriptor` – the path to the descriptor of the build solution (the `.msd` file).
-- `buildFile` – the path to the Ant script generated from the MPS build project.
+- `antBuildScript` – the path to the Ant build script generated from the MPS build project.
 
 `MainBuild` objects have an additional property:
 
@@ -217,7 +217,7 @@ to add custom configuration to the tasks, for example.
 ### Making modules separately (experimental)
 
 ```kotlin
-mpsDefaults {
+mps {
     makeModulesSeparately()
 }
 ```
@@ -241,10 +241,10 @@ A module of an MPS build need not be a project module of the MPS project (listed
 #### Make tasks
 
 When the Gradle project is configured, the plugin reads the MPS build project of each MPS build (the one that MPS
-generates its `buildFile` from), the module descriptors, and the languages and devkits that models use or engage on
+generates its `antBuildScript` from), the module descriptors, and the languages and devkits that models use or engage on
 generation, from their headers, to find the modules to make and the order to make them in. Build project macros take
-their values from `mpsDefaults.pathVariables`. Editing a model invalidates the configuration cache only if the edit
-changes the languages or devkits that the model uses or engages.
+their values from `mps.pathVariables`. Editing a model invalidates the configuration cache only if the edit changes the
+languages or devkits that the model uses or engages.
 
 Each module gets a `make_<module>` task, and each group of modules that depend on each other cyclically a
 `make_<module>_cycle` task. A language and its generators are made by separate tasks. Modules that MPS doesn't generate,
@@ -262,9 +262,9 @@ calls `makeModulesSeparately()`:
 - When the Gradle project dependency also calls `makeModulesSeparately()`, each module listed in a published `MainBuild`
   (and its export closure, including transitive dependencies forwarded across intermediate `api` or `embedded` Gradle
   project dependencies) is exposed through per-module variants and loaded directly from its sources and make outputs.
-  Only the needed upstream make tasks and `bundledDependencies` resolve tasks run, without assembling the upstream MPS
-  build. Modules in unpublished `MainBuild`s (`published = false`) or `TestBuild`s are not exposed directly, though a
-  published module pulls any modules in unpublished helper MPS builds that it depends on transitively.
+  Only the needed upstream make tasks and `mps.bundledDependencies` resolve tasks run, without assembling the upstream
+  MPS build. Modules in unpublished `MainBuild`s (`published = false`) or `TestBuild`s are not exposed directly, though
+  a published module pulls any modules in unpublished helper MPS builds that it depends on transitively.
 - When the Gradle project dependency does not call `makeModulesSeparately()`, make tasks load its packaged modules from
   its artifacts directories instead (built by its `assemble<Name>` tasks).
 
@@ -292,11 +292,10 @@ Each make task caches the directories that MPS writes for its modules, where the
 The make tasks are of type `MakeModuleCycle` (the `make_<module>` and `make_<module>_cycle` tasks) and
 `MakeBuildSolutions` (`generateBuildScripts`), both subtypes of `MakeTask`. Like `makeModulesSeparately()`, these types
 are experimental, and their properties may change in minor releases. The plugin sets their inputs and outputs; a Gradle
-build can configure the JVM of the make worker through `javaLauncher` (by default `mpsDefaults.javaLauncher`),
-`maxHeapSize` (by default `2g`) and `workerDirectory`, the base directory under which each make worker process gets an
-isolated `worker-<n>` subdirectory for MPS's configuration, system, and log files (by default
-`build/tmp/mpsMakeWorker`). Configure them on `MakeTask` to keep them the same for all make tasks, which then share the
-same make workers:
+build can configure the JVM of the make worker through `javaLauncher` (by default `mps.javaLauncher`), `maxHeapSize` (by
+default `2g`) and `workerDirectory`, the base directory under which each make worker process gets an isolated
+`worker-<n>` subdirectory for MPS's configuration, system, and log files (by default `build/tmp/mpsMakeWorker`).
+Configure them on `MakeTask` to keep them the same for all make tasks, which then share the same make workers:
 
 ```kotlin
 import com.specificlanguages.mps.MakeTask
@@ -352,22 +351,24 @@ The worker uses project-loader from [mps-build-backends](https://github.com/mbed
 
 ## Describing bundled dependencies
 
-Add an entry to the `bundledDependencies` container to have Gradle download external libraries and place them in a
+Add an entry to the `mps.bundledDependencies` container to have Gradle download external libraries and place them in a
 specific directory inside the source tree. This is most commonly used for external jars to be used in MPS via stub
 solutions, but can also be used for bundling external executables or resources.
 
 Example:
 
 ```kotlin
-bundledDependencies {
-    create("commonsLang") {
-        destinationDir = layout.projectDirectory.dir("solutions/commons.lang/lib")
+mps {
+    bundledDependencies {
+        create("commonsLang") {
+            destinationDir = layout.projectDirectory.dir("solutions/commons.lang/lib")
 
-        configuration {
-            isTransitive = false
+            configuration {
+                isTransitive = false
+            }
+
+            dependency("org.apache.commons:commons-lang3:3.19.0")
         }
-
-        dependency("org.apache.commons:commons-lang3:3.19.0")
     }
 }
 ```
@@ -398,7 +399,7 @@ Based on the above configuration, the plugin creates the following tasks:
 - `setup` – depends on tasks necessary to be able to open the project in MPS: downloading external MPS dependencies,
   bundled dependencies, and `setup` of other projects this project depends on (see
   [Internal dependencies](#internal-dependencies-on-other-projects)).
-- `resolveMpsLibraries` – downloads external MPS libraries and extracts them into `mpsDefaults.mpsLibrariesDirectory`.
+- `resolveMpsLibraries` – downloads external MPS libraries and extracts them into `mps.externalLibrariesDirectory`.
 - `zip` – packages all artifacts of published main builds into a zip file.
 - `cleanMpsGenerated` – deletes directories with MPS-generated files (`source_gen`, `source_gen.caches`, `classes_gen`,
   `test_gen`, `test_gen.caches`) found in the `mpsProjectDirectory` of any MPS build. Symbolic links, hidden
@@ -406,12 +407,12 @@ Based on the above configuration, the plugin creates the following tasks:
 - `test` – runs tests in all test build scripts. `test` is a lifecycle task that does nothing on its own but depends on
   `check<Name>` tasks of all test build scripts.
 
-For each entry in `bundledDependencies` the following task is created:
+For each entry in `mps.bundledDependencies` the following task is created:
 
 - `resolve<Name>` – resolve the dependencies and put them in the destination directory, stripping version numbers (see
   [Describing bundled dependencies](#describing-bundled-dependencies)).
 
-For each build script in `mpsBuilds` the following tasks are created:
+For each build in `mps.builds` the following tasks are created:
 
 - `generate<Name>` – generates the modules of a single build script. A lifecycle task that depends on
   `antGenerate<Name>`, or on the make tasks of the build if the project makes modules separately (see
@@ -495,13 +496,13 @@ val myTask by tasks.registering(RunAnt::class) {
 
 Pre-configured conventions include:
 
-- `javaLauncher` – set to `mpsDefaults.javaLauncher` (see [Customizing conventions](#customizing-conventions)),
-- `classpath` – set to `mpsDefaults.antClasspath`,
+- `javaLauncher` – set to `mps.javaLauncher` (see [Customizing conventions](#customizing-conventions)),
+- `classpath` – set to `mps.antClasspath`,
 - `valueProperties` – add `version` with the value of `project.version.toString()` (computed lazily by a provider)
 - `pathProperties`:
-  - add paths for `mps_home`, `mps.home`, `build.jna.library.path` properties, based on `mpsDefaults.mpsHome`,
+  - add paths for `mps_home`, `mps.home`, `build.jna.library.path` properties, based on `mps.mpsHome`,
   - add properties to place MPS caches and logs underneath the task's temporary directory,
-  - add all properties from `mpsDefaults.pathVariables`
+  - add all properties from `mps.pathVariables`
 - `artifactsDirectories` – for the tasks of MPS builds: the artifacts directories of the builds that the build depends
   on, of the published main builds of the other projects that the project depends on, and the top-level directories of
   the extracted external libraries
@@ -523,15 +524,15 @@ publications {
 ## Customizing conventions
 
 The plugin specifies default values for the tools used and some locations. If necessary, these defaults can be
-customized through the `mpsDefaults` extension:
+customized through the `mps` extension:
 
 ```kotlin
-mpsDefaults {
+mps {
     // Custom MPS home directory
     mpsHome = file("/my/mps/home")
 
     // Custom directory for the extracted external libraries
-    mpsLibrariesDirectory = file("build/project-libraries")
+    externalLibrariesDirectory = file("build/project-libraries")
 
     // Path variables/Ant macros
     pathVariables.put("xyz", file("some/path"))
@@ -550,8 +551,8 @@ The following properties can be customized:
   means.
 - `javaLauncher` – uses the JVM from the `jbr` configuration by default. Override to use a different Java runtime.
 - `antClasspath` – uses the Ant distribution bundled with MPS by default. Override to use a different Ant version.
-- `mpsLibrariesDirectory` – the directory where downloaded external MPS libraries from the `api`, `testImplementation`,
-  and `embedded` configurations will be extracted.
+- `externalLibrariesDirectory` – the external libraries directory where downloaded external MPS libraries from the
+  `api`, `testImplementation`, and `embedded` configurations will be extracted.
 - `pathVariables` – can be used to specify custom path variables. These are passed to the make worker and as Ant
   properties to all `RunAnt` tasks.
 
@@ -573,9 +574,9 @@ tasks.register<MpsCheck>("checkModels") {
 
 `MpsCheck`, `MpsExecute`, `MpsGenerate`, `MpsMigrate` and `Remigrate` tasks get:
 
-- `mpsHome` and `javaLauncher` conventions from `mpsDefaults`, so they can be overridden per task if necessary,
+- `mpsHome` and `javaLauncher` conventions from `mps`, so they can be overridden per task if necessary,
 - the MPS plugins directory (`$mpsHome/plugins`) as a plugin root,
-- `mpsDefaults.pathVariables` as macros.
+- `mps.pathVariables` as macros.
 
 ## MPS and JBR caching
 
