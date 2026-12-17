@@ -8,7 +8,11 @@ import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configurePublication
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
+import com.specificlanguages.mps.internal.make.ModuleReader
+import com.specificlanguages.mps.internal.make.MpsBuildProjects
 import com.specificlanguages.mps.internal.make.configureMakeTasks
+import com.specificlanguages.mps.internal.make.gradleFileReader
+import com.specificlanguages.mps.internal.make.gradleModelLanguageImportsReader
 import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
@@ -29,6 +33,7 @@ import org.gradle.api.component.SoftwareComponentFactory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.ProjectLayout
+import org.gradle.api.logging.Logger
 import org.gradle.api.plugins.BasePlugin
 import org.gradle.api.plugins.ExtensionContainer
 import org.gradle.api.provider.Provider
@@ -59,6 +64,9 @@ constructor(
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
 
             val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
+            val fileReader = gradleFileReader(providers, objects)
+            val moduleReader = ModuleReader(fileReader, gradleModelLanguageImportsReader(providers))
+            val mpsBuildProjects = MpsBuildProjects(fileReader, moduleReader)
             val mpsBuilds = createMpsBuildsContainer(objects, tasks)
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             val mps =
@@ -70,6 +78,8 @@ constructor(
                     mpsBuilds,
                     bundledDependencies,
                     makeModulesSeparatelyOptIn,
+                    mpsBuildProjects,
+                    logger,
                 )
 
             val libraries = registerMpsLibraries(mps)
@@ -77,7 +87,8 @@ constructor(
             configureTaskDefaults(tasks, providers, mps)
 
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
-            val makeTaskPlan = projectMakeTaskPlan(mpsBuilds, mps.pathVariables, providers, objects)
+            val makeTaskPlan =
+                projectMakeTaskPlan(mpsBuilds, mps.pathVariables, providers, moduleReader, mpsBuildProjects)
 
             configureMbeddrIntegration(project, mps)
 
@@ -166,6 +177,8 @@ constructor(
         mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
         bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
         makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
+        mpsBuildProjects: MpsBuildProjects,
+        logger: Logger,
     ): MpsExtension =
         extensions
             .create(
@@ -175,6 +188,9 @@ constructor(
                 mpsBuilds,
                 bundledDependencies,
                 makeModulesSeparatelyOptIn,
+                layout,
+                mpsBuildProjects,
+                logger,
             )
             .apply {
                 mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))

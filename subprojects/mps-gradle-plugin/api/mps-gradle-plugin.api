@@ -72,6 +72,7 @@ public abstract class com/specificlanguages/mps/MpsBuild : org/gradle/api/Named 
 
 public abstract interface class com/specificlanguages/mps/MpsExtension {
 	public abstract fun builds (Lorg/gradle/api/Action;)V
+	public abstract fun buildsFromBuildSolutions ([Ljava/lang/Object;)V
 	public abstract fun bundledDependencies (Lorg/gradle/api/Action;)V
 	public abstract fun getAntClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getBuilds ()Lorg/gradle/api/PolymorphicDomainObjectContainer;
