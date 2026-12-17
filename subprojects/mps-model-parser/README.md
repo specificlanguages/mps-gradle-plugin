@@ -44,6 +44,7 @@ model roots of MPS (`java_classes`, `jdk`, `kotlin_common`, `java_source_stubs`)
 ## Build projects
 
 `BuildProjects.read`, in package `com.specificlanguages.mps.modelparser.build`, reads the `BuildProject` roots of a
-parsed build model (`jetbrains.mps.build` and `jetbrains.mps.build.mps`): the generated Ant build script, the listed
-modules with their descriptor paths, generator options, Java level, folder macros and whether the module tests plugin is
-applied. Folder macros are resolved from their default paths unless a value is given for them.
+parsed build model (`jetbrains.mps.build` and `jetbrains.mps.build.mps`): the node reference, name, generated Ant build
+script, `BuildProjectDependency` targets, generator options, Java level, and whether the module tests plugin is applied.
+`BuildProject.listedModules` resolves listed module descriptor paths on demand, taking folder macro values from the
+given overrides or else from their default paths.

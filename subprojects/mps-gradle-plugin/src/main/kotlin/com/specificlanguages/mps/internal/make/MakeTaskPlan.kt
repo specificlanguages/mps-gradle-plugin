@@ -12,6 +12,7 @@ import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
 import com.specificlanguages.mps.modelparser.build.BuildProject
 import java.io.File
+import java.nio.file.Path
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectProvider
@@ -171,12 +172,13 @@ internal fun planMakeTasks(
     read: FileReader = readFromDisk,
     modelLanguageImports: ModelLanguageImportsReader = readModelLanguageImportsFromDisk,
 ): MakeTaskPlan {
-    val mpsBuildProjects = MpsBuildProjects(pathVariables, read)
+    val pathVariablePaths = pathVariables.mapValues { it.value.toPath() }
+    val mpsBuildProjects = MpsBuildProjects(read)
     val reader = ModuleReader(read, modelLanguageImports)
     val buildSolutions = reader.modules(builds.map { it.buildSolutionDescriptor })
     val buildSolutionGraph = ModuleGraph(buildSolutions)
     val listedModules = builds.flatMap {
-        mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.listedModules().orEmpty()
+        mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.listedModules(pathVariablePaths).orEmpty()
     }
     val listedDescriptors =
         listedModules
@@ -185,9 +187,11 @@ internal fun planMakeTasks(
             }
             .toMap()
     val reachedGraph = reader.reachableGraph(buildSolutions, listedDescriptors)
-    return MakeTaskPlan(planBuildSolutionMakeTask(builds, buildSolutions, reachedGraph, mpsBuildProjects)) {
+    return MakeTaskPlan(
+        planBuildSolutionMakeTask(builds, buildSolutions, reachedGraph, mpsBuildProjects, pathVariablePaths)
+    ) {
         val graph = reader.graph(buildSolutions + reader.modules(listedModules.map { it.descriptor().toFile() }))
-        planModuleCyclesAndVariants(builds, buildSolutions, graph, mpsBuildProjects)
+        planModuleCyclesAndVariants(builds, buildSolutions, graph, mpsBuildProjects, pathVariablePaths)
     }
 }
 
@@ -221,6 +225,7 @@ private fun planBuildSolutionMakeTask(
     buildSolutions: List<ModuleDescriptor>,
     graph: ModuleGraph,
     mpsBuildProjects: MpsBuildProjects,
+    pathVariables: Map<String, Path>,
 ): BuildSolutionMakeTaskPlan {
     val descriptors = builds.map { it.buildSolutionDescriptor }.distinct()
     val buildProjects =
@@ -234,7 +239,10 @@ private fun planBuildSolutionMakeTask(
                 modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
                 dependencyOutputs = emptyList(),
                 listedModuleDescriptors =
-                    buildProjects.flatMap { it.listedModules() }.map { it.descriptor().toFile() }.distinct(),
+                    buildProjects
+                        .flatMap { it.listedModules(pathVariables) }
+                        .map { it.descriptor().toFile() }
+                        .distinct(),
                 antBuildScripts = buildProjects.map { it.antBuildScript().toFile() }.distinct(),
             )
         }
@@ -251,9 +259,10 @@ private fun planModuleCyclesAndVariants(
     buildSolutions: List<ModuleDescriptor>,
     graph: ModuleGraph,
     mpsBuildProjects: MpsBuildProjects,
+    pathVariables: Map<String, Path>,
 ): ModulePlans {
     val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
-    val buildOf = mpsBuildsOfListedModules(buildProjects, graph)
+    val buildOf = mpsBuildsOfListedModules(buildProjects, graph, pathVariables)
     val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
     val made = buildOf.keys.filter { it !in buildSolutionIds }.map { graph.module(it)!! }.filter { it.isMade() }
     val madeIds = made.map { it.id() }.toSet()
@@ -353,10 +362,11 @@ private fun planModuleVariants(
 private fun mpsBuildsOfListedModules(
     buildProjects: Map<String, BuildProject>,
     graph: ModuleGraph,
+    pathVariables: Map<String, Path>,
 ): Map<ModuleId, String> {
     val buildOf = linkedMapOf<ModuleId, String>()
     for ((buildName, buildProject) in buildProjects) {
-        for (listed in buildProject.listedModules()) {
+        for (listed in buildProject.listedModules(pathVariables)) {
             val module =
                 graph.module(listed.descriptor().toFile())
                     ?: throw GradleException(

@@ -6,14 +6,15 @@ import com.specificlanguages.mps.modelparser.ModuleId;
 import com.specificlanguages.mps.modelparser.MpsFileFormatException;
 import com.specificlanguages.mps.modelparser.NodeReference;
 import com.specificlanguages.mps.modelparser.ParsedModel;
+import com.specificlanguages.mps.modelparser.build.BuildProject.FolderMacro;
+import com.specificlanguages.mps.modelparser.build.BuildProject.PathSpec;
+import com.specificlanguages.mps.modelparser.build.BuildProject.UnresolvedListedModule;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +34,10 @@ public final class BuildProjects {
     private static final long BUILD_PROJECT_PLUGINS = 6647099934206700656L;
     private static final long BUILD_PROJECT_PARTS = 7389400916848080626L;
     private static final long BUILD_PROJECT_MACROS = 5617550519002745378L;
+    private static final long BUILD_PROJECT_DEPENDENCIES = 5617550519002745381L;
+
+    private static final MetaId BUILD_PROJECT_DEPENDENCY = new MetaId(LANG_BUILD, 4993211115183325728L);
+    private static final long BUILD_PROJECT_DEPENDENCY_SCRIPT = 5617550519002745380L;
 
     private static final MetaId BUILD_FOLDER_MACRO = new MetaId(LANG_BUILD, 7389400916848136194L);
     private static final long BUILD_FOLDER_MACRO_DEFAULT_PATH = 7389400916848144618L;
@@ -66,27 +71,23 @@ public final class BuildProjects {
 
     private static final MetaId BUILD_MODULE_TESTS_PLUGIN = new MetaId(LANG_BUILD_MPS_TESTS, 4005526075820600484L);
 
-    private BuildProjects() {
-    }
+    private BuildProjects() {}
 
     /**
-     * Reads the build projects of a parsed build model.
+     * Reads the build projects of a parsed build model without resolving folder macro values.
      *
      * @param modelFileName the name of the model file, used in messages
      * @param buildSolutionDirectory the directory of the build solution that owns the model; the
      *     {@code internalBaseDirectory} of a build project is relative to it
-     * @param macroOverrides values that take precedence over the default paths of folder macros, like the properties
-     *     passed to the generated build scripts
-     * @throws MpsFileFormatException if a build project lacks a name, a module lacks a path or a module ID, a path
-     *     cannot be resolved, or a folder macro has neither a value nor a default path
+     * @throws MpsFileFormatException if a build project lacks a name, a dependency lacks a target script,
+     *     {@code scriptsDir} or a module/macro path uses an unsupported path, a macro reference is invalid, or a
+     *     listed module lacks a path or a module ID
      */
-    public static List<BuildProject> read(
-            ParsedModel model, String modelFileName, Path buildSolutionDirectory, Map<String, Path> macroOverrides) {
+    public static List<BuildProject> read(ParsedModel model, String modelFileName, Path buildSolutionDirectory) {
         List<BuildProject> result = new ArrayList<>();
         for (ModelNode root : model.roots()) {
             if (root.concept().equals(BUILD_PROJECT)) {
-                result.add(new ProjectReader(root, model.modelId(), modelFileName, buildSolutionDirectory, macroOverrides)
-                        .read());
+                result.add(new ProjectReader(root, model.modelId(), modelFileName, buildSolutionDirectory).read());
             }
         }
         return result;
@@ -96,25 +97,16 @@ public final class BuildProjects {
         private final ModelNode project;
         private final String modelId;
         private final String modelFileName;
-        private final Map<String, Path> macroOverrides;
         private final String name;
         private final Path baseDirectory;
         private final Map<String, ModelNode> macroNodesById;
-        private final Map<String, Path> macros = new LinkedHashMap<>();
-        private final Set<String> resolving = new HashSet<>();
 
-        ProjectReader(
-                ModelNode project,
-                String modelId,
-                String modelFileName,
-                Path buildSolutionDirectory,
-                Map<String, Path> macroOverrides) {
+        ProjectReader(ModelNode project, String modelId, String modelFileName, Path buildSolutionDirectory) {
             this.project = project;
             this.modelId = modelId;
             this.modelFileName = modelFileName;
-            this.macroOverrides = macroOverrides;
             String name = project.property(INAMED_NAME);
-            if (name == null) {
+            if (name == null || name.isEmpty()) {
                 throw new MpsFileFormatException(modelFileName + ": build project " + project.id() + " has no name");
             }
             this.name = name;
@@ -123,18 +115,87 @@ public final class BuildProjects {
                     .normalize();
             this.macroNodesById = project.children(BUILD_PROJECT_MACROS).stream()
                     .filter(node -> node.concept().equals(BUILD_FOLDER_MACRO))
-                    .collect(Collectors.toMap(ModelNode::id, Function.identity(), (first, second) -> first));
+                    .collect(Collectors.toMap(
+                            ModelNode::id, Function.identity(), (first, second) -> first, LinkedHashMap::new));
         }
 
         BuildProject read() {
             String fileNameProperty = project.property(BUILD_PROJECT_FILE_NAME);
             String fileName = fileNameProperty == null || fileNameProperty.isEmpty() ? "build.xml" : fileNameProperty;
-            ModelNode scriptsDirNode = project.child(BUILD_PROJECT_SCRIPTS_DIR);
-            Path scriptsDirectory =
-                    scriptsDirNode == null ? baseDirectory : pathOf(scriptsDirNode, "scripts directory");
+            Path scriptsDirectory = resolveScriptsDirectory(project.child(BUILD_PROJECT_SCRIPTS_DIR));
+            List<NodeReference> dependencies = readDependencies();
+            Map<String, FolderMacro> macrosById = readFolderMacros();
             List<ModelNode> parts = project.children(BUILD_PROJECT_PARTS);
+            List<UnresolvedListedModule> listedModules = readListedModules(parts);
 
-            List<ListedModule> listedModules = new ArrayList<>();
+            ModelNode generatorOptionsNode = firstPart(parts, BUILD_MPS_GENERATOR_OPTIONS);
+            BuildGeneratorOptions generatorOptions =
+                    generatorOptionsNode == null ? null : generatorOptions(generatorOptionsNode);
+
+            ModelNode javaOptions = firstPart(parts, BUILD_SOURCE_JAVA_OPTIONS);
+            String javaLevel = javaOptions == null ? null : javaOptions.property(BUILD_SOURCE_JAVA_OPTIONS_JAVA_LEVEL);
+
+            boolean appliesModuleTestsPlugin = project.children(BUILD_PROJECT_PLUGINS).stream()
+                    .anyMatch(plugin -> plugin.concept().equals(BUILD_MODULE_TESTS_PLUGIN));
+
+            return new BuildProject(
+                    new NodeReference(modelId, project.id()),
+                    name,
+                    scriptsDirectory.resolve(fileName).normalize(),
+                    dependencies,
+                    generatorOptions,
+                    javaLevel,
+                    appliesModuleTestsPlugin,
+                    modelFileName,
+                    baseDirectory,
+                    macrosById,
+                    listedModules);
+        }
+
+        private List<NodeReference> readDependencies() {
+            List<NodeReference> dependencies = new ArrayList<>();
+            for (ModelNode dependency : project.children(BUILD_PROJECT_DEPENDENCIES)) {
+                if (!dependency.concept().equals(BUILD_PROJECT_DEPENDENCY)) {
+                    continue;
+                }
+                NodeReference target = dependency.reference(BUILD_PROJECT_DEPENDENCY_SCRIPT);
+                if (target == null) {
+                    throw new MpsFileFormatException(modelFileName + ": build project dependency " + dependency.id()
+                            + " of build project " + name + " has no target script");
+                }
+                dependencies.add(target);
+            }
+            return dependencies;
+        }
+
+        private Map<String, FolderMacro> readFolderMacros() {
+            Map<String, FolderMacro> macrosById = new LinkedHashMap<>();
+            for (Map.Entry<String, ModelNode> entry : macroNodesById.entrySet()) {
+                ModelNode node = entry.getValue();
+                String macroName = Objects.requireNonNullElse(node.property(INAMED_NAME), node.id());
+                ModelNode defaultPath = node.child(BUILD_FOLDER_MACRO_DEFAULT_PATH);
+                macrosById.put(
+                        entry.getKey(),
+                        new FolderMacro(
+                                macroName,
+                                defaultPath == null ? null : pathSpecOf(defaultPath, "folder macro " + macroName)));
+            }
+            return macrosById;
+        }
+
+        private Path resolveScriptsDirectory(@Nullable ModelNode scriptsDirNode) {
+            if (scriptsDirNode == null) {
+                return baseDirectory;
+            }
+            if (!scriptsDirNode.concept().equals(BUILD_SOURCE_PROJECT_RELATIVE_PATH)) {
+                throw unsupportedPathException(
+                        "scripts directory of build project " + name, scriptsDirNode.concept());
+            }
+            return baseDirectory.resolve(compositePath(scriptsDirNode)).normalize();
+        }
+
+        private List<UnresolvedListedModule> readListedModules(List<ModelNode> parts) {
+            List<UnresolvedListedModule> listedModules = new ArrayList<>();
             for (ModelNode part : parts) {
                 List<ModelNode> moduleNodes =
                         part.concept().equals(BUILD_MPS_GROUP) ? part.children(BUILD_MPS_GROUP_MODULES) : List.of(part);
@@ -152,33 +213,37 @@ public final class BuildProjects {
                     List<ModuleId> generators = node.children(BUILD_MPS_LANGUAGE_GENERATOR).stream()
                             .map(generator -> id(generator, "generator of module " + moduleName))
                             .toList();
-                    listedModules.add(new ListedModule(
+                    listedModules.add(new UnresolvedListedModule(
                             id(node, "module " + moduleName),
                             moduleName,
                             kind,
-                            pathOf(pathNode, "module " + moduleName),
+                            pathSpecOf(pathNode, "module " + moduleName),
                             generators));
                 }
             }
+            return listedModules;
+        }
 
-            ModelNode generatorOptionsNode = firstPart(parts, BUILD_MPS_GENERATOR_OPTIONS);
-            BuildGeneratorOptions generatorOptions =
-                    generatorOptionsNode == null ? null : generatorOptions(generatorOptionsNode);
+        private PathSpec pathSpecOf(ModelNode pathNode, String context) {
+            if (pathNode.concept().equals(BUILD_SOURCE_PROJECT_RELATIVE_PATH)) {
+                return new PathSpec.ProjectRelative(compositePath(pathNode));
+            }
+            if (pathNode.concept().equals(BUILD_SOURCE_MACRO_RELATIVE_PATH)) {
+                NodeReference macroRef = pathNode.reference(BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO);
+                if (macroRef == null
+                        || !macroRef.modelId().equals(modelId)
+                        || !macroNodesById.containsKey(macroRef.nodeId())) {
+                    throw new MpsFileFormatException(modelFileName + ": " + context
+                            + " refers to a macro that is not a folder macro of build project " + name);
+                }
+                return new PathSpec.MacroRelative(macroRef.nodeId(), compositePath(pathNode));
+            }
+            throw unsupportedPathException(context, pathNode.concept());
+        }
 
-            ModelNode javaOptions = firstPart(parts, BUILD_SOURCE_JAVA_OPTIONS);
-            String javaLevel = javaOptions == null ? null : javaOptions.property(BUILD_SOURCE_JAVA_OPTIONS_JAVA_LEVEL);
-
-            boolean appliesModuleTestsPlugin = project.children(BUILD_PROJECT_PLUGINS).stream()
-                    .anyMatch(plugin -> plugin.concept().equals(BUILD_MODULE_TESTS_PLUGIN));
-
-            return new BuildProject(
-                    name,
-                    scriptsDirectory.resolve(fileName).normalize(),
-                    listedModules,
-                    generatorOptions,
-                    javaLevel,
-                    appliesModuleTestsPlugin,
-                    macros);
+        private MpsFileFormatException unsupportedPathException(String context, MetaId concept) {
+            return new MpsFileFormatException(modelFileName + ": " + context + " has an unsupported path (concept "
+                    + concept.concept() + " of language " + concept.language() + ")");
         }
 
         private static @Nullable ModelNode firstPart(List<ModelNode> parts, MetaId concept) {
@@ -228,53 +293,6 @@ public final class BuildProjects {
 
         private static boolean flag(ModelNode node, long propertyId) {
             return Boolean.parseBoolean(node.property(propertyId));
-        }
-
-        private Path pathOf(ModelNode pathNode, String context) {
-            Path path;
-            if (pathNode.concept().equals(BUILD_SOURCE_PROJECT_RELATIVE_PATH)) {
-                path = baseDirectory.resolve(compositePath(pathNode));
-            } else if (pathNode.concept().equals(BUILD_SOURCE_MACRO_RELATIVE_PATH)) {
-                NodeReference macroRef = pathNode.reference(BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO);
-                ModelNode macroNode = macroRef != null && macroRef.modelId().equals(modelId)
-                        ? macroNodesById.get(macroRef.nodeId())
-                        : null;
-                if (macroNode == null) {
-                    throw new MpsFileFormatException(modelFileName + ": " + context
-                            + " refers to a macro that is not a folder macro of build project " + name);
-                }
-                path = resolveMacro(macroNode).resolve(compositePath(pathNode));
-            } else {
-                throw new MpsFileFormatException(modelFileName + ": " + context + " has an unsupported path (concept "
-                        + pathNode.concept().concept() + " of language " + pathNode.concept().language() + ")");
-            }
-            return path.normalize();
-        }
-
-        private Path resolveMacro(ModelNode macroNode) {
-            String macroName = Objects.requireNonNullElse(macroNode.property(INAMED_NAME), macroNode.id());
-            Path resolved = macros.get(macroName);
-            if (resolved != null) {
-                return resolved;
-            }
-            Path override = macroOverrides.get(macroName);
-            if (override != null) {
-                macros.put(macroName, override);
-                return override;
-            }
-            if (!resolving.add(macroName)) {
-                throw new MpsFileFormatException(modelFileName + ": folder macro " + macroName + " of build project "
-                        + name + " refers to itself");
-            }
-            ModelNode defaultPath = macroNode.child(BUILD_FOLDER_MACRO_DEFAULT_PATH);
-            if (defaultPath == null) {
-                throw new MpsFileFormatException(modelFileName + ": folder macro " + macroName + " of build project "
-                        + name + " has no default path and no value was given for it");
-            }
-            Path value = pathOf(defaultPath, "folder macro " + macroName);
-            resolving.remove(macroName);
-            macros.put(macroName, value);
-            return value;
         }
 
         private static String compositePath(ModelNode pathNode) {
