@@ -11,10 +11,9 @@ import org.gradle.api.GradleException
 
 /**
  * The **MPS build projects** in the models of build solutions. The models of each build solution are read through
- * [read] and parsed once. Build project macros take their values from [pathVariables], or else from their default
- * paths.
+ * [read] and parsed once.
  */
-internal class MpsBuildProjects(private val pathVariables: Map<String, File>, val read: FileReader) {
+internal class MpsBuildProjects(val read: FileReader) {
     private val buildProjects = mutableMapOf<File, List<BuildProject>>()
 
     /** The MPS build projects in the models of [buildSolution]. */
@@ -27,7 +26,6 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
                 is DevKit -> return emptyList()
                 is ModelModule -> buildSolution.defaultModelRootDirectories()
             }
-        val macros = pathVariables.mapValues { it.value.toPath() }
         return modelRoots
             .flatMap { modelFiles(it.toFile()) }
             .onEach {
@@ -42,7 +40,7 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
             .flatMap { modelFile ->
                 val content = read(modelFile) ?: return@flatMap emptyList()
                 val model = ModelXmlParser.parse(content, modelFile.path)
-                BuildProjects.read(model, modelFile.path, buildSolution.moduleDirectory(), macros)
+                BuildProjects.read(model, modelFile.path, buildSolution.moduleDirectory())
             }
     }
 
