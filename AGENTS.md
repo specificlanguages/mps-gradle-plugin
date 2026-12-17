@@ -23,22 +23,10 @@ A change is done when all of these hold:
 3. Versions and changelogs are updated as [Versioning](CONTRIBUTING.md#versioning) describes.
 4. A fresh subagent has reviewed the change, and every finding is fixed or answered (see below).
 
-## Review by a fresh subagent
+## Review
 
-Dispatch a subagent with no context from your session. Give it the task as originally stated and the command that shows
-the diff (for example `git diff main...HEAD`), and leave out your own reasoning and conclusions so its read stays
-independent. Ask it to report, with file and line:
-
-- bugs: behaviour that is wrong for some input, build configuration or platform (Linux, macOS, Windows);
-- gaps between the change and the task;
-- new types or functions that duplicate an existing one, and new interfaces or base classes with a single
-  implementation;
-- copies of logic that the change touched and left unmerged;
-- tests that would still pass if the change were broken;
-- departures from CONTRIBUTING.md.
-
-Fix each finding, or tell the user why it does not apply. When the fixes change behaviour rather than wording, review
-the new diff with another fresh subagent.
+Use the `code-review` skill for code review. Fix each finding, or tell the user why it does not apply. When the fixes
+change behaviour rather than wording, report this to the user because the change may need another round of reviews.
 
 ## Releasing
 
