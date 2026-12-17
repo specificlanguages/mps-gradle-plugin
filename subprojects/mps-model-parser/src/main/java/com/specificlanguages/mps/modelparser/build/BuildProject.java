@@ -11,10 +11,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * A {@code BuildProject} root of an MPS build model.
  *
- * @param buildFile the Ant build script that the MPS build project generates: {@code fileName} (default
+ * @param antBuildScript the Ant build script that the MPS build project generates: {@code fileName} (default
  *     {@code build.xml}) in {@code scriptsDir}, or in {@code internalBaseDirectory} when {@code scriptsDir} is not
  *     set
- * @param modules the MPS modules that the project builds, in model order
+ * @param listedModules the MPS modules that the project lists, in model order
  * @param generatorOptions the generator options of the project, or null if it has none
  * @param javaLevel the {@code javaLevel} of the Java options of the project, or null if not set
  * @param appliesModuleTestsPlugin whether the project uses the module tests plugin
@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record BuildProject(
         String name,
-        Path buildFile,
-        List<BuildModule> modules,
+        Path antBuildScript,
+        List<ListedModule> listedModules,
         @Nullable BuildGeneratorOptions generatorOptions,
         @Nullable String javaLevel,
         boolean appliesModuleTestsPlugin,
@@ -32,8 +32,8 @@ public record BuildProject(
 
     public BuildProject {
         Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(buildFile, "buildFile");
-        modules = List.copyOf(modules);
+        Objects.requireNonNull(antBuildScript, "antBuildScript");
+        listedModules = List.copyOf(listedModules);
         folderMacros = Collections.unmodifiableMap(new LinkedHashMap<>(folderMacros));
     }
 }

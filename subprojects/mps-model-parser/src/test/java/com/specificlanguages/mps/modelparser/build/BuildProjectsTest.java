@@ -171,22 +171,22 @@ class BuildProjectsTest {
                 BuildProjects.read(model, "com.specificlanguages.json.build.mps", buildSolution, Map.of()).get(0);
 
         assertEquals("com.specificlanguages.json", project.name());
-        assertEquals(fixture.resolve("build.xml"), project.buildFile());
+        assertEquals(fixture.resolve("build.xml"), project.antBuildScript());
         assertEquals(
                 List.of(
-                        new BuildModule(
+                        new ListedModule(
                                 new ModuleId("f3f42ddf-d692-4c29-90fb-7360196f01ab"),
                                 "com.specificlanguages.json",
-                                BuildModuleKind.LANGUAGE,
+                                ListedModuleKind.LANGUAGE,
                                 fixture.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl"),
                                 List.of()),
-                        new BuildModule(
+                        new ListedModule(
                                 new ModuleId("84f0ad52-c7ca-45dd-99c5-9605c96bf808"),
                                 "com.specificlanguages.json.build",
-                                BuildModuleKind.SOLUTION,
+                                ListedModuleKind.SOLUTION,
                                 buildSolution.resolve("com.specificlanguages.json.build.msd"),
                                 List.of())),
-                project.modules());
+                project.listedModules());
         assertNull(project.generatorOptions());
         assertEquals(false, project.appliesModuleTestsPlugin());
     }
@@ -200,20 +200,20 @@ class BuildProjectsTest {
         BuildProject project = BuildProjects.read(model, "macros.mps", base, Map.of()).get(0);
         assertEquals(
                 List.of(
-                        new BuildModule(
+                        new ListedModule(
                                 new ModuleId("a-id"),
                                 "a",
-                                BuildModuleKind.SOLUTION,
+                                ListedModuleKind.SOLUTION,
                                 root.resolve("code/modules/a/a.msd"),
                                 List.of()),
-                        new BuildModule(
+                        new ListedModule(
                                 new ModuleId("l-id"),
                                 "l",
-                                BuildModuleKind.LANGUAGE,
+                                ListedModuleKind.LANGUAGE,
                                 root.resolve("code/l.mpl"),
                                 List.of(new ModuleId("l-generator-id")))),
-                project.modules());
-        assertEquals(root.resolve("build/generated/build.xml"), project.buildFile());
+                project.listedModules());
+        assertEquals(root.resolve("build/generated/build.xml"), project.antBuildScript());
         assertEquals(
                 new BuildGeneratorOptions(true, 16, true, false, false), project.generatorOptions());
         assertEquals("11", project.javaLevel());
@@ -222,7 +222,9 @@ class BuildProjectsTest {
 
         Path elsewhere = Path.of("/elsewhere").toAbsolutePath();
         BuildProject overridden = BuildProjects.read(model, "macros.mps", base, Map.of("home", elsewhere)).get(0);
-        assertEquals(elsewhere.resolve("code/modules/a/a.msd"), overridden.modules().get(0).descriptor());
+        assertEquals(
+                elsewhere.resolve("code/modules/a/a.msd"),
+                overridden.listedModules().get(0).descriptor());
     }
 
     @Test
@@ -248,7 +250,7 @@ class BuildProjectsTest {
     }
 
     @Test
-    void resolvesBuildFileInProjectRelativeScriptsDir() {
+    void resolvesAntBuildScriptInProjectRelativeScriptsDir() {
         String xml = MACRO_MODEL
                 .replace(
                         "<property role=\"ib\" value=\"../../../build/generated\" />",
@@ -278,11 +280,11 @@ class BuildProjectsTest {
 
         BuildProject project = BuildProjects.read(model, "project-scripts.mps", buildSolution, Map.of()).get(0);
 
-        assertEquals(root.resolve("build/scripts/test-testing.xml"), project.buildFile());
+        assertEquals(root.resolve("build/scripts/test-testing.xml"), project.antBuildScript());
     }
 
     @Test
-    void resolvesBuildFileInMacroRelativeScriptsDirWithOverrides() {
+    void resolvesAntBuildScriptInMacroRelativeScriptsDirWithOverrides() {
         String xml = MACRO_MODEL
                 .replace(
                         "<property role=\"ib\" value=\"../../../build/generated\" />",
@@ -299,16 +301,16 @@ class BuildProjectsTest {
         Path base = root.resolve("code/build/solution");
 
         BuildProject project = BuildProjects.read(model, "macro-scripts.mps", base, Map.of()).get(0);
-        assertEquals(root.resolve("code/scripts/build.xml"), project.buildFile());
+        assertEquals(root.resolve("code/scripts/build.xml"), project.antBuildScript());
 
         Path elsewhere = Path.of("/elsewhere").toAbsolutePath();
         BuildProject overridden =
                 BuildProjects.read(model, "macro-scripts.mps", base, Map.of("home", elsewhere)).get(0);
-        assertEquals(elsewhere.resolve("code/scripts/build.xml"), overridden.buildFile());
+        assertEquals(elsewhere.resolve("code/scripts/build.xml"), overridden.antBuildScript());
     }
 
     @Test
-    void resolvesBuildFileInMacroRelativeScriptsDirWithoutCompositePartAndRecordsMacro() {
+    void resolvesAntBuildScriptInMacroRelativeScriptsDirWithoutCompositePartAndRecordsMacro() {
         String xml = """
                 <model ref="r:00000000-0000-0000-0000-000000000000(scriptsOnly)">
                   <persistence version="9" />
@@ -368,7 +370,7 @@ class BuildProjectsTest {
 
         BuildProject project = BuildProjects.read(model, "scripts-only.mps", buildSolution, Map.of()).get(0);
 
-        assertEquals(root.resolve("generated/build.xml"), project.buildFile());
+        assertEquals(root.resolve("generated/build.xml"), project.antBuildScript());
         assertEquals(Map.of("out", root.resolve("generated")), project.folderMacros());
     }
 
@@ -385,7 +387,7 @@ class BuildProjectsTest {
 
         BuildProject project = BuildProjects.read(model, "no-scripts-dir.mps", base, Map.of()).get(0);
 
-        assertEquals(root.resolve("build/generated/custom.xml"), project.buildFile());
+        assertEquals(root.resolve("build/generated/custom.xml"), project.antBuildScript());
     }
 
     @Test

@@ -176,7 +176,7 @@ internal fun planMakeTasks(
     val buildSolutions = reader.modules(builds.map { it.buildSolutionDescriptor })
     val buildSolutionGraph = ModuleGraph(buildSolutions)
     val listedModules = builds.flatMap {
-        mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.modules().orEmpty()
+        mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.listedModules().orEmpty()
     }
     val listedDescriptors =
         listedModules
@@ -234,8 +234,8 @@ private fun planBuildSolutionMakeTask(
                 modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
                 dependencyOutputs = emptyList(),
                 buildModuleDescriptors =
-                    buildProjects.flatMap { it.modules() }.map { it.descriptor().toFile() }.distinct(),
-                antBuildScripts = buildProjects.map { it.buildFile().toFile() }.distinct(),
+                    buildProjects.flatMap { it.listedModules() }.map { it.descriptor().toFile() }.distinct(),
+                antBuildScripts = buildProjects.map { it.antBuildScript().toFile() }.distinct(),
             )
         }
     return BuildSolutionMakeTaskPlan(
@@ -356,7 +356,7 @@ private fun mpsBuildsOfListedModules(
 ): Map<ModuleId, String> {
     val buildOf = linkedMapOf<ModuleId, String>()
     for ((buildName, buildProject) in buildProjects) {
-        for (listed in buildProject.modules()) {
+        for (listed in buildProject.listedModules()) {
             val module =
                 graph.module(listed.descriptor().toFile())
                     ?: throw GradleException(

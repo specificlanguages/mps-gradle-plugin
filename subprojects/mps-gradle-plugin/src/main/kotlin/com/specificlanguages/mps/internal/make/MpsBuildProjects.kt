@@ -55,7 +55,7 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
         val buildFile = build.buildFile?.canonicalFile
         val buildSolution = graph.module(build.buildSolutionDescriptor)
         if (buildFile == null || buildSolution == null) return null
-        return of(buildSolution).firstOrNull { it.buildFile().toFile().canonicalFile == buildFile }
+        return of(buildSolution).firstOrNull { it.antBuildScript().toFile().canonicalFile == buildFile }
     }
 
     /**
@@ -75,7 +75,7 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
                 buildSolution == null ->
                     "Build solution of MPS build ${build.name} not found: ${build.buildSolutionDescriptor}"
                 else -> {
-                    val found = of(buildSolution).joinToString { "${it.name()} (${it.buildFile()})" }
+                    val found = of(buildSolution).joinToString { "${it.name()} (${it.antBuildScript()})" }
                     "No MPS build project in the models of ${build.buildSolutionDescriptor} has " +
                         "${build.buildFile.canonicalFile}, the buildFile of MPS build ${build.name}, as its Ant build " +
                         "script. MPS build projects found: ${found.ifEmpty { "none" }}"

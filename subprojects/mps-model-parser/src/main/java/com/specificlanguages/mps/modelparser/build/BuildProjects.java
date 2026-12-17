@@ -129,12 +129,12 @@ public final class BuildProjects {
                     scriptsDirNode == null ? baseDirectory : pathOf(scriptsDirNode, "scripts directory");
             List<ModelNode> parts = project.children(BUILD_PROJECT_PARTS);
 
-            List<BuildModule> modules = new ArrayList<>();
+            List<ListedModule> listedModules = new ArrayList<>();
             for (ModelNode part : parts) {
                 List<ModelNode> moduleNodes =
                         part.concept().equals(BUILD_MPS_GROUP) ? part.children(BUILD_MPS_GROUP_MODULES) : List.of(part);
                 for (ModelNode node : moduleNodes) {
-                    BuildModuleKind kind = moduleKind(node.concept());
+                    ListedModuleKind kind = moduleKind(node.concept());
                     if (kind == null) {
                         continue;
                     }
@@ -147,7 +147,7 @@ public final class BuildProjects {
                     List<ModuleId> generators = node.children(BUILD_MPS_LANGUAGE_GENERATOR).stream()
                             .map(generator -> id(generator, "generator of module " + moduleName))
                             .toList();
-                    modules.add(new BuildModule(
+                    listedModules.add(new ListedModule(
                             id(node, "module " + moduleName),
                             moduleName,
                             kind,
@@ -169,7 +169,7 @@ public final class BuildProjects {
             return new BuildProject(
                     name,
                     scriptsDirectory.resolve(fileName).normalize(),
-                    modules,
+                    listedModules,
                     generatorOptions,
                     javaLevel,
                     appliesModuleTestsPlugin,
@@ -185,13 +185,13 @@ public final class BuildProjects {
             return null;
         }
 
-        private static @Nullable BuildModuleKind moduleKind(MetaId concept) {
+        private static @Nullable ListedModuleKind moduleKind(MetaId concept) {
             if (concept.equals(BUILD_MPS_LANGUAGE)) {
-                return BuildModuleKind.LANGUAGE;
+                return ListedModuleKind.LANGUAGE;
             } else if (concept.equals(BUILD_MPS_SOLUTION)) {
-                return BuildModuleKind.SOLUTION;
+                return ListedModuleKind.SOLUTION;
             } else if (concept.equals(BUILD_MPS_DEVKIT)) {
-                return BuildModuleKind.DEVKIT;
+                return ListedModuleKind.DEVKIT;
             }
             return null;
         }
