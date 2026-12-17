@@ -3,6 +3,15 @@
 Terms for building MPS projects with Gradle: how MPS projects map to Gradle projects, how MPS modules from elsewhere
 reach a developer's machine and MPS projects, and how modules are made.
 
+These terms apply wherever a concept from this glossary is modeled. Two narrow cases stay outside them: inside a scope
+limited to one side of the Gradle/MPS boundary (such as `mps-model-parser`, which knows only MPS, or a member on a type
+that already supplies the qualifier), a disambiguating prefix (`MPS`, `Gradle`) may be omitted when the concept is
+unchanged (e.g. `BuildProject`, `MpsExtension.builds`); and an API modeling an external tool's or format's own concept
+directly uses that tool's name even if the word appears under `_Avoid_` for a different glossary term (e.g.
+`RunAnt.buildFile` for Ant's `-buildfile` on arbitrary Ant files). Whenever code models a glossary concept itself (such
+as an MPS-generated **Ant build script** or a **listed module**), use the glossary term and never its `_Avoid_`
+synonyms.
+
 ## Worlds
 
 MPS runs in three settings that know modules and plugins differently. When a term or a decision is unclear, say which
@@ -64,13 +73,14 @@ its **Ant build script**. _Avoid_: build (alone)
 projects** describe its layout and contents, so that **MPS build projects** of its users can depend on it. _Avoid_:
 library (alone), dependency zip
 
-**Library directory**: A **design time** directory that is searched recursively for modules, so it can hold several
-**external libraries**. It usually holds **artifacts directories**, which makes it an **artifact root**. _Avoid_:
-library folder, dependencies directory, library (alone)
+**External libraries directory**: The directory into which the plugin extracts **external libraries** (default
+`build/dependencies`). It is an **artifact root** and is typically referenced by a **project library entry** at **design
+time**. _Avoid_: library directory, library folder, dependencies directory, library root, library (alone)
 
 **Artifact root**: A directory that the **make worker** searches recursively for **packaged modules** that an **MPS
 build project** describes. It is an **artifacts directory** or contains artifacts directories at any depth, such as the
-**library directory** into which the plugin extracts **external libraries**. _Avoid_: artifacts root, library root
+**external libraries directory** into which the plugin extracts **external libraries**. _Avoid_: artifacts root, library
+root
 
 **Project library entry**: One entry in an **MPS project**'s `.mps/libraries.xml`, naming a path that MPS scans
 recursively for modules. _Avoid_: project library (alone), library (alone)
