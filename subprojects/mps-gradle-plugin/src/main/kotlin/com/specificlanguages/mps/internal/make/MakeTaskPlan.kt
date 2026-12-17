@@ -16,7 +16,6 @@ import java.nio.file.Path
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectProvider
-import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.Sync
@@ -172,10 +171,22 @@ internal fun planMakeTasks(
     read: FileReader = readFromDisk,
     modelLanguageImports: ModelLanguageImportsReader = readModelLanguageImportsFromDisk,
 ): MakeTaskPlan {
+    val moduleReader = ModuleReader(read, modelLanguageImports)
+    return planMakeTasks(builds, pathVariables, moduleReader, MpsBuildProjects(read, moduleReader))
+}
+
+/**
+ * Plans the make tasks of a Gradle project with the MPS builds [builds], reusing [moduleReader] and [mpsBuildProjects].
+ * Build project macros take their values from [pathVariables], or else from their default paths.
+ */
+internal fun planMakeTasks(
+    builds: List<ResolvedMpsBuild>,
+    pathVariables: Map<String, File>,
+    moduleReader: ModuleReader,
+    mpsBuildProjects: MpsBuildProjects,
+): MakeTaskPlan {
     val pathVariablePaths = pathVariables.mapValues { it.value.toPath() }
-    val mpsBuildProjects = MpsBuildProjects(read)
-    val reader = ModuleReader(read, modelLanguageImports)
-    val buildSolutions = reader.modules(builds.map { it.buildSolutionDescriptor })
+    val buildSolutions = moduleReader.modules(builds.map { it.buildSolutionDescriptor })
     val buildSolutionGraph = ModuleGraph(buildSolutions)
     val listedModules = builds.flatMap {
         mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.listedModules(pathVariablePaths).orEmpty()
@@ -186,11 +197,12 @@ internal fun planMakeTasks(
                 (listOf(listed.id()) + listed.generators()).map { it to listed.descriptor().toFile() }
             }
             .toMap()
-    val reachedGraph = reader.reachableGraph(buildSolutions, listedDescriptors)
+    val reachedGraph = moduleReader.reachableGraph(buildSolutions, listedDescriptors)
     return MakeTaskPlan(
         planBuildSolutionMakeTask(builds, buildSolutions, reachedGraph, mpsBuildProjects, pathVariablePaths)
     ) {
-        val graph = reader.graph(buildSolutions + reader.modules(listedModules.map { it.descriptor().toFile() }))
+        val graph =
+            moduleReader.graph(buildSolutions + moduleReader.modules(listedModules.map { it.descriptor().toFile() }))
         planModuleCyclesAndVariants(builds, buildSolutions, graph, mpsBuildProjects, pathVariablePaths)
     }
 }
@@ -203,15 +215,11 @@ internal fun projectMakeTaskPlan(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     pathVariables: Provider<Map<String, File>>,
     providers: ProviderFactory,
-    objects: ObjectFactory,
+    moduleReader: ModuleReader,
+    mpsBuildProjects: MpsBuildProjects,
 ): Provider<MakeTaskPlan> {
     val plan by lazy {
-        planMakeTasks(
-            resolvedMpsBuilds(mpsBuilds),
-            pathVariables.get(),
-            gradleFileReader(providers, objects),
-            gradleModelLanguageImportsReader(providers),
-        )
+        planMakeTasks(resolvedMpsBuilds(mpsBuilds), pathVariables.get(), moduleReader, mpsBuildProjects)
     }
     return providers.provider { plan }
 }
@@ -296,7 +304,7 @@ private fun planModuleCyclesAndVariants(
         val buildProject = buildProjects.getValue(buildName)
         val plan =
             ModuleCycleMakeTaskPlan(
-                gradleTaskName = makeTaskName(targets),
+                gradleTaskName = "make_${targets[0].name()}" + if (targets.size > 1) "_cycle" else "",
                 mpsBuildName = buildName,
                 moduleNames = targets.map { it.name() },
                 moduleIds = targets.map { it.id() },
@@ -387,10 +395,6 @@ private fun mpsBuildsOfListedModules(
     }
     return buildOf
 }
-
-/** `make_<module>`, or `make_<first module>_cycle` for several [modules], sorted by name. */
-private fun makeTaskName(modules: List<ModuleDescriptor>): String =
-    if (modules.size == 1) "make_${modules[0].name()}" else "make_${modules[0].name()}_cycle"
 
 /**
  * Whether a make task generates and compiles the module. Devkits, modules whose classes come from elsewhere (`ext`),

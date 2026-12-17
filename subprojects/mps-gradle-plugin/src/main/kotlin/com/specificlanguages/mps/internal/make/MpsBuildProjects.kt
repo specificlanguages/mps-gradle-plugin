@@ -4,6 +4,7 @@ import com.specificlanguages.mps.modelparser.DevKit
 import com.specificlanguages.mps.modelparser.ModelModule
 import com.specificlanguages.mps.modelparser.ModelXmlParser
 import com.specificlanguages.mps.modelparser.ModuleDescriptor
+import com.specificlanguages.mps.modelparser.Solution
 import com.specificlanguages.mps.modelparser.build.BuildProject
 import com.specificlanguages.mps.modelparser.build.BuildProjects
 import java.io.File
@@ -13,8 +14,26 @@ import org.gradle.api.GradleException
  * The **MPS build projects** in the models of build solutions. The models of each build solution are read through
  * [read] and parsed once.
  */
-internal class MpsBuildProjects(val read: FileReader) {
+internal class MpsBuildProjects(
+    private val read: FileReader,
+    private val moduleReader: ModuleReader = ModuleReader(read, readModelLanguageImportsFromDisk),
+) {
     private val buildProjects = mutableMapOf<File, List<BuildProject>>()
+
+    /**
+     * The MPS build projects in the models of the build solution described by [buildSolutionDescriptor]. Fails if the
+     * file cannot be read or is not a solution descriptor.
+     */
+    fun of(buildSolutionDescriptor: File): List<BuildProject> {
+        val modules = moduleReader.modules(listOf(buildSolutionDescriptor))
+        if (modules.isEmpty()) {
+            throw GradleException("Build solution descriptor $buildSolutionDescriptor could not be read.")
+        }
+        val solution =
+            modules.singleOrNull() as? Solution
+                ?: throw GradleException("$buildSolutionDescriptor is not a solution descriptor.")
+        return of(solution)
+    }
 
     /** The MPS build projects in the models of [buildSolution]. */
     fun of(buildSolution: ModuleDescriptor): List<BuildProject> =

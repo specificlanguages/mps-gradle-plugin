@@ -4,35 +4,59 @@ package com.specificlanguages.mps.scenario
  * The XML of a build model in the default persistence, with [mpsBuildProjects] as its roots, for tests that read build
  * models. Node IDs are numbered in the order in which the nodes are written.
  */
-internal fun buildModelXml(modelName: String, mpsBuildProjects: List<BuildModelXml.MpsBuildProject>): String =
-    BuildModelXml().model(modelName, mpsBuildProjects)
+internal fun buildModelXml(
+    modelName: String,
+    mpsBuildProjects: List<BuildModelXml.MpsBuildProject>,
+    modelId: String = "r:00000000-0000-0000-0000-000000000001",
+    imports: Map<String, String> = emptyMap(),
+): String = BuildModelXml().model(modelName, mpsBuildProjects, modelId, imports)
 
 internal class BuildModelXml {
+    /** A dependency declared by an [MpsBuildProject] in its `dependencies` role. */
+    sealed interface Dependency {
+        /** Reference to another `BuildProject` node in the same model. */
+        class SameModel(val nodeId: String) : Dependency
+
+        /**
+         * Cross-model reference to an external `BuildProject` node (`<modelRef>/<nodeId>` or `<importIdx>:<nodeId>`).
+         */
+        class ExternalBuildProject(val ref: String) : Dependency
+
+        /** Cross-model reference to a `BuildExternalLayout` node. */
+        class ExternalLayout(val ref: String) : Dependency
+    }
+
     /**
-     * An MPS build project [name] whose Ant build script is [antBuildScript], relative to [baseDirectory], which is
-     * relative to the build model's directory. It lists [modules] and takes the generator threads and Java level given,
-     * if any, and the module tests plugin if [moduleTestsPlugin].
+     * An MPS build project [name] whose Ant build script is [antBuildScript] (defaulting to `build.xml` if null),
+     * inside [scriptsDir] if set or [baseDirectory] otherwise (relative to the build model's directory). It lists
+     * [modules] and takes the generator threads, Java level, module tests plugin, [id], [dependencies], and
+     * [folderMacros] given.
      */
-    class MpsBuildProject(
+    data class MpsBuildProject(
         val name: String,
-        val baseDirectory: String,
-        val antBuildScript: String,
-        val modules: List<ListedModule>,
+        val baseDirectory: String = "../..",
+        val antBuildScript: String? = null,
+        val modules: List<ListedModule> = emptyList(),
         val parallelThreads: Int? = null,
         val javaLevel: String? = null,
         val moduleTestsPlugin: Boolean = false,
+        val id: String? = null,
+        val scriptsDir: String? = null,
+        val dependencies: List<Dependency> = emptyList(),
+        val folderMacros: List<String> = emptyList(),
     )
 
     /**
-     * A module that an MPS build project lists, with the path of its descriptor relative to the base directory, and for
-     * a language, the IDs of its [generators].
+     * A module that an MPS build project lists, with the path of its descriptor relative to the base directory (or
+     * [folderMacro] if set), and for a language, the IDs of its [generators].
      */
-    class ListedModule(
+    data class ListedModule(
         val id: String,
         val name: String,
         val kind: Kind,
         val descriptorPath: String,
         val generators: List<String> = emptyList(),
+        val folderMacro: String? = null,
     ) {
         enum class Kind(val concept: String) {
             SOLUTION("s"),
@@ -45,19 +69,43 @@ internal class BuildModelXml {
 
     private fun nextId() = "n${++lastId}"
 
-    fun model(modelName: String, mpsBuildProjects: List<MpsBuildProject>): String =
-        """
-        |<model ref="r:00000000-0000-0000-0000-000000000001($modelName)">
-        |  <persistence version="9" />
+    fun model(
+        modelName: String,
+        mpsBuildProjects: List<MpsBuildProject>,
+        modelId: String = "r:00000000-0000-0000-0000-000000000001",
+        imports: Map<String, String> = emptyMap(),
+    ): String {
+        val importsTag =
+            if (imports.isEmpty()) ""
+            else
+                "\n  <imports>" +
+                    imports.entries.joinToString("") { (i, r) -> """<import index="$i" ref="$r" />""" } +
+                    "</imports>"
+        return """
+        |<model ref="$modelId($modelName)">
+        |  <persistence version="9" />$importsTag
         |  <registry>
         |    <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">
         |      <concept id="5617550519002745363" name="BuildProject" index="p">
         |        <property id="5204048710541015587" name="internalBaseDirectory" index="ib" />
         |        <property id="4915877860348071612" name="fileName" index="fn" />
+        |        <child id="4796668409958418110" name="scriptsDir" index="sd" />
         |        <child id="6647099934206700656" name="plugins" index="pl" />
         |        <child id="7389400916848080626" name="parts" index="pa" />
+        |        <child id="5617550519002745378" name="macros" index="m" />
+        |        <child id="5617550519002745381" name="dependencies" index="dp" />
         |      </concept>
+        |      <concept id="4993211115183325728" name="BuildProjectDependency" index="pd">
+        |        <reference id="5617550519002745380" name="script" index="ds" />
+        |      </concept>
+        |      <concept id="7181125477683417252" name="BuildExternalLayoutDependency" index="ed">
+        |        <reference id="7181125477683417255" name="layout" index="el" />
+        |      </concept>
+        |      <concept id="7389400916848136194" name="BuildFolderMacro" index="fm" />
         |      <concept id="5481553824944787378" name="BuildSourceProjectRelativePath" index="b" />
+        |      <concept id="7389400916848153117" name="BuildSourceMacroRelativePath" index="mr">
+        |        <reference id="7389400916848153130" name="macro" index="mm" />
+        |      </concept>
         |      <concept id="7321017245476976379" name="BuildRelativePath" index="rp">
         |        <child id="7321017245477039051" name="compositePart" index="e" />
         |      </concept>
@@ -101,36 +149,31 @@ internal class BuildModelXml {
         |</model>
         |"""
             .trimMargin()
+    }
 
     private fun mpsBuildProject(mpsBuildProject: MpsBuildProject): String {
-        val parts = buildList {
-            if (mpsBuildProject.moduleTestsPlugin) add("""<node concept="tp" id="${nextId()}" role="pl" />""")
-            mpsBuildProject.parallelThreads?.let {
-                add(
-                    """<node concept="go" id="${nextId()}" role="pa"><property role="g2" value="true" />""" +
-                        """<property role="g3" value="$it" /></node>"""
-                )
-            }
-            mpsBuildProject.javaLevel?.let {
-                add("""<node concept="jo" id="${nextId()}" role="pa"><property role="jl" value="$it" /></node>""")
-            }
-        }
+        val macroNodeIds = mpsBuildProject.folderMacros.associateWith { nextId() }
+        val elements = buildProjectElements(mpsBuildProject, macroNodeIds)
         val modules =
             mpsBuildProject.modules.joinToString("\n") { module ->
                 val path = compositePath(module.descriptorPath.split('/'), role = "e")
+                val pathNode =
+                    if (module.folderMacro == null) {
+                        """<node concept="b" id="${nextId()}" role="ap">$path</node>"""
+                    } else {
+                        val macroId = macroNodeIds.getValue(module.folderMacro)
+                        """<node concept="mr" id="${nextId()}" role="ap"><ref role="mm" node="$macroId" />$path</node>"""
+                    }
                 """      <node concept="${module.kind.concept}" id="${nextId()}" role="gm">""" +
                     """<property role="nn" value="${module.name}" /><property role="id" value="${module.id}" />""" +
                     module.generators.joinToString("") {
                         """<node concept="ge" id="${nextId()}" role="lg"><property role="id" value="$it" /></node>"""
                     } +
-                    """<node concept="b" id="${nextId()}" role="ap">$path</node></node>"""
+                    """$pathNode</node>"""
             }
         return """
-            |  <node concept="p" id="${nextId()}">
-            |    <property role="nn" value="${mpsBuildProject.name}" />
-            |    <property role="ib" value="${mpsBuildProject.baseDirectory}" />
-            |    <property role="fn" value="${mpsBuildProject.antBuildScript}" />
-            |    ${parts.joinToString("\n    ")}
+            |  <node concept="p" id="${mpsBuildProject.id ?: nextId()}">
+            |    ${elements.joinToString("\n    ")}
             |    <node concept="gr" id="${nextId()}" role="pa">
             |      <property role="nn" value="modules" />
             |$modules
@@ -138,6 +181,42 @@ internal class BuildModelXml {
             |  </node>"""
             .trimMargin()
     }
+
+    private fun buildProjectElements(
+        mpsBuildProject: MpsBuildProject,
+        macroNodeIds: Map<String, String>,
+    ): List<String> = buildList {
+        add("""<property role="nn" value="${mpsBuildProject.name}" />""")
+        add("""<property role="ib" value="${mpsBuildProject.baseDirectory}" />""")
+        mpsBuildProject.antBuildScript?.let { add("""<property role="fn" value="$it" />""") }
+        mpsBuildProject.scriptsDir?.let {
+            add("""<node concept="b" id="${nextId()}" role="sd">${compositePath(it.split('/'), role = "e")}</node>""")
+        }
+        if (mpsBuildProject.moduleTestsPlugin) add("""<node concept="tp" id="${nextId()}" role="pl" />""")
+        mpsBuildProject.parallelThreads?.let {
+            add(
+                """<node concept="go" id="${nextId()}" role="pa"><property role="g2" value="true" />""" +
+                    """<property role="g3" value="$it" /></node>"""
+            )
+        }
+        mpsBuildProject.javaLevel?.let {
+            add("""<node concept="jo" id="${nextId()}" role="pa"><property role="jl" value="$it" /></node>""")
+        }
+        macroNodeIds.forEach { (macroName, macroId) ->
+            add("""<node concept="fm" id="$macroId" role="m"><property role="nn" value="$macroName" /></node>""")
+        }
+        mpsBuildProject.dependencies.forEach { dep -> add(dependencyNode(dep)) }
+    }
+
+    private fun dependencyNode(dependency: Dependency): String =
+        when (dependency) {
+            is Dependency.SameModel ->
+                """<node concept="pd" id="${nextId()}" role="dp"><ref role="ds" node="${dependency.nodeId}" /></node>"""
+            is Dependency.ExternalBuildProject ->
+                """<node concept="pd" id="${nextId()}" role="dp"><ref role="ds" to="${dependency.ref}" /></node>"""
+            is Dependency.ExternalLayout ->
+                """<node concept="ed" id="${nextId()}" role="dp"><ref role="el" to="${dependency.ref}" /></node>"""
+        }
 
     /** A `BuildCompositePath` with [segments] in role [role], each further segment the tail of the one before. */
     private fun compositePath(segments: List<String>, role: String): String {

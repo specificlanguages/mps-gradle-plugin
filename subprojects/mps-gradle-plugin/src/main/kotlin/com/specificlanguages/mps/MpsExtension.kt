@@ -1,5 +1,7 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.MpsBuildProjects
+import com.specificlanguages.mps.internal.populateMpsBuildsFromBuildSolutions
 import java.io.File
 import javax.inject.Inject
 import org.gradle.api.Action
@@ -9,6 +11,8 @@ import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.ProjectLayout
+import org.gradle.api.logging.Logger
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.jvm.toolchain.JavaLauncher
@@ -42,6 +46,16 @@ interface MpsExtension {
     /** Configures the [builds] container. */
     fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>)
 
+    /**
+     * Reads the MPS build models of each given build solution descriptor (resolved as by `Project.files`) and populates
+     * [builds] with one [MpsBuild] per MPS build project root under its verbatim name: [TestBuild] when the MPS build
+     * project applies `jetbrains.mps.build.mps.tests`, otherwise [MainBuild].
+     *
+     * Must be called while [builds] is empty and before [makeModulesSeparately]. Leaves [builds] open so the derived
+     * entries can be adjusted or additional builds created afterwards.
+     */
+    @Incubating fun buildsFromBuildSolutions(vararg descriptors: Any)
+
     /** External JAR or resource dependencies bundled into the source tree. */
     val bundledDependencies: NamedDomainObjectContainer<BundledDependency>
 
@@ -66,8 +80,21 @@ constructor(
     override val builds: PolymorphicDomainObjectContainer<MpsBuild>,
     override val bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
     private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
+    private val layout: ProjectLayout,
+    private val mpsBuildProjects: MpsBuildProjects,
+    private val logger: Logger,
 ) : MpsExtension {
     override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)
+
+    override fun buildsFromBuildSolutions(vararg descriptors: Any) =
+        populateMpsBuildsFromBuildSolutions(
+            builds,
+            makeModulesSeparatelyOptIn,
+            descriptors,
+            layout,
+            mpsBuildProjects,
+            logger,
+        )
 
     override fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>) =
         action.execute(bundledDependencies)
