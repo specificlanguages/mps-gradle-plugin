@@ -8,6 +8,7 @@ import org.gradle.api.NamedDomainObjectFactory
 import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.tasks.TaskContainer
+import org.gradle.api.tasks.TaskProvider
 
 internal fun createMpsBuildsContainer(
     objects: ObjectFactory,
@@ -33,7 +34,7 @@ private class MainBuildFactory(
         val build = objects.newInstance(MainBuild::class.java, name, generateTask, antGenerateTask, assembleTask)
 
         configureGenerateTasks(build)
-        configureAssembleTask(build)
+        configureLayoutAntTask(build.assembleTask, build, "assemble")
 
         return build
     }
@@ -52,7 +53,7 @@ private class TestBuildFactory(
             objects.newInstance(TestBuild::class.java, name, generateTask, antGenerateTask, assembleAndCheckTask)
 
         configureGenerateTasks(build)
-        configureAssembleAndCheckTask(build)
+        configureLayoutAntTask(build.assembleAndCheckTask, build, "check")
 
         return build
     }
@@ -64,40 +65,39 @@ private fun configureGenerateTasks(build: MpsBuild) {
         description = "Generates and compiles the modules of the '${build.name}' build."
     }
 
-    build.antGenerateTask.configure {
-        description = "Runs 'generate' target of the '${build.name}' build."
+    configureAntTask(
+        build.antGenerateTask,
+        build,
+        targets = listOf("generate"),
+        description = "Runs 'generate' target of the '${build.name}' build.",
+    )
+}
 
-        buildFile.set(build.buildFile)
-        targets.set(listOf("generate"))
-
-        dependsOn(build.dependencies.map { it.map(MainBuild::assembleTask) })
+private fun configureLayoutAntTask(task: TaskProvider<out RunAnt>, build: MpsBuild, target: String) {
+    configureAntTask(
+        task,
+        build,
+        targets = listOf("clean", target),
+        description = "Runs 'clean' and '$target' targets of the '${build.name}' build.",
+    ) {
+        group = "build"
+        dependsOn(build.generateTask)
+        pathProperties.put("build.layout", build.artifactsDirectory.asFile)
     }
 }
 
-private fun configureAssembleTask(build: MainBuild) {
-    build.assembleTask.configure {
-        group = "build"
-        description = "Runs 'clean' and 'assemble' targets of the '${build.name}' build."
-        dependsOn(build.generateTask)
+private fun configureAntTask(
+    task: TaskProvider<out RunAnt>,
+    build: MpsBuild,
+    targets: List<String>,
+    description: String,
+    configure: RunAnt.() -> Unit = {},
+) {
+    task.configure {
+        this.description = description
+        buildFile.set(build.antBuildScript)
+        this.targets.set(targets)
         dependsOn(build.dependencies.map { it.map(MainBuild::assembleTask) })
-
-        buildFile.set(build.buildFile)
-        targets.set(listOf("clean", "assemble"))
-
-        pathProperties.put("build.layout", build.buildArtifactsDirectory.asFile)
-    }
-}
-
-private fun configureAssembleAndCheckTask(build: TestBuild) {
-    build.assembleAndCheckTask.configure {
-        group = "build"
-        description = "Runs 'clean' and 'check' targets of the '${build.name}' build."
-        dependsOn(build.generateTask)
-        dependsOn(build.dependencies.map { it.map(MainBuild::assembleTask) })
-
-        buildFile.set(build.buildFile)
-        targets.set(listOf("clean", "check"))
-
-        pathProperties.put("build.layout", build.buildArtifactsDirectory.asFile)
+        configure()
     }
 }

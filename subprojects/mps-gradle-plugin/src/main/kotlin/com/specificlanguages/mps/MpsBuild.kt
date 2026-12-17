@@ -13,11 +13,11 @@ import org.gradle.api.tasks.TaskProvider
 abstract class MpsBuild(
     /**
      * The lifecycle task that generates and compiles the modules of the build. It depends on a task that forks Ant to
-     * run the `generate` target of [buildFile] or, if the project opted in with
+     * run the `generate` target of [antBuildScript] or, if the project opted in with
      * [MpsDefaultsExtension.makeModulesSeparately], on the make tasks of the build.
      */
     val generateTask: TaskProvider<Task>,
-    /** The task that forks Ant to run the `generate` target of [buildFile]. */
+    /** The task that forks Ant to run the `generate` target of [antBuildScript]. */
     internal val antGenerateTask: TaskProvider<RunAnt>,
 ) : Named {
 
@@ -33,14 +33,14 @@ abstract class MpsBuild(
     /** The .msd file of the build solution. */
     abstract val buildSolutionDescriptor: RegularFileProperty
 
-    /** The generated Ant script. */
-    abstract val buildFile: RegularFileProperty
+    /** The Ant build script generated from the MPS build project. */
+    abstract val antBuildScript: RegularFileProperty
 
     /**
-     * The directory where the build places its artifacts. Typically `$buildDir/artifacts/[build-project-name]`.
-     * `build.layout` Ant property will be set to this directory.
+     * The artifacts directory where the build places its artifacts. Typically
+     * `$buildDir/artifacts/[build-project-name]`. `build.layout` Ant property will be set to this directory.
      */
-    abstract val buildArtifactsDirectory: DirectoryProperty
+    abstract val artifactsDirectory: DirectoryProperty
 
     /**
      * Other builds that this build depends on. This translates to the dependency on the
@@ -60,7 +60,7 @@ abstract class MainBuild
 constructor(
     generateTask: TaskProvider<Task>,
     antGenerateTask: TaskProvider<RunAnt>,
-    /** The task that forks Ant to run the `clean` and `assemble` targets of [buildFile], in that order. */
+    /** The task that forks Ant to run the `clean` and `assemble` targets of [antBuildScript], in that order. */
     val assembleTask: TaskProvider<out RunAnt>,
 ) : MpsBuild(generateTask, antGenerateTask) {
 
@@ -84,8 +84,8 @@ constructor(
     generateTask: TaskProvider<Task>,
     antGenerateTask: TaskProvider<RunAnt>,
     /**
-     * The task that forks Ant to run the `clean` and `check` targets of [buildFile], in that order. In MPS-generated
-     * Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
+     * The task that forks Ant to run the `clean` and `check` targets of [antBuildScript], in that order. In
+     * MPS-generated Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
      */
     val assembleAndCheckTask: TaskProvider<out RunAnt>,
 ) : MpsBuild(generateTask, antGenerateTask) {

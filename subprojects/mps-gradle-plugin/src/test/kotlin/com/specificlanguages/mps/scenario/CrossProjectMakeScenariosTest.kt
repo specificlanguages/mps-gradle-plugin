@@ -503,8 +503,8 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                 create<MainBuild>("helper") {
                     published = false
                     buildSolutionDescriptor = file("${buildSolution.relativeTo(dir).invariantSeparatorsPath}")
-                    buildFile = layout.projectDirectory.file("helper.xml")
-                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/helper")
+                    antBuildScript = layout.projectDirectory.file("helper.xml")
+                    artifactsDirectory = layout.buildDirectory.dir("artifacts/helper")
                 }
                 """
                     .trimIndent()
@@ -548,8 +548,8 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                 mpsBuilds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("${buildSolution.relativeTo(dir).invariantSeparatorsPath}")
-                        buildFile = layout.projectDirectory.file("main.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                        antBuildScript = layout.projectDirectory.file("main.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                     $helperBuild
                 }

@@ -48,7 +48,7 @@ class CrossProjectVariantsTest {
                 mpsBuilds {
                     create<MainBuild>("cLibs") {
                         buildSolutionDescriptor = file("c.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/cLibs")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/cLibs")
                     }
                 }
                 """
@@ -79,8 +79,8 @@ class CrossProjectVariantsTest {
                 mpsBuilds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("${aBuild.relativeTo(projectDir.resolve("a")).invariantSeparatorsPath}")
-                        buildFile = file("main.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                        antBuildScript = file("main.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                 }
 
@@ -466,8 +466,8 @@ internal fun gradleBuildScript(
     mpsBuilds {
         create<MainBuild>("$buildName") {
             buildSolutionDescriptor = file("$buildSolutionPath")
-            buildFile = file("$buildName.xml")
-            buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/$buildName")
+            antBuildScript = file("$buildName.xml")
+            artifactsDirectory = layout.buildDirectory.dir("artifacts/$buildName")
         }
     }
 

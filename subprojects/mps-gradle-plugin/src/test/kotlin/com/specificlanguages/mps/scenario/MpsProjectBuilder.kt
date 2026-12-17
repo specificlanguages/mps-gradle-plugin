@@ -106,14 +106,14 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
             mpsBuilds {
                 val main = create<MainBuild>("${MpsBuildProject.MAIN.buildName}") {
                     buildSolutionDescriptor = file("$BUILD_SOLUTION_DESCRIPTOR")
-                    buildFile = layout.projectDirectory.file("${MpsBuildProject.MAIN.buildFile}")
-                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                    antBuildScript = layout.projectDirectory.file("${MpsBuildProject.MAIN.antBuildScript}")
+                    artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                 }
                 create<TestBuild>("${MpsBuildProject.TESTS.buildName}") {
                     dependsOn(main)
                     buildSolutionDescriptor = file("$BUILD_SOLUTION_DESCRIPTOR")
-                    buildFile = layout.projectDirectory.file("${MpsBuildProject.TESTS.buildFile}")
-                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
+                    antBuildScript = layout.projectDirectory.file("${MpsBuildProject.TESTS.antBuildScript}")
+                    artifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
                 }
             }
 
@@ -203,7 +203,7 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
                     BuildModelXml.MpsBuildProject(
                         name = mpsBuildProject.buildName,
                         baseDirectory = "../..",
-                        buildFile = mpsBuildProject.buildFile,
+                        antBuildScript = mpsBuildProject.antBuildScript,
                         modules =
                             modules
                                 .filter { it.mpsBuildProject == mpsBuildProject }
@@ -227,10 +227,10 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
             )
 
     /**
-     * An MPS build project in the build model, whose Ant build script is [buildFile] in the project directory, and the
-     * MPS build named [buildName] that the Gradle build declares for it.
+     * An MPS build project in the build model, whose Ant build script is [antBuildScript] in the project directory, and
+     * the MPS build named [buildName] that the Gradle build declares for it.
      */
-    enum class MpsBuildProject(val buildName: String, val buildFile: String) {
+    enum class MpsBuildProject(val buildName: String, val antBuildScript: String) {
         MAIN("main", "build.xml"),
         TESTS("tests", "tests.xml"),
     }

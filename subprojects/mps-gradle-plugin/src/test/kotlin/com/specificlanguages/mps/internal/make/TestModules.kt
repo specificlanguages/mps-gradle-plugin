@@ -178,7 +178,7 @@ internal class TestModules(private val dir: File) {
             BuildModelXml.MpsBuildProject(
                 name = mpsBuildProject,
                 baseDirectory = "..",
-                buildFile = "$mpsBuildProject.xml",
+                antBuildScript = "$mpsBuildProject.xml",
                 modules = modules.map(::listedModule),
                 parallelThreads = settings[mpsBuildProject]?.parallelThreads,
                 javaLevel = settings[mpsBuildProject]?.javaLevel,

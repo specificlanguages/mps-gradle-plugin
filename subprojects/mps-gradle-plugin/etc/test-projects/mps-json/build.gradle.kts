@@ -20,7 +20,7 @@ version = "1.0.0-test"
 mpsBuilds {
     create<MainBuild>("main") {
         buildSolutionDescriptor = file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
-        buildFile = layout.projectDirectory.file("build.xml")
-        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/com.specificlanguages.json")
+        antBuildScript = layout.projectDirectory.file("build.xml")
+        artifactsDirectory = layout.buildDirectory.dir("artifacts/com.specificlanguages.json")
     }
 }

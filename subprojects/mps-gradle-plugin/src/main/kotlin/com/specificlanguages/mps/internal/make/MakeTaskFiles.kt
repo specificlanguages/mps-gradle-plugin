@@ -26,8 +26,8 @@ internal data class MakeTaskFiles(
     val dependencyOutputs: List<File>,
     /** The directories that the task writes, in the order of the modules to make. */
     val outputDirectories: List<File>,
-    /** Build solution make task only: descriptors of the modules that the build projects list, which MPS reads. */
-    val buildModuleDescriptors: List<File> = emptyList(),
+    /** Build solution make task only: descriptors of the listed modules of the build projects, which MPS reads. */
+    val listedModuleDescriptors: List<File> = emptyList(),
     /** Build solution make task only: the Ant build scripts it writes. */
     val antBuildScripts: List<File> = emptyList(),
 )

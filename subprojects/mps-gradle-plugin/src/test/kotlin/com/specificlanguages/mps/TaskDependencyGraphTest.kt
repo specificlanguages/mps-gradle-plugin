@@ -39,7 +39,7 @@ class TaskDependencyGraphTest {
     fun `single MainBuild wires generate, assemble, zip, and assemble lifecycle`() {
         mpsBuilds.create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("foo.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
 
         project.evaluate()
@@ -74,7 +74,7 @@ class TaskDependencyGraphTest {
         val main =
             mpsBuilds.create("main", MainBuild::class.java) {
                 buildSolutionDescriptor.set(project.file("foo.msd"))
-                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+                artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
             }
 
         mpsBuilds.create("tests", TestBuild::class.java) {
@@ -107,13 +107,13 @@ class TaskDependencyGraphTest {
         val buildA =
             mpsBuilds.create("buildA", MainBuild::class.java) {
                 buildSolutionDescriptor.set(project.file("a.msd"))
-                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/buildA"))
+                artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/buildA"))
             }
 
         mpsBuilds.create("buildB", MainBuild::class.java) {
             dependsOn(buildA)
             buildSolutionDescriptor.set(project.file("b.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/buildB"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/buildB"))
         }
 
         project.evaluate()
@@ -140,7 +140,7 @@ class TaskDependencyGraphTest {
     fun `bundledDependencies resolve tasks wire before generateBuildScripts`() {
         mpsBuilds.create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("foo.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
 
         bundledDependencies.create("myLib") {
@@ -160,7 +160,7 @@ class TaskDependencyGraphTest {
         mpsBuilds.create("internal", MainBuild::class.java) {
             published.set(false)
             buildSolutionDescriptor.set(project.file("foo.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
         }
 
         project.evaluate()
@@ -176,7 +176,7 @@ class TaskDependencyGraphTest {
     fun `MainBuild marked unpublished after creation is assembled by assemble but excluded from zip`() {
         mpsBuilds.create("internal", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("foo.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
         }
         mpsBuilds.named("internal", MainBuild::class.java) { published.set(false) }
 
@@ -190,7 +190,7 @@ class TaskDependencyGraphTest {
     fun `Ant tasks and make tasks run after the clean tasks`() {
         mpsBuilds.create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("foo.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
         mpsBuilds.create("myTest", TestBuild::class.java) {
             buildSolutionDescriptor.set(project.file("bar.msd"))
@@ -225,12 +225,12 @@ class TaskDependencyGraphTest {
         val main =
             mpsBuilds.create("main", MainBuild::class.java) {
                 buildSolutionDescriptor.set(project.file("main.msd"))
-                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+                artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
             }
         mpsBuilds.create("internal", MainBuild::class.java) {
             published.set(false)
             buildSolutionDescriptor.set(project.file("internal.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
         }
         mpsBuilds.create("tests", TestBuild::class.java) {
             dependsOn(main)
@@ -252,7 +252,7 @@ class TaskDependencyGraphTest {
 
         mpsBuilds.create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("main.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
         mpsBuilds.create("tests", TestBuild::class.java) { buildSolutionDescriptor.set(project.file("tests.msd")) }
 
@@ -280,7 +280,7 @@ class TaskDependencyGraphTest {
 
         mpsBuilds.create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("main.msd"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
         mpsBuilds.create("tests", TestBuild::class.java) { buildSolutionDescriptor.set(project.file("tests.msd")) }
 

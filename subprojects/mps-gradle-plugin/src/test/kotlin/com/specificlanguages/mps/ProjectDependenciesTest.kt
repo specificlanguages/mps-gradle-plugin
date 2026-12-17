@@ -70,7 +70,7 @@ class ProjectDependenciesTest {
                 mpsBuilds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("b.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
                     }
                 }
             """
@@ -98,21 +98,21 @@ class ProjectDependenciesTest {
                 mpsBuilds {
                     val base = create<MainBuild>("base") {
                         buildSolutionDescriptor = file("a.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/base")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/base")
                     }
                     val lib = create<MainBuild>("lib") {
                         buildSolutionDescriptor = file("a.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/lib")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/lib")
                         dependsOn(base)
                     }
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("a.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                         dependsOn(lib)
                     }
                     create<MainBuild>("other") {
                         buildSolutionDescriptor = file("a.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/other")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/other")
                     }
                 }
             """
@@ -203,8 +203,8 @@ class ProjectDependenciesTest {
                 mpsBuilds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
-                        buildFile = file("bLibs.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
+                        antBuildScript = file("bLibs.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
                     }
                 }
 
@@ -254,8 +254,8 @@ class ProjectDependenciesTest {
                 mpsBuilds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
-                        buildFile = file("bLibs.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
+                        antBuildScript = file("bLibs.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
                     }
                 }
 
@@ -400,7 +400,7 @@ class ProjectDependenciesTest {
                 mpsBuilds.create<MainBuild>("bSandboxes") {
                     published = false
                     buildSolutionDescriptor = file("bSandboxes.msd")
-                    buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bSandboxes")
+                    artifactsDirectory = layout.buildDirectory.dir("artifacts/bSandboxes")
                 }
                 """
                     .trimIndent()

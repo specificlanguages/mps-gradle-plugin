@@ -31,14 +31,14 @@ class AssembleAndZipTest {
                 mpsBuilds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("main.msd")
-                        buildFile = layout.projectDirectory.file("main.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                        antBuildScript = layout.projectDirectory.file("main.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                     create<MainBuild>("sandboxes") {
                         published = false
                         buildSolutionDescriptor = file("sandboxes.msd")
-                        buildFile = layout.projectDirectory.file("sandboxes.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/sandboxes")
+                        antBuildScript = layout.projectDirectory.file("sandboxes.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/sandboxes")
                     }
                 }
                 """,
@@ -95,8 +95,8 @@ class AssembleAndZipTest {
                     create<MainBuild>("sandboxes") {
                         published = false
                         buildSolutionDescriptor = file("sandboxes.msd")
-                        buildFile = layout.projectDirectory.file("sandboxes.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/sandboxes")
+                        antBuildScript = layout.projectDirectory.file("sandboxes.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/sandboxes")
                     }
                 }
                 """,

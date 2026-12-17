@@ -54,7 +54,7 @@ class MakeTaskPlanTest {
         val buildSolution = projectDir.resolve(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR)
         val builds =
             MpsBuildProject.entries.map {
-                ResolvedMpsBuild(it.buildName, buildSolution, projectDir.resolve(it.buildFile))
+                ResolvedMpsBuild(it.buildName, buildSolution, projectDir.resolve(it.antBuildScript))
             }
 
         val plan = planMakeTasks(builds, emptyMap(), read)
@@ -235,7 +235,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf(ModuleId("lang")), files.dependencySources.map { it.moduleId })
         assertEquals(emptyList<File>(), files.dependencyOutputs)
         assertEquals(listOf(dir.resolve("main.xml")), files.antBuildScripts)
-        assertEquals(listOf(lang, user), files.buildModuleDescriptors)
+        assertEquals(listOf(lang, user), files.listedModuleDescriptors)
     }
 
     @Test
@@ -336,7 +336,7 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `fails when no MPS build project has the buildFile as its Ant build script`() {
+    fun `fails when no MPS build project has the antBuildScript as its Ant build script`() {
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to emptyList()))
         val builds = listOf(ResolvedMpsBuild("other", buildSolution, dir.resolve("other.xml")))
 
@@ -344,12 +344,14 @@ class MakeTaskPlanTest {
 
         assertThat(
             e.message,
-            containsString("the buildFile of MPS build other, as its Ant build script. MPS build projects found: main"),
+            containsString(
+                "the antBuildScript of MPS build other, as its Ant build script. MPS build projects found: main"
+            ),
         )
     }
 
     @Test
-    fun `fails without a buildFile, but neither reads build models nor fails for the build solution make task`() {
+    fun `fails without an antBuildScript, but neither reads build models nor fails for the build solution make task`() {
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("a"))))
         // Its header can be read, but it isn't well-formed XML after the header.
         dir.resolve("build/models/broken.mps")
@@ -359,7 +361,7 @@ class MakeTaskPlanTest {
 
         assertEquals(listOf(buildSolution), plan.buildSolutionPlan.files.modulesToLoad)
         val e = assertThrows<GradleException> { plan.moduleCyclePlans }
-        assertThat(e.message, containsString("MPS build main has no buildFile"))
+        assertThat(e.message, containsString("MPS build main has no antBuildScript"))
     }
 
     @Test

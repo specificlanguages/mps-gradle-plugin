@@ -35,7 +35,7 @@ internal fun registerArtifactDirectoriesVariant(
                     mpsBuilds
                         .withType(MainBuild::class.java)
                         .filter { it.published.get() }
-                        .map(::BuildArtifactsDirectory)
+                        .map(::MainBuildArtifactsDirectory)
                 }
             )
         }
@@ -67,7 +67,7 @@ internal fun configureArtifactsDirectories(
     mpsBuilds.configureEach {
         val build = this
         val buildDependenciesArtifacts = providers.provider {
-            transitiveDependencies(build).mapNotNull { it.buildArtifactsDirectory.orNull?.asFile }
+            transitiveDependencies(build).mapNotNull { it.artifactsDirectory.orNull?.asFile }
         }
 
         antTasks().forEach { task ->
@@ -101,7 +101,7 @@ private fun transitiveDependencies(build: MpsBuild): Set<MainBuild> {
  * Implementing [PublishArtifact] lets [registerArtifactDirectoriesVariant] add the artifacts lazily through
  * `addAllLater`. Gradle's own plugins use the internal `LazyPublishArtifact` class for the same purpose.
  */
-private class BuildArtifactsDirectory(private val build: MainBuild) : PublishArtifact {
+private class MainBuildArtifactsDirectory(private val build: MainBuild) : PublishArtifact {
     override fun getName(): String = file.name
 
     override fun getExtension(): String = ""
@@ -110,7 +110,7 @@ private class BuildArtifactsDirectory(private val build: MainBuild) : PublishArt
 
     override fun getClassifier(): String? = null
 
-    override fun getFile(): File = build.buildArtifactsDirectory.get().asFile
+    override fun getFile(): File = build.artifactsDirectory.get().asFile
 
     override fun getDate(): Date? = null
 

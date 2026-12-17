@@ -9,14 +9,14 @@ internal fun buildModelXml(modelName: String, mpsBuildProjects: List<BuildModelX
 
 internal class BuildModelXml {
     /**
-     * An MPS build project [name] whose Ant build script is [buildFile], relative to [baseDirectory], which is relative
-     * to the build model's directory. It lists [modules] and takes the generator threads and Java level given, if any,
-     * and the module tests plugin if [moduleTestsPlugin].
+     * An MPS build project [name] whose Ant build script is [antBuildScript], relative to [baseDirectory], which is
+     * relative to the build model's directory. It lists [modules] and takes the generator threads and Java level given,
+     * if any, and the module tests plugin if [moduleTestsPlugin].
      */
     class MpsBuildProject(
         val name: String,
         val baseDirectory: String,
-        val buildFile: String,
+        val antBuildScript: String,
         val modules: List<ListedModule>,
         val parallelThreads: Int? = null,
         val javaLevel: String? = null,
@@ -129,7 +129,7 @@ internal class BuildModelXml {
             |  <node concept="p" id="${nextId()}">
             |    <property role="nn" value="${mpsBuildProject.name}" />
             |    <property role="ib" value="${mpsBuildProject.baseDirectory}" />
-            |    <property role="fn" value="${mpsBuildProject.buildFile}" />
+            |    <property role="fn" value="${mpsBuildProject.antBuildScript}" />
             |    ${parts.joinToString("\n    ")}
             |    <node concept="gr" id="${nextId()}" role="pa">
             |      <property role="nn" value="modules" />

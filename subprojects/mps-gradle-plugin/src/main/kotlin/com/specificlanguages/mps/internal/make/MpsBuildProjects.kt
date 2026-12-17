@@ -47,21 +47,21 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
     }
 
     /**
-     * The MPS build project in the models of the build solution of [build] whose Ant build script is the `buildFile` of
-     * [build], or null if [build] has no `buildFile`, [graph] doesn't have the build solution, or no MPS build project
-     * of the build solution has that Ant build script.
+     * The MPS build project in the models of the build solution of [build] whose Ant build script is the
+     * [antBuildScript][ResolvedMpsBuild.antBuildScript] of [build], or null if [build] has no `antBuildScript`, [graph]
+     * doesn't have the build solution, or no MPS build project of the build solution has that Ant build script.
      */
     fun buildProjectOrNull(build: ResolvedMpsBuild, graph: ModuleGraph): BuildProject? {
-        val buildFile = build.buildFile?.canonicalFile
+        val antBuildScript = build.antBuildScript?.canonicalFile
         val buildSolution = graph.module(build.buildSolutionDescriptor)
-        if (buildFile == null || buildSolution == null) return null
-        return of(buildSolution).firstOrNull { it.antBuildScript().toFile().canonicalFile == buildFile }
+        if (antBuildScript == null || buildSolution == null) return null
+        return of(buildSolution).firstOrNull { it.antBuildScript().toFile().canonicalFile == antBuildScript }
     }
 
     /**
-     * The MPS build project in the models of the build solution of [build] whose Ant build script is the `buildFile` of
-     * [build]. Fails if [build] has no `buildFile`, [graph] doesn't have the build solution, or no MPS build project of
-     * the build solution has that Ant build script.
+     * The MPS build project in the models of the build solution of [build] whose Ant build script is the
+     * [antBuildScript][ResolvedMpsBuild.antBuildScript] of [build]. Fails if [build] has no `antBuildScript`, [graph]
+     * doesn't have the build solution, or no MPS build project of the build solution has that Ant build script.
      */
     fun buildProject(build: ResolvedMpsBuild, graph: ModuleGraph): BuildProject {
         buildProjectOrNull(build, graph)?.let {
@@ -70,15 +70,15 @@ internal class MpsBuildProjects(private val pathVariables: Map<String, File>, va
         val buildSolution = graph.module(build.buildSolutionDescriptor)
         val message =
             when {
-                build.buildFile == null ->
-                    "MPS build ${build.name} has no buildFile, which is needed to make its modules separately."
+                build.antBuildScript == null ->
+                    "MPS build ${build.name} has no antBuildScript, which is needed to make its modules separately."
                 buildSolution == null ->
                     "Build solution of MPS build ${build.name} not found: ${build.buildSolutionDescriptor}"
                 else -> {
                     val found = of(buildSolution).joinToString { "${it.name()} (${it.antBuildScript()})" }
                     "No MPS build project in the models of ${build.buildSolutionDescriptor} has " +
-                        "${build.buildFile.canonicalFile}, the buildFile of MPS build ${build.name}, as its Ant build " +
-                        "script. MPS build projects found: ${found.ifEmpty { "none" }}"
+                        "${build.antBuildScript.canonicalFile}, the antBuildScript of MPS build ${build.name}, as its " +
+                        "Ant build script. MPS build projects found: ${found.ifEmpty { "none" }}"
                 }
             }
         throw GradleException(message)

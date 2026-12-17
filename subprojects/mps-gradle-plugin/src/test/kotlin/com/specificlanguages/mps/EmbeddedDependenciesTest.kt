@@ -71,7 +71,7 @@ class EmbeddedDependenciesTest {
                 mpsBuilds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("b.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
                     }
                 }
             """
@@ -104,7 +104,7 @@ class EmbeddedDependenciesTest {
                 mpsBuilds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("a.msd")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                 }
 

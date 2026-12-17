@@ -205,12 +205,12 @@ abstract class MakeTask : DefaultTask() {
 @Incubating
 abstract class MakeBuildSolutions : MakeTask() {
     /**
-     * Descriptors of the modules that the MPS build projects list, which MPS reads when it generates the Ant build
+     * Descriptors of the listed modules of the MPS build projects, which MPS reads when it generates the Ant build
      * scripts. Set by the plugin.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val buildModuleDescriptors: ConfigurableFileCollection
+    abstract val listedModuleDescriptors: ConfigurableFileCollection
 
     /** The Ant build scripts that the task writes. Set by the plugin. */
     @get:OutputFiles abstract val antBuildScripts: ConfigurableFileCollection

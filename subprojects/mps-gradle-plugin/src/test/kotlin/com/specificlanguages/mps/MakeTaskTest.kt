@@ -55,8 +55,8 @@ class MakeTaskTest {
             buildSolutionDescriptor.set(
                 workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
             )
-            buildFile.set(workDir.resolve("build.xml"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/com.specificlanguages.json"))
+            antBuildScript.set(workDir.resolve("build.xml"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/com.specificlanguages.json"))
         }
         return project
     }
@@ -207,14 +207,14 @@ class MakeTaskTest {
         val main =
             mpsBuilds.create(MpsBuildProject.MAIN.buildName, MainBuild::class.java) {
                 buildSolutionDescriptor.set(buildSolution)
-                buildFile.set(workDir.resolve(MpsBuildProject.MAIN.buildFile))
-                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+                antBuildScript.set(workDir.resolve(MpsBuildProject.MAIN.antBuildScript))
+                artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
             }
         mpsBuilds.create(MpsBuildProject.TESTS.buildName, TestBuild::class.java) {
             dependsOn(main)
             buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve(MpsBuildProject.TESTS.buildFile))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
+            antBuildScript.set(workDir.resolve(MpsBuildProject.TESTS.antBuildScript))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
         }
     }
 
@@ -316,7 +316,7 @@ class MakeTaskTest {
         val buildModel = buildSolution.resolve("models/com.specificlanguages.json.build.mps")
         assertThat(generateBuildScripts.moduleSources.files, hasItem(buildModel))
         assertThat(
-            generateBuildScripts.buildModuleDescriptors.files,
+            generateBuildScripts.listedModuleDescriptors.files,
             hasItem(workDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")),
         )
     }
@@ -456,8 +456,8 @@ class MakeTaskTest {
         val project = pluginProject(workDir)
         mpsBuilds(project).create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve("main.xml"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            antBuildScript.set(workDir.resolve("main.xml"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
@@ -483,8 +483,8 @@ class MakeTaskTest {
         val project = pluginProject(workDir)
         mpsBuilds(project).create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve("main.xml"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            antBuildScript.set(workDir.resolve("main.xml"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
@@ -513,8 +513,8 @@ class MakeTaskTest {
         val project = pluginProject(workDir)
         mpsBuilds(project).create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve("main.xml"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+            antBuildScript.set(workDir.resolve("main.xml"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
@@ -577,21 +577,21 @@ class MakeTaskTest {
         val mainBuild =
             mpsBuilds(project).create("main", MainBuild::class.java) {
                 buildSolutionDescriptor.set(buildSolution)
-                buildFile.set(workDir.resolve("main.xml"))
-                buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+                antBuildScript.set(workDir.resolve("main.xml"))
+                artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
             }
         mpsBuilds(project).create("internal", MainBuild::class.java) {
             published.set(false)
             dependsOn(mainBuild)
             buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve("internal.xml"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
+            antBuildScript.set(workDir.resolve("internal.xml"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/internal"))
         }
         mpsBuilds(project).create("tests", TestBuild::class.java) {
             dependsOn(mainBuild)
             buildSolutionDescriptor.set(buildSolution)
-            buildFile.set(workDir.resolve("tests.xml"))
-            buildArtifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
+            antBuildScript.set(workDir.resolve("tests.xml"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
         }
         project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
         (project as ProjectInternal).evaluate()

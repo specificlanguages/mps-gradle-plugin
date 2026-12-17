@@ -122,8 +122,8 @@ class ConfigurationCacheTest {
                 mpsBuilds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("solutions/build/build.msd")
-                        buildFile = layout.projectDirectory.file("build.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts")
+                        antBuildScript = layout.projectDirectory.file("build.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts")
                     }
                 }
                 """
@@ -154,8 +154,8 @@ class ConfigurationCacheTest {
                 mpsBuilds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("solutions/build/build.msd")
-                        buildFile = layout.projectDirectory.file("build.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts")
+                        antBuildScript = layout.projectDirectory.file("build.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts")
                     }
                 }
                 """
@@ -332,20 +332,20 @@ class ConfigurationCacheTest {
                 mpsBuilds {
                     val main = create<MainBuild>("main") {
                         buildSolutionDescriptor = file("$buildSolutionDescriptor")
-                        buildFile = layout.projectDirectory.file("main.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                        antBuildScript = layout.projectDirectory.file("main.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                     create<MainBuild>("internal") {
                         published = false
                         buildSolutionDescriptor = file("$buildSolutionDescriptor")
-                        buildFile = layout.projectDirectory.file("internal.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/internal")
+                        antBuildScript = layout.projectDirectory.file("internal.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/internal")
                     }
                     create<TestBuild>("tests") {
                         dependsOn(main)
                         buildSolutionDescriptor = file("$buildSolutionDescriptor")
-                        buildFile = layout.projectDirectory.file("tests.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
+                        antBuildScript = layout.projectDirectory.file("tests.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
                     }
                 }
                 $optInBlock
@@ -400,8 +400,8 @@ class ConfigurationCacheTest {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor =
                             file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
-                        buildFile = layout.projectDirectory.file("build.xml")
-                        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts")
+                        antBuildScript = layout.projectDirectory.file("build.xml")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts")
                     }
                 }
 
@@ -455,7 +455,7 @@ class ConfigurationCacheTest {
                         BuildModelXml.MpsBuildProject(
                             name = "build",
                             baseDirectory = "../..",
-                            buildFile = "build.xml",
+                            antBuildScript = "build.xml",
                             modules =
                                 listOf(
                                     BuildModelXml.ListedModule(

@@ -216,7 +216,7 @@ private fun registerMakeTasks(
     val buildSolutionPlan = plan.buildSolutionPlan
     val buildSolutionFiles = buildSolutionPlan.files
     generateBuildScriptsTask.configure {
-        buildModuleDescriptors.from(buildSolutionFiles.buildModuleDescriptors)
+        listedModuleDescriptors.from(buildSolutionFiles.listedModuleDescriptors)
         antBuildScripts.from(buildSolutionFiles.antBuildScripts)
         declareInputs(buildSolutionFiles, sources)
         wireExternalModules(buildSolutionPlan.externalModuleIds, externalViews, nonOptedInArtifacts)

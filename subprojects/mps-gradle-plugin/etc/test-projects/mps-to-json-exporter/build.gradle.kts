@@ -22,8 +22,8 @@ mpsBuilds {
     create<MainBuild>("main") {
         buildSolutionDescriptor =
             file("solutions/com.specificlanguages.mps-to-json-exporter.build/com.specificlanguages.mps-to-json-exporter.build.msd")
-        buildFile = layout.projectDirectory.file("build.xml")
-        buildArtifactsDirectory = layout.buildDirectory.dir("artifacts/com.specificlanguages.mps-to-json-exporter")
+        antBuildScript = layout.projectDirectory.file("build.xml")
+        artifactsDirectory = layout.buildDirectory.dir("artifacts/com.specificlanguages.mps-to-json-exporter")
     }
 }
 

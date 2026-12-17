@@ -24,8 +24,8 @@ import org.gradle.api.tasks.Sync
 internal class ResolvedMpsBuild(
     val name: String,
     val buildSolutionDescriptor: File,
-    /** The `buildFile` of the MPS build, if set. Without it, the modules of the MPS build can't be planned. */
-    val buildFile: File?,
+    /** The `antBuildScript` of the MPS build, if set. Without it, the modules of the MPS build can't be planned. */
+    val antBuildScript: File?,
     /** Whether consumers may depend on the build's modules: published main builds only. */
     val published: Boolean = true,
 )
@@ -35,7 +35,7 @@ internal fun resolvedMpsBuilds(mpsBuilds: Collection<MpsBuild>): List<ResolvedMp
     ResolvedMpsBuild(
         build.name,
         build.buildSolutionDescriptor.get().asFile,
-        build.buildFile.orNull?.asFile,
+        build.antBuildScript.orNull?.asFile,
         published = (build as? MainBuild)?.published?.get() ?: false,
     )
 }
@@ -55,7 +55,7 @@ internal class MakeTaskPlan(
     /**
      * The module cycle make tasks, dependencies first. Planned when first queried, because planning them reads all
      * listed modules and fails on MPS builds that Gradle projects without `makeModulesSeparately()` may have, such as
-     * one without a `buildFile`.
+     * one without an `antBuildScript`.
      */
     val moduleCyclePlans: List<ModuleCycleMakeTaskPlan>
         get() = modulePlans.cyclePlans
@@ -157,13 +157,13 @@ internal class ModuleVariantPlan(
  *
  * The **own modules** of the Gradle project are the build solutions of [builds], and the modules listed in their MPS
  * build projects, the **listed modules**. No modules are taken from an MPS build whose build solution doesn't exist or
- * has no MPS build project whose Ant build script is the `buildFile` of the MPS build; planning the module cycle make
- * tasks fails for such an MPS build. Planning the build solution make task reads only the listed modules that the build
- * solutions reach, found by the module IDs in the build models. Planning the module cycle make tasks reads all listed
- * modules.
+ * has no MPS build project whose Ant build script is the `antBuildScript` of the MPS build; planning the module cycle
+ * make tasks fails for such an MPS build. Planning the build solution make task reads only the listed modules that the
+ * build solutions reach, found by the module IDs in the build models. Planning the module cycle make tasks reads all
+ * listed modules.
  *
- * Without a `buildFile`, an MPS build contributes only its build solution: no MPS build project of the build solution
- * can be matched to it.
+ * Without an `antBuildScript`, an MPS build contributes only its build solution: no MPS build project of the build
+ * solution can be matched to it.
  */
 internal fun planMakeTasks(
     builds: List<ResolvedMpsBuild>,
@@ -214,7 +214,7 @@ internal fun projectMakeTaskPlan(
 
 /**
  * Plans the build solution make task, which makes [buildSolutions], the build solutions of [builds] that [graph] has.
- * Only the build models of MPS builds with a `buildFile` are read, as for the module graph.
+ * Only the build models of MPS builds with an `antBuildScript` are read, as for the module graph.
  */
 private fun planBuildSolutionMakeTask(
     builds: List<ResolvedMpsBuild>,
@@ -225,7 +225,7 @@ private fun planBuildSolutionMakeTask(
     val descriptors = builds.map { it.buildSolutionDescriptor }.distinct()
     val buildProjects =
         graph
-            .modulesOf(builds.filter { it.buildFile != null }.map { it.buildSolutionDescriptor })
+            .modulesOf(builds.filter { it.antBuildScript != null }.map { it.buildSolutionDescriptor })
             .flatMap(mpsBuildProjects::of)
     val closure = graph.generationClosure(buildSolutions)
     val files =
@@ -233,7 +233,7 @@ private fun planBuildSolutionMakeTask(
             files.copy(
                 modulesToLoad = (descriptors + files.modulesToLoad).distinct(),
                 dependencyOutputs = emptyList(),
-                buildModuleDescriptors =
+                listedModuleDescriptors =
                     buildProjects.flatMap { it.listedModules() }.map { it.descriptor().toFile() }.distinct(),
                 antBuildScripts = buildProjects.map { it.antBuildScript().toFile() }.distinct(),
             )
