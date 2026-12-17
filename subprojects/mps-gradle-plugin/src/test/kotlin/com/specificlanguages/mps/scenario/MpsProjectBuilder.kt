@@ -98,26 +98,26 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
                 mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))
             }
 
-            mpsDefaults {
+            mps {
                 mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
                 javaLauncher = javaToolchains.launcherFor { }
-            }
 
-            mpsBuilds {
-                val main = create<MainBuild>("${MpsBuildProject.MAIN.buildName}") {
-                    buildSolutionDescriptor = file("$BUILD_SOLUTION_DESCRIPTOR")
-                    antBuildScript = layout.projectDirectory.file("${MpsBuildProject.MAIN.antBuildScript}")
-                    artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                builds {
+                    val main = create<MainBuild>("${MpsBuildProject.MAIN.buildName}") {
+                        buildSolutionDescriptor = file("$BUILD_SOLUTION_DESCRIPTOR")
+                        antBuildScript = layout.projectDirectory.file("${MpsBuildProject.MAIN.antBuildScript}")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
+                    }
+                    create<TestBuild>("${MpsBuildProject.TESTS.buildName}") {
+                        dependsOn(main)
+                        buildSolutionDescriptor = file("$BUILD_SOLUTION_DESCRIPTOR")
+                        antBuildScript = layout.projectDirectory.file("${MpsBuildProject.TESTS.antBuildScript}")
+                        artifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
+                    }
                 }
-                create<TestBuild>("${MpsBuildProject.TESTS.buildName}") {
-                    dependsOn(main)
-                    buildSolutionDescriptor = file("$BUILD_SOLUTION_DESCRIPTOR")
-                    antBuildScript = layout.projectDirectory.file("${MpsBuildProject.TESTS.antBuildScript}")
-                    artifactsDirectory = layout.buildDirectory.dir("artifacts/tests")
-                }
-            }
 
-            mpsDefaults { makeModulesSeparately() }
+                makeModulesSeparately()
+            }
             """
                     .trimIndent()
             )

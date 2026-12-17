@@ -36,8 +36,8 @@ import org.gradle.workers.WorkerExecutor
  * A make task: makes MPS modules in the make worker. The common type of [MakeBuildSolutions] and [MakeModuleCycle], to
  * configure all make tasks at once, for example `tasks.withType<MakeTask>().configureEach { maxHeapSize = "4g" }`.
  *
- * This type is experimental, like making modules separately (`mpsDefaults.makeModulesSeparately()`): its properties may
- * change in minor releases.
+ * This type is experimental, like making modules separately (`mps.makeModulesSeparately()`): its properties may change
+ * in minor releases.
  *
  * Only [javaLauncher], [maxHeapSize] and [workerDirectory] are meant to be configured by the Gradle build; the plugin
  * gives them conventions. The other properties describe what the task makes and loads, and the plugin sets those that
@@ -100,12 +100,12 @@ abstract class MakeTask : DefaultTask() {
     @get:OutputDirectories abstract val outputDirectories: ConfigurableFileCollection
 
     /**
-     * The MPS home of the make worker. Set by the plugin from `mpsDefaults.mpsHome`.
+     * The MPS home of the make worker. Set by the plugin from `mps.mpsHome`.
      *
      * Not an input itself: [mpsDistribution] fingerprints it, so the two must describe the same MPS. The plugin sets
-     * both from `mpsDefaults.mpsHome`. A Gradle build that sets [mpsHome] of a task must replace its [mpsDistribution]
-     * to match, with `setFrom`, or the task runs one MPS but is up to date or taken from the build cache as if it ran
-     * the other.
+     * both from `mps.mpsHome`. A Gradle build that sets [mpsHome] of a task must replace its [mpsDistribution] to
+     * match, with `setFrom`, or the task runs one MPS but is up to date or taken from the build cache as if it ran the
+     * other.
      */
     @get:Internal("Fingerprinted by mpsDistribution") abstract val mpsHome: DirectoryProperty
 
@@ -122,21 +122,22 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * The artifact roots, which the make worker searches recursively for the packaged modules to load. Set by the
-     * plugin to the library directory and, when `makeModulesSeparately()` is called and the task references external
-     * modules, the artifacts directories of Gradle project dependencies that don't call `makeModulesSeparately()`.
+     * plugin to the external libraries directory and, when `makeModulesSeparately()` is called and the task references
+     * external modules, the artifacts directories of Gradle project dependencies that don't call
+     * `makeModulesSeparately()`.
      */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val artifactRoots: ConfigurableFileCollection
 
     /**
      * Path variables. Their values are absolute paths; the files they point to are covered by other inputs. Set by the
-     * plugin from `mpsDefaults.pathVariables`.
+     * plugin from `mps.pathVariables`.
      */
     @get:Internal abstract val pathVariables: MapProperty<String, File>
 
     /** The worker code and project-loader. Set by the plugin. */
     @get:Classpath abstract val workerClasspath: ConfigurableFileCollection
 
-    /** The JVM of the make worker. Defaults to `mpsDefaults.javaLauncher`. */
+    /** The JVM of the make worker. Defaults to `mps.javaLauncher`. */
     @get:Nested abstract val javaLauncher: Property<JavaLauncher>
 
     /** The maximum heap size of the make worker, in the format of the JVM option `-Xmx`. Defaults to `2g`. */
@@ -194,8 +195,8 @@ abstract class MakeTask : DefaultTask() {
  * The build solution make task, `generateBuildScripts`: makes the build solutions, which generates the Ant build
  * scripts of their MPS build projects.
  *
- * This type is experimental, like making modules separately (`mpsDefaults.makeModulesSeparately()`): its properties may
- * change in minor releases.
+ * This type is experimental, like making modules separately (`mps.makeModulesSeparately()`): its properties may change
+ * in minor releases.
  *
  * Its Ant build scripts and source inputs are declared only in projects that call `makeModulesSeparately()`, because
  * declaring the Ant build scripts means reading the build models; elsewhere the task doesn't track its state, but still
@@ -222,8 +223,8 @@ abstract class MakeBuildSolutions : MakeTask() {
  * The make task of one module cycle of a main MPS build, `make_<module>` or `make_<module>_cycle`: makes one module, or
  * modules that depend on each other.
  *
- * This type is experimental, like making modules separately (`mpsDefaults.makeModulesSeparately()`): its properties may
- * change in minor releases.
+ * This type is experimental, like making modules separately (`mps.makeModulesSeparately()`): its properties may change
+ * in minor releases.
  *
  * Its outputs are the directories that MPS writes for the modules, each cached whole.
  */
@@ -247,8 +248,8 @@ abstract class MakeModuleCycle : MakeTask() {
  * MPS's build language if it has none. The [MakeModuleCycle] tasks of an MPS build pass them to MPS like the Ant
  * `generate` task of its Ant build script.
  *
- * This type is experimental, like making modules separately (`mpsDefaults.makeModulesSeparately()`): its properties may
- * change in minor releases.
+ * This type is experimental, like making modules separately (`mps.makeModulesSeparately()`): its properties may change
+ * in minor releases.
  *
  * The plugin sets all properties from the MPS build project.
  */

@@ -14,7 +14,7 @@ abstract class MpsBuild(
     /**
      * The lifecycle task that generates and compiles the modules of the build. It depends on a task that forks Ant to
      * run the `generate` target of [antBuildScript] or, if the project opted in with
-     * [MpsDefaultsExtension.makeModulesSeparately], on the make tasks of the build.
+     * [MpsExtension.makeModulesSeparately], on the make tasks of the build.
      */
     val generateTask: TaskProvider<Task>,
     /** The task that forks Ant to run the `generate` target of [antBuildScript]. */

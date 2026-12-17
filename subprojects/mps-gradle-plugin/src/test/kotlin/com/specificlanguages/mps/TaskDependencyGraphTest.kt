@@ -23,17 +23,17 @@ class TaskDependencyGraphTest {
 
         // Override mpsHome to a dummy directory so that the mps-platform-cache provider chain
         // (which requires an mps dependency) is not triggered when resolving task dependencies.
-        val mpsDefaults = project.extensions.getByType(MpsDefaultsExtension::class.java)
-        mpsDefaults.mpsHome.set(tempDir.resolve("fake-mps").toFile())
+        mps.mpsHome.set(tempDir.resolve("fake-mps").toFile())
     }
 
+    private val mps: MpsExtension
+        get() = project.extensions.getByType(MpsExtension::class.java)
+
     private val mpsBuilds: org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
-        get() = project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
+        get() = mps.builds
 
     private val bundledDependencies: org.gradle.api.NamedDomainObjectContainer<BundledDependency>
-        get() =
-            project.extensions.getByName("bundledDependencies")
-                as org.gradle.api.NamedDomainObjectContainer<BundledDependency>
+        get() = mps.bundledDependencies
 
     @Test
     fun `single MainBuild wires generate, assemble, zip, and assemble lifecycle`() {

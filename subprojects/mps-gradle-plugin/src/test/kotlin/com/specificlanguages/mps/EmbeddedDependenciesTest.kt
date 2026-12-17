@@ -47,7 +47,7 @@ class EmbeddedDependenciesTest {
             }
 
             // Avoids resolving MPS to compute the dependencies of RunAnt tasks.
-            mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+            mps.mpsHome = layout.projectDirectory.dir("fake-mps")
         """
                 .trimIndent()
 
@@ -68,7 +68,7 @@ class EmbeddedDependenciesTest {
                     api("com.example:bExt:1.0@zip")
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("b.msd")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
@@ -101,7 +101,7 @@ class EmbeddedDependenciesTest {
                     api("com.example:apiExt:1.0@zip")
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("a.msd")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/main")

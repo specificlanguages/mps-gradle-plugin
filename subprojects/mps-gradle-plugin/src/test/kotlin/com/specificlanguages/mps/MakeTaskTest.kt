@@ -9,7 +9,6 @@ import java.io.File
 import java.util.UUID
 import java.util.zip.ZipFile
 import org.gradle.api.GradleException
-import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Project
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.internal.TaskInternal
@@ -35,18 +34,18 @@ class MakeTaskTest {
      * A project in [workDir], which holds an MPS project, with the plugin applied and no MPS builds. The project is
      * configured by the test; evaluating it must not run a build script that came with the MPS project.
      */
+    private fun mps(project: Project) = project.extensions.getByType(MpsExtension::class.java)
+
     private fun pluginProject(workDir: File): Project {
         workDir.resolve("build.gradle.kts").delete()
         workDir.resolve("settings.gradle.kts").delete()
         val project = ProjectBuilder.builder().withProjectDir(workDir).build()
         project.plugins.apply("com.specificlanguages.mps")
-        project.extensions.getByType(MpsDefaultsExtension::class.java).mpsHome.set(workDir.resolve("fake-mps"))
+        mps(project).mpsHome.set(workDir.resolve("fake-mps"))
         return project
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun mpsBuilds(project: Project) =
-        project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
+    private fun mpsBuilds(project: Project) = mps(project).builds
 
     private fun mpsJsonProject(workDir: File): Project {
         MpsJsonFixture.directory.copyRecursively(workDir)
@@ -64,7 +63,7 @@ class MakeTaskTest {
     @Test
     fun `registers one make task per module and makes generate depend on the make tasks`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val moduleCycleMakeTasks = project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted()
@@ -83,7 +82,7 @@ class MakeTaskTest {
     @Test
     fun `make tasks run after the clean tasks`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val makeTasks = project.tasks.withType(MakeTask::class.java).toList()
@@ -117,7 +116,7 @@ class MakeTaskTest {
             .writeTo(workDir, workDir.resolve("build-cache"))
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         assertThat(dependencyNames(project, "generateTests"), containsInAnyOrder("make_t", "generateBuildScripts"))
@@ -189,7 +188,7 @@ class MakeTaskTest {
             .writeTo(workDir, workDir.resolve("build-cache"))
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
         // Registering the module cycle make tasks plans them.
         assertThat(project.tasks.matching { it.group == "mps make" }.map { it.name }, hasItems("make_a"))
@@ -224,15 +223,11 @@ class MakeTaskTest {
     @Test
     fun `fails when called twice or when a build is added afterwards`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
-        val mpsDefaults = project.extensions.getByType(MpsDefaultsExtension::class.java)
-        mpsDefaults.makeModulesSeparately()
+        val mps = mps(project)
+        mps.makeModulesSeparately()
 
-        assertThrows<GradleException> { mpsDefaults.makeModulesSeparately() }
-
-        @Suppress("UNCHECKED_CAST")
-        val mpsBuilds =
-            project.extensions.getByName("mpsBuilds") as org.gradle.api.PolymorphicDomainObjectContainer<MpsBuild>
-        assertThrows<GradleException> { mpsBuilds.create("other", MainBuild::class.java) }
+        assertThrows<GradleException> { mps.makeModulesSeparately() }
+        assertThrows<GradleException> { mps.builds.create("other", MainBuild::class.java) }
     }
 
     @Test
@@ -270,7 +265,7 @@ class MakeTaskTest {
         val workDir = tempDir.canonicalFile
         val project = mpsJsonProject(workDir)
         val language = workDir.resolve("languages/com.specificlanguages.json")
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as MakeModuleCycle
@@ -296,7 +291,7 @@ class MakeTaskTest {
     ) {
         val workDir = tempDir.canonicalFile
         val project = mpsJsonProject(workDir)
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
@@ -395,12 +390,11 @@ class MakeTaskTest {
 
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
-        @Suppress("UNCHECKED_CAST")
-        val bundledDeps =
-            project.extensions.getByName("bundledDependencies") as NamedDomainObjectContainer<BundledDependency>
-        bundledDeps.create("extLibs") { destinationDir.set(workDir.resolve("solutions/sub/../extLib/lib")) }
+        mps(project).bundledDependencies.create("extLibs") {
+            destinationDir.set(workDir.resolve("solutions/sub/../extLib/lib"))
+        }
 
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val variants = project.configurations.getByName("apiElements").outgoing.variants
@@ -459,7 +453,7 @@ class MakeTaskTest {
             antBuildScript.set(workDir.resolve("main.xml"))
             artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val variants = project.configurations.getByName("apiElements").outgoing.variants
@@ -486,7 +480,7 @@ class MakeTaskTest {
             antBuildScript.set(workDir.resolve("main.xml"))
             artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val buildVariant =
@@ -516,7 +510,7 @@ class MakeTaskTest {
             antBuildScript.set(workDir.resolve("main.xml"))
             artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
@@ -593,7 +587,7 @@ class MakeTaskTest {
             antBuildScript.set(workDir.resolve("tests.xml"))
             artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/tests"))
         }
-        project.extensions.getByType(MpsDefaultsExtension::class.java).makeModulesSeparately()
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         assertThat(

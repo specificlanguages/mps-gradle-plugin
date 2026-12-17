@@ -32,7 +32,7 @@ class BuildScriptDependenciesTest {
                     mavenCentral()
                 }
 
-                mpsBuilds {
+                mps.builds {
                     val main = create<MainBuild>("main") {
                         buildSolutionDescriptor = file("foo.msd")
                     }

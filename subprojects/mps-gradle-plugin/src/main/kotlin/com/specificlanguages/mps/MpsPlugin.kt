@@ -36,7 +36,7 @@ import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.toolchain.JavaToolchainService
-import org.gradle.kotlin.dsl.*
+import org.gradle.kotlin.dsl.getByType
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 @Suppress("unused")
@@ -59,42 +59,35 @@ constructor(
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
 
             val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
-            val mpsDefaults =
-                registerMpsDefaultsExtension(
+            val mpsBuilds = createMpsBuildsContainer(objects, tasks)
+            val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
+            val mps =
+                registerMpsExtension(
                     extensions,
                     layout,
                     mpsConfiguration,
                     mpsPlatformCache,
+                    mpsBuilds,
+                    bundledDependencies,
                     makeModulesSeparatelyOptIn,
                 )
 
-            val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
-            extensions.add(
-                typeOf<NamedDomainObjectContainer<BundledDependency>>(),
-                "bundledDependencies",
-                bundledDependencies,
-            )
+            val libraries = registerMpsLibraries(mps)
 
-            val libraries = registerMpsLibraries(mpsDefaults, bundledDependencies)
+            configureTaskDefaults(tasks, providers, mps)
 
-            configureTaskDefaults(tasks, providers, mpsDefaults)
-
-            val mpsBuilds = createMpsBuildsContainer(objects, tasks)
-            extensions.add(typeOf<PolymorphicDomainObjectContainer<MpsBuild>>(), "mpsBuilds", mpsBuilds)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
-            val makeTaskPlan = projectMakeTaskPlan(mpsBuilds, mpsDefaults.pathVariables, providers, objects)
+            val makeTaskPlan = projectMakeTaskPlan(mpsBuilds, mps.pathVariables, providers, objects)
 
-            configureMbeddrIntegration(project, mpsDefaults)
+            configureMbeddrIntegration(project, mps)
 
             val generateBuildScriptsTask =
                 configureMakeTasks(
-                    mpsBuilds,
                     makeTaskPlan,
-                    mpsDefaults,
+                    mps,
                     makeModulesSeparatelyOptIn,
                     libraries,
-                    bundledDependencies,
-                    mpsDistribution(mpsDefaults, mpsConfiguration, mpsPlatformCache),
+                    mpsDistribution(mps, mpsConfiguration, mpsPlatformCache),
                 )
             registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
             configurePublication(
@@ -146,16 +139,16 @@ constructor(
         }
 
     /**
-     * The files that identify the MPS distribution in `mpsDefaults.mpsHome`: the archive that the platform cache
-     * extracted it from, or the `lib`, `plugins` and `languages` directories of an MPS home that the build sets.
+     * The files that identify the MPS distribution in `mps.mpsHome`: the archive that the platform cache extracted it
+     * from, or the `lib`, `plugins` and `languages` directories of an MPS home that the build sets.
      */
     private fun Project.mpsDistribution(
-        mpsDefaults: MpsDefaultsExtension,
+        mps: MpsExtension,
         mpsConfiguration: Provider<out Configuration>,
         mpsPlatformCache: MpsPlatformCache,
     ): FileCollection =
         files(
-            mpsDefaults.mpsHome.map { home ->
+            mps.mpsHome.map { home ->
                 val directory = home.asFile
                 val extractedByPlatformCache =
                     directory.startsWith(mpsPlatformCache.cacheRoot.get().asFile) &&
@@ -165,22 +158,27 @@ constructor(
             }
         )
 
-    private fun registerMpsDefaultsExtension(
+    private fun registerMpsExtension(
         extensions: ExtensionContainer,
         layout: ProjectLayout,
         mpsConfiguration: Provider<out Configuration>,
         mpsPlatformCache: MpsPlatformCache,
+        mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
+        bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
         makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
-    ): MpsDefaultsExtension =
-        (extensions.create(
-                MpsDefaultsExtension::class.java,
-                "mpsDefaults",
-                DefaultMpsDefaultsExtension::class.java,
+    ): MpsExtension =
+        extensions
+            .create(
+                MpsExtension::class.java,
+                "mps",
+                DefaultMpsExtension::class.java,
+                mpsBuilds,
+                bundledDependencies,
                 makeModulesSeparatelyOptIn,
-            ) as MpsDefaultsExtension)
+            )
             .apply {
                 mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
-                mpsLibrariesDirectory.convention(layout.buildDirectory.dir("dependencies"))
+                externalLibrariesDirectory.convention(layout.buildDirectory.dir("dependencies"))
                 javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
                 antClasspath.convention(
                     mpsHome.dir("lib/ant/lib").map {
@@ -200,17 +198,17 @@ constructor(
     private fun configureTaskDefaults(
         tasks: TaskContainer,
         providers: ProviderFactory,
-        mpsDefaults: MpsDefaultsExtension,
+        mps: MpsExtension,
     ) {
         tasks.withType(RunAnt::class.java).configureEach {
             mustRunAfterCleanTasks()
 
-            javaLauncher.convention(mpsDefaults.javaLauncher)
-            pathProperties.put("mps_home", mpsDefaults.mpsHome.asFile)
-            pathProperties.put("mps.home", mpsDefaults.mpsHome.asFile)
+            javaLauncher.convention(mps.javaLauncher)
+            pathProperties.put("mps_home", mps.mpsHome.asFile)
+            pathProperties.put("mps.home", mps.mpsHome.asFile)
             pathProperties.put(
                 "build.jna.library.path",
-                mpsDefaults.mpsHome.zip(providers.systemProperty("os.arch")) { mpsHome, osArch ->
+                mps.mpsHome.zip(providers.systemProperty("os.arch")) { mpsHome, osArch ->
                     val jnaArch =
                         when (osArch) {
                             "x86_64" -> "amd64"
@@ -224,10 +222,10 @@ constructor(
             pathProperties.put("build.mps.system.path", temporaryDir.resolve("system"))
             pathProperties.put("mps.log.dir", temporaryDir.resolve("log"))
 
-            pathProperties.putAll(mpsDefaults.pathVariables)
+            pathProperties.putAll(mps.pathVariables)
 
             valueProperties.put("version", providers.provider { project.version.toString() })
-            classpath.convention(mpsDefaults.antClasspath)
+            classpath.convention(mps.antClasspath)
         }
     }
 }

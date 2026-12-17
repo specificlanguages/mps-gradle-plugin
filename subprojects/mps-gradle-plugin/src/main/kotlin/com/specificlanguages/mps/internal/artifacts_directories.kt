@@ -60,7 +60,7 @@ internal fun configureArtifactsDirectories(
     val otherProjectsArtifacts = libraries.gradleProjectDependencyArtifactsDirectories
 
     val librariesArtifacts =
-        libraries.libraryDirectory.map { directory ->
+        libraries.externalLibrariesDirectory.map { directory ->
             directory.asFile.listFiles()?.filter { it.isDirectory }.orEmpty()
         }
 
@@ -97,8 +97,8 @@ private fun transitiveDependencies(build: MpsBuild): Set<MainBuild> {
  *
  * `ConfigurationVariant.artifact(...)` would create and configure the artifact for us, but it adds the artifact
  * immediately, so it would have to be called once [MainBuild.published] is known. That is not the case in
- * `mpsBuilds.all { ... }`: `create(name) { ... }` adds a build to the container before running its configuration block.
- * Implementing [PublishArtifact] lets [registerArtifactDirectoriesVariant] add the artifacts lazily through
+ * `mps.builds.all { ... }`: `create(name) { ... }` adds a build to the container before running its configuration
+ * block. Implementing [PublishArtifact] lets [registerArtifactDirectoriesVariant] add the artifacts lazily through
  * `addAllLater`. Gradle's own plugins use the internal `LazyPublishArtifact` class for the same purpose.
  */
 private class MainBuildArtifactsDirectory(private val build: MainBuild) : PublishArtifact {

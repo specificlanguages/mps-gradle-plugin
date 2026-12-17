@@ -32,7 +32,7 @@ class ConfigurationCacheTest {
                     id("com.specificlanguages.mps")
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main")
                 }
                 """
@@ -119,7 +119,7 @@ class ConfigurationCacheTest {
                     id("com.specificlanguages.mps")
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("solutions/build/build.msd")
                         antBuildScript = layout.projectDirectory.file("build.xml")
@@ -146,12 +146,12 @@ class ConfigurationCacheTest {
                     mpsMakeWorker(files())
                 }
 
-                mpsDefaults {
+                mps {
                     mpsHome = layout.projectDirectory.dir("fake-mps")
                     javaLauncher = javaToolchains.launcherFor { }
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("solutions/build/build.msd")
                         antBuildScript = layout.projectDirectory.file("build.xml")
@@ -307,7 +307,7 @@ class ConfigurationCacheTest {
         makeModulesSeparately: Boolean,
     ) {
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "generate-test"""")
-        val optInBlock = if (makeModulesSeparately) "\nmpsDefaults { makeModulesSeparately() }" else ""
+        val optInBlock = if (makeModulesSeparately) "\nmps { makeModulesSeparately() }" else ""
         projectDir
             .resolve("build.gradle.kts")
             .writeText(
@@ -324,12 +324,12 @@ class ConfigurationCacheTest {
                     mpsMakeWorker(files())
                 }
 
-                mpsDefaults {
+                mps {
                     mpsHome = layout.projectDirectory.dir("fake-mps")
                     javaLauncher = javaToolchains.launcherFor { }
                 }
 
-                mpsBuilds {
+                mps.builds {
                     val main = create<MainBuild>("main") {
                         buildSolutionDescriptor = file("$buildSolutionDescriptor")
                         antBuildScript = layout.projectDirectory.file("main.xml")
@@ -391,12 +391,12 @@ class ConfigurationCacheTest {
                     mpsMakeWorker(files())
                 }
 
-                mpsDefaults {
+                mps {
                     mpsHome = layout.projectDirectory.dir("fake-mps")
                     javaLauncher = javaToolchains.launcherFor { }
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor =
                             file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
@@ -405,7 +405,7 @@ class ConfigurationCacheTest {
                     }
                 }
 
-                mpsDefaults { makeModulesSeparately() }
+                mps { makeModulesSeparately() }
                 """
                     .trimIndent()
             )

@@ -117,8 +117,8 @@ class MultiProjectBuildTest {
         TEST_PROJECTS_DIR.copyRecursively(workDir)
         val rootDir = workDir.resolve("multi-project")
         writeGradleProperties(rootDir)
-        workDir.resolve("mps-json/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
-        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+        workDir.resolve("mps-json/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
+        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
         val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
         assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
@@ -202,13 +202,13 @@ class MultiProjectBuildTest {
             .appendText(
                 "\n" +
                     """
-                    mpsBuilds.named<com.specificlanguages.mps.MainBuild>("main") { published = false }
-                    mpsDefaults.makeModulesSeparately()
+                    mps.builds.named<com.specificlanguages.mps.MainBuild>("main") { published = false }
+                    mps.makeModulesSeparately()
                     """
                         .trimIndent() +
                     "\n"
             )
-        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
         val exporterLangDescriptor =
             workDir.resolve(
                 "mps-to-json-exporter/languages/com.specificlanguages.model2json/com.specificlanguages.model2json.mpl"
@@ -250,7 +250,7 @@ class MultiProjectBuildTest {
         TEST_PROJECTS_DIR.copyRecursively(workDir)
         val rootDir = workDir.resolve("multi-project")
         writeGradleProperties(rootDir)
-        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmpsDefaults.makeModulesSeparately()\n")
+        workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
         // mps-json is not opted in and packages com.specificlanguages.json.build inside its IDEA plugin,
         // so opted-in generateBuildScripts loads it from mps-json's artifacts directory without loading

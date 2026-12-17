@@ -4,9 +4,9 @@ import java.io.File
 import java.util.Properties
 
 /**
- * The `mps-json` test project with `mpsDefaults.makeModulesSeparately()`, made by the MPS that its build script
- * declares, from the MPS platform cache of the plugin's own build. Its make tasks are
- * `make_com.specificlanguages.json`, `make_com.specificlanguages.json.build.common` and `generateBuildScripts`.
+ * The `mps-json` test project with `mps.makeModulesSeparately()`, made by the MPS that its build script declares, from
+ * the MPS platform cache of the plugin's own build. Its make tasks are `make_com.specificlanguages.json`,
+ * `make_com.specificlanguages.json.build.common` and `generateBuildScripts`.
  */
 internal object MpsJsonFixture : ScenarioMpsProject {
     const val LANGUAGE = "com.specificlanguages.json"
@@ -28,7 +28,7 @@ internal object MpsJsonFixture : ScenarioMpsProject {
             properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = cacheRoot.absolutePath
             properties.store(it, null)
         }
-        projectDir.resolve("build.gradle.kts").appendText("\nmpsDefaults { makeModulesSeparately() }\n")
+        projectDir.resolve("build.gradle.kts").appendText("\nmps { makeModulesSeparately() }\n")
     }
 
     override fun writeTo(projectDir: File, buildCache: File) {

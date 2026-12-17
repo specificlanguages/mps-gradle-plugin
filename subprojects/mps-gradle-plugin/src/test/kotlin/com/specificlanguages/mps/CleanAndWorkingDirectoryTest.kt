@@ -36,7 +36,7 @@ class CleanAndWorkingDirectoryTest {
                 id("com.specificlanguages.mps")
             }
 
-            mpsBuilds {
+            mps.builds {
                 create<MainBuild>("main") {
                     mpsProjectDirectory = layout.projectDirectory.dir("$mpsProjectDirectory")
                 }

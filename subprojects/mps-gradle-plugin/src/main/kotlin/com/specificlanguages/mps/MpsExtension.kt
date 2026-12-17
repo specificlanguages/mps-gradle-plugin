@@ -2,23 +2,30 @@ package com.specificlanguages.mps
 
 import java.io.File
 import javax.inject.Inject
+import org.gradle.api.Action
 import org.gradle.api.GradleException
+import org.gradle.api.Incubating
+import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.jvm.toolchain.JavaLauncher
 
-/** MPS defaults, registered with the project as an extension named `mps`. */
-interface MpsDefaultsExtension {
-    /** The home directory of MPS. Defaults to the single directory in the `mpsHome` configuration. */
+/** Configuration and builds of MPS in this Gradle project, registered as the `mps` extension. */
+interface MpsExtension {
+    /** The home directory of MPS. Defaults to the MPS distribution extracted from the `mps` configuration. */
     val mpsHome: DirectoryProperty
 
-    /** The library directory into which the external libraries are extracted. Defaults to `$buildDir/dependencies`. */
-    val mpsLibrariesDirectory: DirectoryProperty
+    /**
+     * The external libraries directory into which external libraries are extracted. Defaults to
+     * `$buildDir/dependencies`.
+     */
+    val externalLibrariesDirectory: DirectoryProperty
 
     /**
-     * The Java executable that [RunAnt] will use by default to run Ant. By default, the launcher provided by the
+     * The Java executable that [RunAnt] and [MakeTask] will use by default. By default, the launcher provided by the
      * `jbr-toolchain` plugin will be used.
      */
     val javaLauncher: Property<JavaLauncher>
@@ -29,6 +36,18 @@ interface MpsDefaultsExtension {
     /** Ant classpath to use for [RunAnt]. The default is `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`. */
     val antClasspath: ConfigurableFileCollection
 
+    /** The MPS builds of this Gradle project. */
+    val builds: PolymorphicDomainObjectContainer<MpsBuild>
+
+    /** Configures the [builds] container. */
+    fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>)
+
+    /** External JAR or resource dependencies bundled into the source tree. */
+    val bundledDependencies: NamedDomainObjectContainer<BundledDependency>
+
+    /** Configures the [bundledDependencies] container. */
+    fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>)
+
     /**
      * Replaces the Ant `generate` step of the main and test builds of this project with one task per MPS module (or
      * module cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a long-lived
@@ -38,12 +57,21 @@ interface MpsDefaultsExtension {
      * Call it after all [MpsBuild]s of the project have been created; afterwards no further builds can be created. It
      * reads the build models and module descriptors of the builds when it is called.
      */
-    fun makeModulesSeparately()
+    @Incubating fun makeModulesSeparately()
 }
 
-internal abstract class DefaultMpsDefaultsExtension
+internal abstract class DefaultMpsExtension
 @Inject
-constructor(private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn) : MpsDefaultsExtension {
+constructor(
+    override val builds: PolymorphicDomainObjectContainer<MpsBuild>,
+    override val bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
+    private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
+) : MpsExtension {
+    override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)
+
+    override fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>) =
+        action.execute(bundledDependencies)
+
     override fun makeModulesSeparately() = makeModulesSeparatelyOptIn.request()
 }
 
@@ -55,7 +83,7 @@ internal class MakeModulesSeparatelyOptIn {
     private val actions = mutableListOf<() -> Unit>()
 
     fun request() {
-        if (requested) throw GradleException("mpsDefaults.makeModulesSeparately() was already called.")
+        if (requested) throw GradleException("mps.makeModulesSeparately() was already called.")
         requested = true
         actions.forEach { it() }
     }

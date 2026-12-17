@@ -238,7 +238,7 @@ class ParallelMakeWorkersTest {
             workerJar = probeWorkerJar,
             extraTasks =
                 """
-                mpsDefaults.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
+                mps.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
                 $extraConfig
                 """
                     .trimIndent(),

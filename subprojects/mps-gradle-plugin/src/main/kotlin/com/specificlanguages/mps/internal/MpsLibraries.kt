@@ -1,7 +1,7 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
-import com.specificlanguages.mps.MpsDefaultsExtension
+import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.modelparser.ModuleId
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -24,8 +24,8 @@ import org.gradle.kotlin.dsl.assign
 /**
  * The dependencies that the `api`, `testImplementation` and `embedded` dependency scopes of a Gradle project declare,
  * resolved together through the `mpsLibraries` configuration: external libraries, which the `resolveMpsLibraries` task
- * extracts into the library directory, and Gradle project dependencies. Also the `setup` task, which prepares them and
- * the bundled dependencies so that the Gradle project can be opened in MPS.
+ * extracts into the external libraries directory, and Gradle project dependencies. Also the `setup` task, which
+ * prepares them and the bundled dependencies so that the Gradle project can be opened in MPS.
  */
 internal class MpsLibraries(
     /** The `api` dependency scope, whose dependencies are visible to the consumers of the Gradle project. */
@@ -35,14 +35,14 @@ internal class MpsLibraries(
     private val exportedMpsLibrariesConfiguration: NamedDomainObjectProvider<ResolvableConfiguration>,
     /** The `setup` task, which sets up the Gradle project and those it depends on to be opened in MPS. */
     val setupTask: TaskProvider<Task>,
-    /** The `resolveMpsLibraries` task, which extracts the external libraries into the library directory. */
+    /** The `resolveMpsLibraries` task, which extracts the external libraries into the external libraries directory. */
     val resolveTask: TaskProvider<Sync>,
 ) {
     private val moduleOutputViews = ConcurrentHashMap<ModuleId, Provider<FileCollection>>()
     private val exportedModuleOutputViews = ConcurrentHashMap<ModuleId, Provider<FileCollection>>()
 
-    /** The library directory, into which `resolveMpsLibraries` extracts the external libraries. */
-    val libraryDirectory: Provider<Directory>
+    /** The external libraries directory, into which `resolveMpsLibraries` extracts the external libraries. */
+    val externalLibrariesDirectory: Provider<Directory>
         get() = resolveTask.flatMap { it.destinationDirectory }
 
     /** The artifacts directories of the published main builds of the Gradle project dependencies. */
@@ -141,12 +141,9 @@ internal class MpsLibraries(
 /**
  * Registers the dependency scopes, the `mpsLibraries` configuration and the `resolveMpsLibraries` and `setup` tasks of
  * the Gradle project. The `setup` task also runs `setup` of the Gradle project dependencies and resolves
- * [bundledDependencies].
+ * [MpsExtension.bundledDependencies] of [mps].
  */
-internal fun Project.registerMpsLibraries(
-    mpsDefaults: MpsDefaultsExtension,
-    bundledDependencies: Collection<BundledDependency>,
-): MpsLibraries {
+internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
     val api = configurations.dependencyScope(ConfigurationNames.API)
     val testImplementation =
         configurations.dependencyScope(ConfigurationNames.TEST_IMPLEMENTATION) {
@@ -172,17 +169,16 @@ internal fun Project.registerMpsLibraries(
         tasks.register("resolveMpsLibraries", Sync::class.java) {
             // Gradle project dependencies are skipped: setup expects their sources to be found through project library
             // entries, and the Ant tasks use their artifacts directories directly (see configureArtifactsDirectories),
-            // so
-            // they don't need to be zipped and unzipped.
+            // so they don't need to be zipped and unzipped.
             val externalLibraries = mpsLibraries.map { cfg ->
                 cfg.incoming.artifactView { componentFilter { it !is ProjectComponentIdentifier } }.files
             }
             dependsOn(externalLibraries)
             from(externalLibraries.map { files -> files.map(project::zipTree) })
 
-            into(mpsDefaults.mpsLibrariesDirectory)
-            // Without external libraries, the library directory is still created, empty: make tasks pass it to the make
-            // worker as an artifact root, and MPS fails to start if an artifact root does not exist.
+            into(mps.externalLibrariesDirectory)
+            // Without external libraries, the external libraries directory is still created, empty: make tasks pass it
+            // to the make worker as an artifact root, and MPS fails to start if an artifact root does not exist.
             skipWhenSourceIsEmpty = false
             group = "build setup"
             description = "Downloads and extracts all external MPS libraries."
@@ -191,7 +187,7 @@ internal fun Project.registerMpsLibraries(
     val setupTask =
         tasks.register("setup") {
             dependsOn(resolveTask)
-            dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
+            dependsOn(Callable { mps.bundledDependencies.map(BundledDependency::resolveTask) })
             dependsOn(
                 Callable {
                     dependencyScopes

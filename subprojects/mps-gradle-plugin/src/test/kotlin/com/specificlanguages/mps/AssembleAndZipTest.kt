@@ -28,7 +28,7 @@ class AssembleAndZipTest {
                 """
                 version = "1.0"
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("main.msd")
                         antBuildScript = layout.projectDirectory.file("main.xml")
@@ -91,7 +91,7 @@ class AssembleAndZipTest {
                 """
                 version = "1.0"
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("sandboxes") {
                         published = false
                         buildSolutionDescriptor = file("sandboxes.msd")

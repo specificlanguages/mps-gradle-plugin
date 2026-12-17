@@ -487,7 +487,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                 .filter { it.bundledJar != null }
                 .joinToString("\n") { sol ->
                     """
-                    bundledDependencies {
+                    mps.bundledDependencies {
                         create("${sol.name}Deps") {
                             destinationDir = layout.projectDirectory.dir("${sol.name}/lib")
                             dependency(files("bundled/${sol.bundledJar}"))
@@ -540,12 +540,12 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                     ${deps.joinToString("\n                    ")}
                 }
 
-                mpsDefaults {
+                mps {
                     mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
                     javaLauncher = javaToolchains.launcherFor { }
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("${buildSolution.relativeTo(dir).invariantSeparatorsPath}")
                         antBuildScript = layout.projectDirectory.file("main.xml")
@@ -555,7 +555,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
                 }
 
                 $bundled
-                ${if (spec.optedIn) "mpsDefaults.makeModulesSeparately()" else ""}
+                ${if (spec.optedIn) "mps.makeModulesSeparately()" else ""}
                 $legacyOverrides
                 """
                     .trimIndent()

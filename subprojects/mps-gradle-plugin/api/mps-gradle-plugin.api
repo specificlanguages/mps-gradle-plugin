@@ -70,11 +70,15 @@ public abstract class com/specificlanguages/mps/MpsBuild : org/gradle/api/Named 
 	public abstract fun getMpsProjectDirectory ()Lorg/gradle/api/file/DirectoryProperty;
 }
 
-public abstract interface class com/specificlanguages/mps/MpsDefaultsExtension {
+public abstract interface class com/specificlanguages/mps/MpsExtension {
+	public abstract fun builds (Lorg/gradle/api/Action;)V
+	public abstract fun bundledDependencies (Lorg/gradle/api/Action;)V
 	public abstract fun getAntClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getBuilds ()Lorg/gradle/api/PolymorphicDomainObjectContainer;
+	public abstract fun getBundledDependencies ()Lorg/gradle/api/NamedDomainObjectContainer;
+	public abstract fun getExternalLibrariesDirectory ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getJavaLauncher ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMpsHome ()Lorg/gradle/api/file/DirectoryProperty;
-	public abstract fun getMpsLibrariesDirectory ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getPathVariables ()Lorg/gradle/api/provider/MapProperty;
 	public abstract fun makeModulesSeparately ()V
 }

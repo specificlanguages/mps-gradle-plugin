@@ -6,7 +6,7 @@ import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MakeTask
 import com.specificlanguages.mps.MpsBuild
-import com.specificlanguages.mps.MpsDefaultsExtension
+import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.isModuleDescriptor
@@ -31,31 +31,29 @@ internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
 /**
  * Registers the make tasks of the Gradle project: `generateBuildScripts`, which makes the build solutions of the MPS
  * builds and so generates the Ant build scripts that their Ant tasks run, and, once the Gradle project opts in with
- * [MpsDefaultsExtension.makeModulesSeparately], the module cycle make tasks of the MPS builds, which `generate<Name>`
- * then depends on instead of `antGenerate<Name>`. The make tasks and their files come from [plan]. Every make task
- * loads the external [libraries] and uses the MPS of [mpsDefaults], which [mpsDistribution] identifies.
+ * [MpsExtension.makeModulesSeparately], the module cycle make tasks of the MPS builds, which `generate<Name>` then
+ * depends on instead of `antGenerate<Name>`. The make tasks and their files come from [plan]. Every make task loads the
+ * external [libraries] and uses the MPS of [mps], which [mpsDistribution] identifies.
  *
  * Returns the provider of the `generateBuildScripts` task.
  */
 internal fun Project.configureMakeTasks(
-    mpsBuilds: DomainObjectCollection<MpsBuild>,
     plan: Provider<MakeTaskPlan>,
-    mpsDefaults: MpsDefaultsExtension,
+    mps: MpsExtension,
     optIn: MakeModulesSeparatelyOptIn,
     libraries: MpsLibraries,
-    bundledDependencies: Collection<BundledDependency>,
     mpsDistribution: FileCollection,
 ): TaskProvider<MakeBuildSolutions> {
-    configureMakeTaskDefaults(mpsDefaults, libraries)
+    configureMakeTaskDefaults(mps, libraries)
     val externalViews = ExternalModuleViews(libraries)
-    val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mpsBuilds, optIn, libraries, plan, externalViews)
+    val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mps.builds, optIn, libraries, plan, externalViews)
     configureModuleCycleMakeTasks(
-        mpsBuilds,
+        mps.builds,
         optIn,
         libraries,
         plan,
         generateBuildScriptsTask,
-        bundledDependencies,
+        mps.bundledDependencies,
         externalViews,
     )
     optIn.whenRequested {
@@ -72,7 +70,7 @@ internal fun Project.configureMakeTasks(
     return generateBuildScriptsTask
 }
 
-private fun Project.configureMakeTaskDefaults(mpsDefaults: MpsDefaultsExtension, libraries: MpsLibraries) {
+private fun Project.configureMakeTaskDefaults(mps: MpsExtension, libraries: MpsLibraries) {
     val mpsMakeWorkerConfiguration =
         configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
             isCanBeConsumed = false
@@ -87,12 +85,13 @@ private fun Project.configureMakeTaskDefaults(mpsDefaults: MpsDefaultsExtension,
     tasks.withType(MakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
         usesService(makeWorkerSlot)
-        mpsHome.set(mpsDefaults.mpsHome)
-        // The library directory is one artifact root, which the make worker searches recursively for modules.
-        artifactRoots.from(libraries.libraryDirectory)
-        pathVariables.set(mpsDefaults.pathVariables)
+        mpsHome.set(mps.mpsHome)
+        // The external libraries directory is one artifact root, which the make worker searches recursively for
+        // modules.
+        artifactRoots.from(libraries.externalLibrariesDirectory)
+        pathVariables.set(mps.pathVariables)
         workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
-        javaLauncher.convention(mpsDefaults.javaLauncher)
+        javaLauncher.convention(mps.javaLauncher)
         maxHeapSize.convention("2g")
         workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
     }
@@ -134,7 +133,7 @@ private fun Project.registerGenerateBuildScriptsTask(
                 },
             )
             if (!optIn.requested) {
-                doNotTrackState("The Ant build scripts are declared only after mpsDefaults.makeModulesSeparately()")
+                doNotTrackState("The Ant build scripts are declared only after mps.makeModulesSeparately()")
             }
             outputDirectories.from(files.map { it.outputDirectories })
         }
@@ -148,8 +147,8 @@ private fun Project.registerGenerateBuildScriptsTask(
 
 /**
  * Registers the module cycle make tasks of the MPS builds once the Gradle project opts in with
- * [MpsDefaultsExtension.makeModulesSeparately], declares the Ant build scripts and source inputs of
- * `generateBuildScripts`, and makes `generate<Name>` depend on the make tasks instead of on `antGenerate<Name>`.
+ * [MpsExtension.makeModulesSeparately], declares the Ant build scripts and source inputs of `generateBuildScripts`, and
+ * makes `generate<Name>` depend on the make tasks instead of on `antGenerate<Name>`.
  */
 private fun Project.configureModuleCycleMakeTasks(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
@@ -163,9 +162,7 @@ private fun Project.configureModuleCycleMakeTasks(
     var makeTasksByBuild = emptyMap<String, List<TaskProvider<MakeModuleCycle>>>()
     optIn.whenRequested {
         mpsBuilds.whenObjectAdded {
-            throw GradleException(
-                "MPS build $name cannot be created after mpsDefaults.makeModulesSeparately() was called."
-            )
+            throw GradleException("MPS build $name cannot be created after mps.makeModulesSeparately() was called.")
         }
         makeTasksByBuild =
             registerMakeTasks(

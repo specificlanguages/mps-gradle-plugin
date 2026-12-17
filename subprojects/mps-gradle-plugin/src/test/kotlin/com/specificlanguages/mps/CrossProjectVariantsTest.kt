@@ -43,9 +43,9 @@ class CrossProjectVariantsTest {
                     id("com.specificlanguages.mps")
                 }
 
-                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+                mps.mpsHome = layout.projectDirectory.dir("fake-mps")
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("cLibs") {
                         buildSolutionDescriptor = file("c.msd")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/cLibs")
@@ -69,14 +69,14 @@ class CrossProjectVariantsTest {
                     id("com.specificlanguages.mps")
                 }
 
-                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+                mps.mpsHome = layout.projectDirectory.dir("fake-mps")
 
                 dependencies {
                     api(project(":b"))
                     api(project(":c"))
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("${aBuild.relativeTo(projectDir.resolve("a")).invariantSeparatorsPath}")
                         antBuildScript = file("main.xml")
@@ -84,7 +84,7 @@ class CrossProjectVariantsTest {
                     }
                 }
 
-                mpsDefaults.makeModulesSeparately()
+                mps.makeModulesSeparately()
 
                 tasks.register("printMakeInputs") {
                     val makeApp = tasks.named<MakeModuleCycle>("make_app")
@@ -438,17 +438,17 @@ internal fun gradleBuildScript(
 ): String {
     val workerDependency = if (useFakeWorker) """mpsMakeWorker(files("${workerJar.invariantSeparatorsPath}"))""" else ""
     val combinedDependencies = listOfNotNull(workerDependency.ifEmpty { null }, dependencies.ifEmpty { null })
-    val mpsDefaultsBlock =
+    val mpsBlock =
         if (useFakeWorker) {
             """
-            mpsDefaults {
+            mps {
                 mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
                 javaLauncher = javaToolchains.launcherFor { }
             }
             """
                 .trimIndent()
         } else {
-            """mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")"""
+            """mps.mpsHome = layout.projectDirectory.dir("fake-mps")"""
         }
     return """
     import com.specificlanguages.mps.MainBuild
@@ -458,12 +458,12 @@ internal fun gradleBuildScript(
         id("com.specificlanguages.mps")
     }
 
-    $mpsDefaultsBlock
+    $mpsBlock
 
     $preDependencies
     ${if (combinedDependencies.isEmpty()) "" else "dependencies {\n    ${combinedDependencies.joinToString("\n    ")}\n}"}
 
-    mpsBuilds {
+    mps.builds {
         create<MainBuild>("$buildName") {
             buildSolutionDescriptor = file("$buildSolutionPath")
             antBuildScript = file("$buildName.xml")
@@ -471,7 +471,7 @@ internal fun gradleBuildScript(
         }
     }
 
-    ${if (optIn) "mpsDefaults.makeModulesSeparately()" else ""}
+    ${if (optIn) "mps.makeModulesSeparately()" else ""}
     $extraTasks
     """
         .trimIndent()

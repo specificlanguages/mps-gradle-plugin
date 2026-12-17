@@ -5,8 +5,8 @@ import java.io.File
 private const val ANT_VERSION = "1.10.15"
 
 /**
- * Gradle build-script snippet that resolves real Ant from Maven Central and wires `mpsDefaults.antClasspath` and
- * `mpsDefaults.javaLauncher` (requiring `java-base` to be applied).
+ * Gradle build-script snippet that resolves real Ant from Maven Central and wires `mps.antClasspath` and
+ * `mps.javaLauncher` (requiring `java-base` to be applied).
  */
 internal fun antClasspathBuildScript(mpsHomeLine: String = ""): String {
     val mpsHome = if (mpsHomeLine.isEmpty()) "" else "$mpsHomeLine\n        "
@@ -18,7 +18,7 @@ internal fun antClasspathBuildScript(mpsHomeLine: String = ""): String {
             antLibraries("org.apache.ant:ant:$ANT_VERSION")
         }
 
-        mpsDefaults {
+        mps {
             ${mpsHome}javaLauncher = the<JavaToolchainService>().launcherFor { }
             antClasspath.from(antLibraries)
         }

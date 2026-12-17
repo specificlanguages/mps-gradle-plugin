@@ -46,7 +46,7 @@ class ProjectDependenciesTest {
             }
 
             // Avoids resolving MPS to compute the dependencies of RunAnt tasks.
-            mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+            mps.mpsHome = layout.projectDirectory.dir("fake-mps")
         """
                 .trimIndent()
 
@@ -67,7 +67,7 @@ class ProjectDependenciesTest {
                     api("com.example:ext:1.0@zip")
                 }
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("b.msd")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/bLibs")
@@ -95,7 +95,7 @@ class ProjectDependenciesTest {
                     api(project(":b"))
                 }
 
-                mpsBuilds {
+                mps.builds {
                     val base = create<MainBuild>("base") {
                         buildSolutionDescriptor = file("a.msd")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/base")
@@ -136,16 +136,16 @@ class ProjectDependenciesTest {
     }
 
     @Test
-    fun `setup leaves an empty library directory once the last external library is removed`() {
+    fun `setup leaves an empty external libraries directory once the last external library is removed`() {
         runner(":a:setup").build()
         val b = projectDir.resolve("b/build.gradle.kts")
         b.writeText(b.readText().replace("api(\"com.example:ext:1.0@zip\")", ""))
 
         runner(":a:setup").build()
 
-        val libraryDirectory = projectDir.resolve("a/build/dependencies")
-        assertTrue(libraryDirectory.isDirectory, "the library directory should exist")
-        assertThat(libraryDirectory.list()!!.toList(), empty())
+        val externalLibrariesDirectory = projectDir.resolve("a/build/dependencies")
+        assertTrue(externalLibrariesDirectory.isDirectory, "the external libraries directory should exist")
+        assertThat(externalLibrariesDirectory.list()!!.toList(), empty())
     }
 
     @Test
@@ -198,9 +198,9 @@ class ProjectDependenciesTest {
                 }
 
                 version = "1.0"
-                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+                mps.mpsHome = layout.projectDirectory.dir("fake-mps")
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
                         antBuildScript = file("bLibs.xml")
@@ -208,7 +208,7 @@ class ProjectDependenciesTest {
                     }
                 }
 
-                mpsDefaults.makeModulesSeparately()
+                mps.makeModulesSeparately()
 
                 configure<PublishingExtension> {
                     publications {
@@ -249,9 +249,9 @@ class ProjectDependenciesTest {
                 }
 
                 version = "1.0"
-                mpsDefaults.mpsHome = layout.projectDirectory.dir("fake-mps")
+                mps.mpsHome = layout.projectDirectory.dir("fake-mps")
 
-                mpsBuilds {
+                mps.builds {
                     create<MainBuild>("bLibs") {
                         buildSolutionDescriptor = file("${buildSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath}")
                         antBuildScript = file("bLibs.xml")
@@ -259,7 +259,7 @@ class ProjectDependenciesTest {
                     }
                 }
 
-                mpsDefaults.makeModulesSeparately()
+                mps.makeModulesSeparately()
                 """
                     .trimIndent()
             )
@@ -397,7 +397,7 @@ class ProjectDependenciesTest {
             .appendText(
                 """
 
-                mpsBuilds.create<MainBuild>("bSandboxes") {
+                mps.builds.create<MainBuild>("bSandboxes") {
                     published = false
                     buildSolutionDescriptor = file("bSandboxes.msd")
                     artifactsDirectory = layout.buildDirectory.dir("artifacts/bSandboxes")
@@ -525,7 +525,7 @@ class ProjectDependenciesTest {
 
                 apply(plugin = "java-base")
 
-                mpsDefaults.javaLauncher = the<JavaToolchainService>().launcherFor { }
+                mps.javaLauncher = the<JavaToolchainService>().launcherFor { }
 
                 // Replaces the default project-loader, which the test repository does not have.
                 dependencies { "mpsMakeWorker"(files()) }
@@ -545,9 +545,12 @@ class ProjectDependenciesTest {
 
         val lines = runner(":a:generateBuildScripts", "--configuration-cache").build().output.lines()
 
-        val libraryDirectory = projectDir.canonicalFile.resolve("a/build/dependencies")
-        assertThat(lines, hasItem("artifact roots: ${libraryDirectory.path}"))
-        assertThat(lines, hasItem("artifact root contents: ${libraryDirectory.resolve("ext/marker.txt").path}"))
+        val externalLibrariesDirectory = projectDir.canonicalFile.resolve("a/build/dependencies")
+        assertThat(lines, hasItem("artifact roots: ${externalLibrariesDirectory.path}"))
+        assertThat(
+            lines,
+            hasItem("artifact root contents: ${externalLibrariesDirectory.resolve("ext/marker.txt").path}"),
+        )
     }
 
     @Test
@@ -556,8 +559,8 @@ class ProjectDependenciesTest {
             runEchoingGenerateMain(
                 listOf("artifacts.bLibs", "artifacts.ext"),
                 """
-                mpsDefaults.pathVariables.put("artifacts.bLibs", file("bLibsOverride"))
-                mpsDefaults.pathVariables.put("artifacts.ext", file("extOverride"))
+                mps.pathVariables.put("artifacts.bLibs", file("bLibsOverride"))
+                mps.pathVariables.put("artifacts.ext", file("extOverride"))
             """,
             )
 

@@ -17,10 +17,13 @@ dependencies {
 group = "com.specificlanguages.mps-json"
 version = "1.0.0-test"
 
-mpsBuilds {
-    create<MainBuild>("main") {
-        buildSolutionDescriptor = file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
-        antBuildScript = layout.projectDirectory.file("build.xml")
-        artifactsDirectory = layout.buildDirectory.dir("artifacts/com.specificlanguages.json")
+mps {
+    builds {
+        create<MainBuild>("main") {
+            buildSolutionDescriptor =
+                file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
+            antBuildScript = layout.projectDirectory.file("build.xml")
+            artifactsDirectory = layout.buildDirectory.dir("artifacts/com.specificlanguages.json")
+        }
     }
 }
