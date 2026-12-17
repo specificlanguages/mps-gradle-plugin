@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   later).
 - `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
   `artifacts.<directory name>` property. Only their paths are task inputs.
+- `mps.buildsFromBuildSolutions(...)` (experimental): reads the MPS build models of the given build solution descriptors
+  and populates `mps.builds` with `MainBuild` and `TestBuild` entries, their `mpsProjectDirectory`, `antBuildScript`,
+  `artifactsDirectory`, and `dependencies` between MPS builds of the same Gradle project, leaving `mps.builds` open for
+  overrides and manual builds.
 - `mps.makeModulesSeparately()` (experimental): makes the modules of the main and test builds in separate, cacheable
   tasks instead of running the Ant `generate` step, in the order in which MPS makes them. Generators are made by tasks
   of their own, and Gradle projects that make modules separately expose per-module variants (with transitive forwarding

@@ -159,6 +159,46 @@ project need to `api`.
 
 ## Describing MPS build scripts
 
+You can either derive `mps.builds` entries automatically from your **build solutions** or declare them manually.
+
+### Deriving builds from build solutions (experimental)
+
+```kotlin
+mps {
+    buildsFromBuildSolutions(
+        layout.projectDirectory.file("solutions/my.library.build/my.library.build.msd"),
+        layout.projectDirectory.file("solutions/my.tests.build/my.tests.build.msd"),
+    )
+
+    builds {
+        named<MainBuild>("my.sandboxes") {
+            published = false
+        }
+    }
+}
+```
+
+`buildsFromBuildSolutions(...)` reads the MPS build models of each given build solution descriptor (resolved as by
+`Project.files`) and creates one `MpsBuild` per `BuildProject` root under its verbatim `BuildProject.name`: a
+`TestBuild` if it applies the `jetbrains.mps.build.mps.tests` plugin, otherwise a `MainBuild`.
+
+For each derived build, the plugin configures conventions for:
+
+- `mpsProjectDirectory` – nearest ancestor directory of the build solution inside the Gradle settings directory
+  containing `.mps/` (leaving the default `layout.projectDirectory` if none exists),
+- `buildSolutionDescriptor` – the build solution descriptor passed in,
+- `antBuildScript` – the script location declared by the MPS build project (`fileName`, defaulting to `build.xml`,
+  inside `scriptsDir` if set, else `internalBaseDirectory`),
+- `artifactsDirectory` – `build/artifacts/<BuildProject.name>`,
+- `dependencies` – `dependsOn` edges between MPS builds of the same Gradle project matching `BuildProjectDependency`
+  targets among the derived builds (external targets are ignored).
+
+Call `buildsFromBuildSolutions(...)` while `mps.builds` is empty and before `makeModulesSeparately()`. It works with and
+without `makeModulesSeparately()`, may be called before `mps.pathVariables` is configured, and leaves `mps.builds` open
+afterwards so you can adjust derived entries with `named(...)` or add manual builds.
+
+### Manual build configuration
+
 Example:
 
 ```kotlin
@@ -190,11 +230,12 @@ builds are represented by an object of class `MainBuild`, test builds are repres
 For each MPS build (`BuildProject` MPS root), specify:
 
 - `mpsProjectDirectory` – the MPS project directory (if different from the Gradle project directory).
-- `artifactsDirectory` – the directory where the build places (or should place) its artifacts. By default, this is
-  `build/artifacts/<BuildProject.name>`, where `BuildProject.name` is the name of the build project root node. However,
-  it has to be specified explicitly because the plugin does not read MPS build models. The name of the directory must
-  match the name of the build project because Ant build scripts that depend on this build find its artifacts by that
-  name. Ant property `build.layout` will be set to this directory when the corresponding Ant build script is executed.
+- `artifactsDirectory` – the directory where the MPS build places (or should place) its artifacts. It has to be
+  specified explicitly for manually configured builds (MPS's own default is `build/artifacts/<BuildProject.name>`, where
+  `BuildProject.name` is the name of the MPS build project root node; `buildsFromBuildSolutions(...)` sets this
+  convention automatically). The name of the directory must match the name of the MPS build project because Ant build
+  scripts that depend on this MPS build find its artifacts by that name. Ant property `build.layout` will be set to this
+  directory when the corresponding Ant build script is executed.
 - `buildSolutionDescriptor` – the path to the descriptor of the build solution (the `.msd` file).
 - `antBuildScript` – the path to the Ant build script generated from the MPS build project.
 
