@@ -62,23 +62,30 @@ available locally:
 
 - `./gradlew checkApiCompatibility` fails a module whose public API changed more than its version bump allows (a removed
   or changed declaration needs a major bump, a new one a minor bump), comparing the binary-compatibility-validator
-  `.api` dump against the module's last release.
+  `.api` dump against the module's last stable release.
 - `./gradlew checkReleaseVersions` additionally requires at least a patch bump for each changed module and every module
   that transitively depends on it through `api`, `implementation`, or `runtimeOnly` dependencies. It compares committed
-  files against each module's last release tag. Test sources (`src/test/`), test fixtures (`etc/test-projects/`),
-  Markdown documentation, and module build scripts are excluded. Lockfiles are compared using only their
-  `runtimeClasspath` entries, so test and `compileOnly` dependency changes do not require bumps. Other build-script-only
-  changes require a manually chosen version bump when appropriate.
+  files against each module's last stable release tag, and also rejects changes since an already-tagged prerelease until
+  the module returns to `-SNAPSHOT` (or bumps to a higher `-SNAPSHOT`). Test sources (`src/test/`), test fixtures
+  (`etc/test-projects/`), Markdown documentation, and module build scripts are excluded. Lockfiles are compared using
+  only their `runtimeClasspath` entries, so test and `compileOnly` dependency changes do not require bumps. Other
+  build-script-only changes require a manually chosen version bump when appropriate.
 
-Bump each changed module by the level its change needs and every module that depends on it by at least a patch;
-`checkApiCompatibility` and `checkReleaseVersions` enforce the minimum. Make the bump with the first change after a
-release, in the same pull request, and give it a `-SNAPSHOT` suffix (e.g. `1.2.1-SNAPSHOT`): the suffix marks the
-version as in development, and both `tagRelease` and `checkPublishedDependencies` refuse snapshot versions, so an
-unfinished module cannot be tagged or end up in a dependent's published POM. Raise the bump later in the cycle if a
-further change requires it. The suffix is removed by `prepareRelease` at release time and is never edited by hand; after
-a release the version rests at the released value until the next change. Describe user-visible changes in the module's
-`CHANGELOG.md` under `Unreleased`; a change to a bundled library goes into the changelog of each plugin that bundles it.
-`prepareRelease` lists dependency updates itself.
+Each module moves between three version kinds: **snapshot** (`3.0.0-SNAPSHOT`), **prerelease** (`3.0.0-pre.1`), and
+**stable release** (`3.0.0`). Bump each changed module by the level its change needs and every module that depends on it
+by at least a patch; `checkApiCompatibility` and `checkReleaseVersions` enforce the minimum. Make the bump with the
+first change after a stable release, in the same pull request, and give it a `-SNAPSHOT` suffix (e.g. `1.2.1-SNAPSHOT`):
+the suffix marks the version as in development, and both `tagRelease` and `checkPublishedDependencies` refuse snapshot
+versions, so an unfinished module cannot be tagged or end up in a dependent's published POM. Raise the bump later in the
+cycle if a further change requires it. Never combine a prerelease suffix with `-SNAPSHOT` (such as
+`3.0.0-pre.1-SNAPSHOT`); keep `<major>.<minor>.<patch>-SNAPSHOT` during development and pass `--prerelease=<id>` to
+`prepareRelease` when cutting a prerelease. After a stable release or prerelease, the version rests at the released
+value until the next change — on the first change after a prerelease, return it to `<major>.<minor>.<patch>-SNAPSHOT`
+(or a higher `-SNAPSHOT` bump). `prepareRelease` sets the published version (dropping `-SNAPSHOT` or applying
+`--prerelease=<id>`); the only manual edits to `gradle.properties` are bumps to `<major>.<minor>.<patch>-SNAPSHOT`.
+Describe user-visible changes in the module's `CHANGELOG.md` under `Unreleased`; a change to a bundled library goes into
+the changelog of each plugin that bundles it. `prepareRelease` lists dependency updates itself when preparing a stable
+release.
 
 ## Bundled libraries
 
