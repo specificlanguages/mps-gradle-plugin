@@ -1,7 +1,7 @@
 name: Publish
 
 # Publishes a single module to the Gradle Plugin Portal when its release tag (`<module>-<version>`, as created
-# by the module's `prepareRelease` task) is pushed.
+# by the module's `tagRelease` task) is pushed.
 on:
   push:
     tags: ['*-[0-9]*.[0-9]*.[0-9]*']
@@ -19,16 +19,36 @@ jobs:
         run: git fetch --tags --force
       - name: Parse module and version from tag
         id: tag
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG='${{ github.ref_name }}'
-          if [[ ! $TAG =~ ^(.+)-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            echo "::error::Tag '$TAG' does not match <module>-<major>.<minor>.<patch>" >&2
+          MODULE=""
+          VERSION=""
+          for dir in subprojects/*/; do
+            candidate="${dir#subprojects/}"
+            candidate="${candidate%/}"
+            if [[ "$TAG" == "$candidate-"* ]] && (( ${#candidate} > ${#MODULE} )); then
+              MODULE="$candidate"
+              VERSION="${TAG#"$candidate-"}"
+            fi
+          done
+          if [[ -z "$MODULE" ]]; then
+            echo "::error::Tag '$TAG' does not correspond to a module under subprojects/" >&2
             exit 1
           fi
-          MODULE="${BASH_REMATCH[1]}"
-          VERSION="${BASH_REMATCH[2]}"
-          if [[ ! -d "subprojects/$MODULE" ]]; then
-            echo "::error::Tag '$TAG' does not correspond to a module under subprojects/" >&2
+          # Keep in sync with PRERELEASE_IDENTIFIER_PATTERN in buildSrc/.../SemVer.kt.
+          PRERELEASE_ID='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+          VERSION_RE="^[0-9]+\.[0-9]+\.[0-9]+(-${PRERELEASE_ID}(\.${PRERELEASE_ID})*)?$"
+          if [[ ! "$VERSION" =~ $VERSION_RE ]]; then
+            echo "::error::Tag '$TAG' version '$VERSION' does not match <major>.<minor>.<patch>[-<prerelease>]" >&2
+            exit 1
+          fi
+          if [[ "$(printf '%s' "$VERSION" | tr '[:lower:]' '[:upper:]')" == *SNAPSHOT ]]; then
+            echo "::error::Tag '$TAG' is a SNAPSHOT version and cannot be published" >&2
+            exit 1
+          fi
+          if [[ ! -f "subprojects/$MODULE/gradle.properties" ]]; then
+            echo "::error::Module '$MODULE' has no gradle.properties and cannot be published" >&2
             exit 1
           fi
           DECLARED=$(sed -n 's/^version=//p' "subprojects/$MODULE/gradle.properties")
