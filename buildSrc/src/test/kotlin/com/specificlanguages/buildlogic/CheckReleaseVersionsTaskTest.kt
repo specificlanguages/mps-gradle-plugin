@@ -5,6 +5,7 @@ import java.nio.file.Files
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
@@ -29,30 +30,18 @@ class CheckReleaseVersionsTaskTest {
         if (it.name == "middle") it.copy(bundledPaths = listOf("subprojects/parser")) else it
     }
 
+    private val repo by lazy { GitTestRepo(temporaryFolder) }
+
     private fun git(vararg args: String) {
-        val process = ProcessBuilder("git", *args).directory(temporaryFolder).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { output }
+        repo.git(*args)
     }
 
-    private fun write(path: String, content: String) {
-        temporaryFolder.resolve(path).apply {
-            parentFile.mkdirs()
-            writeText(content)
-        }
-    }
+    private fun write(path: String, content: String) = repo.write(path, content)
 
-    private fun commit() {
-        git("add", ".")
-        git("commit", "-m", "Fixture")
-    }
+    private fun commit() = repo.commit()
 
     private fun releasedRepository(modules: List<ModuleInfo> = chain) {
-        git("init")
-        git("config", "user.name", "Test")
-        git("config", "user.email", "test@example.invalid")
-        git("config", "commit.gpgsign", "false")
-        git("config", "tag.gpgsign", "false")
+        repo.init()
         modules.forEach {
             write("${it.path}/src/main/example.txt", "source")
             write("${it.path}/gradle.lockfile", "example:dependency:1.0=runtimeClasspath\n")
@@ -220,5 +209,135 @@ class CheckReleaseVersionsTaskTest {
         write("subprojects/library/gradle.lockfile", "example:dependency:1.0=runtimeClasspath\n")
         commit()
         assertRequiredBumps(setOf("library", "middle", "consumer"))
+    }
+
+    @Test
+    fun `tagged prerelease passes at its tag commit`() {
+        releasedRepository()
+        write("subprojects/unrelated/src/main/example.txt", "changed")
+        commit()
+        git("tag", "unrelated-2.0.0-pre.1")
+
+        checkVersions(chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it })
+    }
+
+    @Test
+    fun `code change after a tagged prerelease fails until returned to snapshot`() {
+        releasedRepository()
+        write("subprojects/unrelated/src/main/example.txt", "preview")
+        commit()
+        git("tag", "unrelated-2.0.0-pre.1")
+
+        write("subprojects/unrelated/src/main/example.txt", "after preview")
+        commit()
+
+        val prereleaseModules = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it }
+        val message = assertThrows<GradleException> { checkVersions(prereleaseModules) }.message!!
+        assertTrue(message.contains("unrelated-2.0.0-pre.1"), message)
+        assertTrue(message.contains("2.0.0-SNAPSHOT"), message)
+
+        val snapshotModules = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-SNAPSHOT") else it }
+        checkVersions(snapshotModules)
+    }
+
+    @Test
+    fun `dependency code change after a dependent's tagged prerelease fails until dependent returns to snapshot`() {
+        releasedRepository()
+        write("subprojects/library/src/main/example.txt", "preview")
+        commit()
+        git("tag", "library-1.1.0-pre.1")
+        git("tag", "middle-1.1.0-pre.1")
+        git("tag", "consumer-1.1.0-pre.1")
+
+        write("subprojects/library/src/main/example.txt", "after preview")
+        commit()
+
+        // Suppose library moved back to SNAPSHOT, but middle and consumer stayed at their tagged prereleases.
+        val partialSnapshot = chain.map {
+            when (it.name) {
+                "library" -> it.copy(version = "1.1.0-SNAPSHOT")
+                "middle",
+                "consumer" -> it.copy(version = "1.1.0-pre.1")
+                else -> it
+            }
+        }
+        val message = assertThrows<GradleException> { checkVersions(partialSnapshot) }.message!!
+        assertTrue(message.contains("middle-1.1.0-pre.1"), message)
+        assertTrue(message.contains("consumer-1.1.0-pre.1"), message)
+
+        val allSnapshot = chain.map { if (it.name == "unrelated") it else it.copy(version = "1.1.0-SNAPSHOT") }
+        checkVersions(allSnapshot)
+    }
+
+    @Test
+    fun `bundled library source change after a tagged prerelease fails until returned to snapshot`() {
+        releasedRepository(bundlingChain)
+        write("subprojects/parser/src/main/example.txt", "preview")
+        commit()
+        git("tag", "middle-1.1.0-pre.1")
+        git("tag", "consumer-1.1.0-pre.1")
+
+        write("subprojects/parser/src/main/example.txt", "after preview")
+        commit()
+
+        val prereleaseModules = bundlingChain.map {
+            if (it.name == "middle" || it.name == "consumer") it.copy(version = "1.1.0-pre.1") else it
+        }
+        val message = assertThrows<GradleException> { checkVersions(prereleaseModules) }.message!!
+        assertTrue(message.contains("middle-1.1.0-pre.1"), message)
+        assertTrue(message.contains("consumer-1.1.0-pre.1"), message)
+    }
+
+    @Test
+    fun `promoting an upstream prerelease to stable does not fail a resting downstream prerelease`() {
+        releasedRepository()
+        write("subprojects/library/src/main/example.txt", "preview")
+        write("subprojects/library/gradle.properties", "version=1.1.0-pre.1\n")
+        write("subprojects/middle/gradle.properties", "version=1.1.0-pre.1\n")
+        write("subprojects/consumer/gradle.properties", "version=1.1.0-pre.1\n")
+        commit()
+        git("tag", "library-1.1.0-pre.1")
+        git("tag", "middle-1.1.0-pre.1")
+        git("tag", "consumer-1.1.0-pre.1")
+
+        // Upstream promotes 1.1.0-pre.1 -> 1.1.0 without changing source or runtime lockfile.
+        write("subprojects/library/gradle.properties", "version=1.1.0\n")
+        write("subprojects/library/CHANGELOG.md", "## 1.1.0\n\n- Release.\n")
+        commit()
+
+        val modules = chain.map {
+            when (it.name) {
+                "library" -> it.copy(version = "1.1.0")
+                "middle",
+                "consumer" -> it.copy(version = "1.1.0-pre.1")
+                else -> it
+            }
+        }
+        checkVersions(modules)
+    }
+
+    @Test
+    fun `runtime lockfile change after a tagged prerelease fails while compile-only change passes`() {
+        releasedRepository()
+        write("subprojects/unrelated/src/main/example.txt", "preview")
+        commit()
+        git("tag", "unrelated-2.0.0-pre.1")
+
+        val prereleaseModules = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it }
+
+        // Compile-only / test-only lockfile addition should pass.
+        write(
+            "subprojects/unrelated/gradle.lockfile",
+            "example:dependency:1.0=runtimeClasspath\nexample:optional:2.0=compileClasspath,testRuntimeClasspath\n",
+        )
+        commit()
+        checkVersions(prereleaseModules)
+
+        // Runtime lockfile change should fail until returned to SNAPSHOT.
+        write("subprojects/unrelated/gradle.lockfile", "example:dependency:1.1=runtimeClasspath\n")
+        commit()
+        val message = assertThrows<GradleException> { checkVersions(prereleaseModules) }.message!!
+        assertTrue(message.contains("unrelated-2.0.0-pre.1"), message)
+        assertTrue(message.contains("2.0.0-SNAPSHOT"), message)
     }
 }
