@@ -6,22 +6,26 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.options.Option
 import org.gradle.process.ExecOperations
 
 /**
- * Prepares the release of one module: drops the `-SNAPSHOT` suffix from the version in the module's
- * `gradle.properties`, renames the changelog's `Unreleased` section to the release version and commits both files. The
- * commit is meant to reach `main` through a pull request; because pull requests are rebase-merged (giving the commit a
- * new hash), the release tag is created separately by the `tagRelease` task once the commit is on `main`.
+ * Prepares the release of one module: sets the target version in the module's `gradle.properties`, and (for a stable
+ * release) updates the changelog's `Dependency updates` subsection and renames `Unreleased` to the release version,
+ * then commits the changed files. The commit is meant to reach `main` through a pull request; because pull requests are
+ * rebase-merged (giving the commit a new hash), the release tag is created separately by the `tagRelease` task once the
+ * commit is on `main`.
  *
- * Before the rename, the changelog's `Dependency updates` subsection is filled in with the changes since the module's
- * last release: new versions of `api`, `implementation` and `runtimeOnly` dependencies (for external ones, the version
- * locked for `runtimeClasspath`), and minor or major updates of the target Gradle version.
+ * When `--prerelease=<id>` is passed, prepares `<core>-<id>` (e.g. `3.0.0-pre.1`) and leaves `CHANGELOG.md` untouched
+ * so changes stay under `Unreleased` until the stable release. Without `--prerelease`, prepares the stable `<core>`
+ * release (dropping `-SNAPSHOT` or promoting directly from a resting prerelease).
  *
  * Files already in their release state are left alone, so a run that was aborted halfway can be repeated.
  */
@@ -30,6 +34,17 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
     @get:Internal abstract val moduleName: Property<String>
 
     @get:Internal abstract val currentVersion: Property<String>
+
+    @get:Option(
+        option = "prerelease",
+        description = "SemVer prerelease identifier (e.g. pre.1); leaves CHANGELOG.md unchanged.",
+    )
+    @get:Optional
+    @get:Internal
+    abstract val prerelease: Property<String>
+
+    /** Coordinates (`group:name:version`) of the module's project dependencies. */
+    @get:Internal abstract val dependencyCoordinates: ListProperty<String>
 
     @get:Internal abstract val changelogFile: RegularFileProperty
 
@@ -49,17 +64,53 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
     @TaskAction
     fun prepare() {
         val module = moduleName.get()
-        val version = currentVersion.get().removeSuffix("-SNAPSHOT")
+        val current = currentVersion.get()
+        val prereleaseId = prerelease.orNull
+        val core = coreVersion(current)
+
+        if (isSnapshotVersion(current)) {
+            if (!isStableReleaseVersion(stripSnapshotSuffix(current))) {
+                throw GradleException(
+                    "Unsupported snapshot version '$current' in gradle.properties; " +
+                        "use '$core-SNAPSHOT' and pass --prerelease=<id> to prepare a prerelease."
+                )
+            }
+        } else if (!isPublishableVersion(current)) {
+            throw GradleException(
+                "Unsupported version '$current' in gradle.properties; " +
+                    "expected '<major>.<minor>.<patch>-SNAPSHOT' or a SemVer release/prerelease version."
+            )
+        }
+
+        if (prereleaseId != null && !isValidPrereleaseIdentifier(prereleaseId)) {
+            throw GradleException(
+                "Invalid prerelease identifier '$prereleaseId'; " +
+                    "expected a SemVer 2.0.0 prerelease identifier (e.g. 'pre.1') and not ending in 'SNAPSHOT'."
+            )
+        }
+
+        val version = if (prereleaseId != null) "$core-$prereleaseId" else core
         val git = Git(execOperations, repositoryRoot.get().asFile)
         val tag = "$module-$version"
+
+        requirePrereleaseAboveStable(version, git.latestReleaseVersion(module), action = "prepare")
 
         if (git.tagExists(tag)) {
             throw GradleException("Tag '$tag' already exists; bump the version in gradle.properties first.")
         }
 
+        val incompatibleDeps = incompatibleReleaseDependencies(version, dependencyCoordinates.get())
+        if (incompatibleDeps.isNotEmpty()) {
+            throw GradleException(
+                "Cannot prepare release $version:\n" + incompatibleDeps.values.joinToString("\n") { "  - $it" }
+            )
+        }
+
         val changedFiles = mutableListOf<File>()
-        patchChangelog(changelogFile.get().asFile, version, dependencyUpdates(git, module))?.let {
-            changedFiles.add(it)
+        if (isStableReleaseVersion(version)) {
+            patchChangelog(changelogFile.get().asFile, version, dependencyUpdates(git, module))?.let {
+                changedFiles.add(it)
+            }
         }
         patchVersion(propertiesFile.get().asFile, version)?.let { changedFiles.add(it) }
 
@@ -133,7 +184,7 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
      */
     private fun patchChangelog(changelog: File, version: String, updates: List<DependencyUpdate>): File? {
         val text = changelog.readText()
-        val versionHeading = Regex("""^## ${Regex.escape(version)}[ \t]*$""", RegexOption.MULTILINE)
+        val versionHeading = versionHeadingRegex(version)
         val hasUnreleased = UNRELEASED_HEADING.containsMatchIn(text)
         return when {
             !hasUnreleased && versionHeading.containsMatchIn(text) -> null

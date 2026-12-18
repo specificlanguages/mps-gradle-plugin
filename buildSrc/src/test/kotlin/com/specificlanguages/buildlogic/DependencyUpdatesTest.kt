@@ -82,6 +82,17 @@ class DependencyUpdatesTest {
     }
 
     @Test
+    fun `updates a prerelease bullet version and keeps its text`() {
+        val changelog =
+            "$header\n## Unreleased\n\n### Dependency updates\n\n" +
+                "- lib 1.1.0-pre.1, enabling something.\n\n$previousRelease\n"
+        val expected =
+            "$header\n## Unreleased\n\n### Dependency updates\n\n" +
+                "- lib 1.1.0, enabling something.\n\n$previousRelease\n"
+        assertEquals(expected, addDependencyUpdates(changelog, listOf(DependencyUpdate("lib", "1.1.0"))))
+    }
+
+    @Test
     fun `reads versions from lockfiles, properties, and the wrapper`() {
         val lockfile =
             "# comment\na:b:1.0=compileClasspath,runtimeClasspath\nc:d:2.0=testRuntimeClasspath\n" +

@@ -33,11 +33,13 @@ abstract class TagReleaseTask @Inject constructor(private val execOperations: Ex
         val git = Git(execOperations, repositoryRoot.get().asFile)
         val tag = "$module-$version"
 
-        if (version.endsWith("-SNAPSHOT")) {
-            throw GradleException(
-                "'$module' is at snapshot version $version; run prepareRelease and merge its commit first."
-            )
-        }
+        requirePublishableVersion(
+            version,
+            snapshotMessage =
+                "'$module' is at snapshot version $version; run prepareRelease and merge its commit first.",
+            invalidPrefix = "'$module' has invalid release version",
+        )
+        requirePrereleaseAboveStable(version, git.latestReleaseVersion(module), action = "tag")
         if (git.tagExists(tag)) {
             throw GradleException("Tag '$tag' already exists; bump the version in gradle.properties first.")
         }
@@ -48,11 +50,13 @@ abstract class TagReleaseTask @Inject constructor(private val execOperations: Ex
                     "rebase-merged release commit."
             )
         }
-        val changelog = changelogFile.get().asFile
-        if (!changelog.readText().contains(Regex("""^## ${Regex.escape(version)}[ \t]*$""", RegexOption.MULTILINE))) {
-            throw GradleException(
-                "$changelog has no '$version' section; run prepareRelease and merge its commit first."
-            )
+        if (isStableReleaseVersion(version)) {
+            val changelog = changelogFile.get().asFile
+            if (!changelog.readText().contains(versionHeadingRegex(version))) {
+                throw GradleException(
+                    "$changelog has no '$version' section; run prepareRelease and merge its commit first."
+                )
+            }
         }
 
         git.createAnnotatedTag(tag, "$module $version")

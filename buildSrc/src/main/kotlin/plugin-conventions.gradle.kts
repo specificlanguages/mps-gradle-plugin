@@ -3,6 +3,7 @@ import com.specificlanguages.buildlogic.CheckPublishedDependenciesTask
 import com.specificlanguages.buildlogic.CheckSnapshotDependenciesTask
 import com.specificlanguages.buildlogic.PrepareReleaseTask
 import com.specificlanguages.buildlogic.TagReleaseTask
+import com.specificlanguages.buildlogic.stripSnapshotSuffix
 
 plugins {
     id("module-conventions")
@@ -49,14 +50,14 @@ val moduleVersionProvider = provider { project.version.toString() }
 // API is taken from the binary-compatibility-validator `.api` dump, compared against its last released version.
 tasks.register<ApiCompatibilityCheckTask>("checkApiCompatibility") {
     moduleName = project.name
-    targetVersion = moduleVersionProvider.map { it.removeSuffix("-SNAPSHOT") }
+    targetVersion = moduleVersionProvider.map(::stripSnapshotSuffix)
     currentApiFile.from(layout.projectDirectory.file("api/${project.name}.api"))
     apiFilePath = "subprojects/${project.name}/api/${project.name}.api"
     repositoryRoot = rootProject.layout.projectDirectory
 }
 
 // The version of a project dependency lands in the published POM as-is, so publishing must not proceed while
-// a dependency is at a snapshot version or at a release version that has not been published yet.
+// a dependency is at a snapshot version, at a prerelease version for a stable release, or not published yet.
 val projectDependencyCoordinates = provider {
     listOf("api", "implementation")
         .mapNotNull { configurations.findByName(it) }
@@ -74,7 +75,8 @@ val checkSnapshotDependencies =
 val checkPublishedDependencies =
     tasks.register<CheckPublishedDependenciesTask>("checkPublishedDependencies") {
         group = "verification"
-        description = "Checks that the published POM will not reference snapshot or unpublished dependencies."
+        description =
+            "Checks that the published POM will not reference snapshot, incompatible prerelease, or unpublished dependencies."
         moduleVersion = moduleVersionProvider
         dependencyCoordinates = projectDependencyCoordinates
         repositoryUrl = "https://plugins.gradle.org/m2"
@@ -87,9 +89,11 @@ tasks.named("publishPlugins") {
 
 tasks.register<PrepareReleaseTask>("prepareRelease") {
     group = "publishing"
-    description = "Sets the release version, patches the changelog, and creates the release commit."
+    description =
+        "Sets the release or prerelease version, patches the changelog for stable releases, and creates the release commit."
     moduleName = project.name
     currentVersion = moduleVersionProvider
+    dependencyCoordinates = projectDependencyCoordinates
     changelogFile = layout.projectDirectory.file("CHANGELOG.md")
     propertiesFile = layout.projectDirectory.file("gradle.properties")
     repositoryRoot = rootProject.layout.projectDirectory

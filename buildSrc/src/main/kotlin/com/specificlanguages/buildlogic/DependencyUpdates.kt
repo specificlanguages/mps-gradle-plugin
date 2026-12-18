@@ -38,6 +38,9 @@ internal fun wrapperGradleVersion(properties: String): String? =
 internal val UNRELEASED_HEADING = Regex("""^## Unreleased[ \t]*$""", RegexOption.MULTILINE)
 private val DEPENDENCY_UPDATES_HEADING = Regex("""^### Dependency updates[ \t]*$""")
 
+internal fun versionHeadingRegex(version: String): Regex =
+    Regex("""^## ${Regex.escape(version)}[ \t]*$""", RegexOption.MULTILINE)
+
 /**
  * Records [updates] in the `### Dependency updates` subsection of the changelog's `Unreleased` section, creating the
  * section and the subsection when missing. A bullet already naming a dependency gets the new version and keeps the rest

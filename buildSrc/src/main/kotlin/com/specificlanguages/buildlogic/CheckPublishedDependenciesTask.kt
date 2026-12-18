@@ -12,12 +12,15 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Fails a publication that would not resolve for consumers. A project dependency is published into the POM with
- * whatever version the dependency project has at build time, so the module must not be published while a dependency is
- * at a snapshot version or at a release version that has not actually been published yet.
+ * Fails a publication that would not resolve for consumers or would violate release-stability rules. A project
+ * dependency is published into the POM with whatever version the dependency project has at build time, so the module
+ * must not be published with a snapshot or invalid version, while a dependency is a snapshot, while a stable release
+ * depends on a prerelease, or while a dependency version is not yet published.
  *
- * Checks that the module's own version is not a snapshot, and that every internal dependency is available at the exact
- * referenced version in the repository consumers resolve from.
+ * Checks that the module's own version is a valid publishable version (stable release or prerelease), that every
+ * internal dependency is compatible with it (stable releases require stable dependencies; prereleases allow stable or
+ * prerelease dependencies), and that every internal dependency is available at the exact referenced version in the
+ * repository consumers resolve from.
  */
 abstract class CheckPublishedDependenciesTask : DefaultTask() {
 
@@ -32,29 +35,36 @@ abstract class CheckPublishedDependenciesTask : DefaultTask() {
     @TaskAction
     fun check() {
         val version = moduleVersion.get()
-        if (version.endsWith("-SNAPSHOT")) {
-            throw GradleException(
-                "Cannot publish snapshot version $version; run prepareRelease or set a release version first."
-            )
-        }
+        requirePublishableVersion(
+            version,
+            snapshotMessage =
+                "Cannot publish snapshot version $version; run prepareRelease or set a release version first.",
+            invalidPrefix = "Cannot publish invalid version",
+        )
 
-        val problems = mutableListOf<String>()
+        val incompatible = incompatibleReleaseDependencies(version, dependencyCoordinates.get())
+        val problems = incompatible.values.toMutableList()
+
         val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
-        for (coordinates in dependencyCoordinates.get()) {
-            val (group, name, depVersion) = coordinates.split(":", limit = 3)
+        for (raw in dependencyCoordinates.get()) {
+            if (raw in incompatible) continue
+            val dep = DependencyCoordinate.parse(raw)
             val url =
-                "${repositoryUrl.get().trimEnd('/')}/${group.replace('.', '/')}/$name/$depVersion/" +
-                    "$name-$depVersion.pom"
+                "${repositoryUrl.get().trimEnd('/')}/${dep.group.replace('.', '/')}/${dep.name}/${dep.version}/" +
+                    "${dep.name}-${dep.version}.pom"
             val request = HttpRequest.newBuilder(URI(url)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build()
             val status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
             when (status) {
                 200 -> {}
                 404 ->
                     problems.add(
-                        "dependency '$name' version $depVersion is not published at ${repositoryUrl.get()}; " +
-                            "publish it first (tag '$name-$depVersion')."
+                        "dependency '${dep.name}' version ${dep.version} is not published at ${repositoryUrl.get()}; " +
+                            "publish it first (tag '${dep.name}-${dep.version}')."
                     )
-                else -> problems.add("could not verify dependency '$name' version $depVersion: HTTP $status for $url")
+                else ->
+                    problems.add(
+                        "could not verify dependency '${dep.name}' version ${dep.version}: HTTP $status for $url"
+                    )
             }
         }
 
