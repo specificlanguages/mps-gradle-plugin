@@ -85,6 +85,14 @@ root
 **Project library entry**: One entry in an **MPS project**'s `.mps/libraries.xml`, naming a path that MPS scans
 recursively for modules. _Avoid_: project library (alone), library (alone)
 
+**Embedded dependency**: An **external library** or **Gradle project dependency** declared in `embedded` whose
+**packaged modules** are included in a **Gradle project**'s own published zip, and which is therefore omitted from its
+published dependencies. _Avoid_: shaded library
+
+**Bundled dependency**: A non-MPS artifact (such as a JAR, executable, or resource) declared in
+`mps.bundledDependencies` and placed in a directory of the source tree, typically for MPS stub solutions. _Avoid_: stub
+dependency, embedded dependency
+
 ## Path variables
 
 **Path variable**: A named path that MPS expands in `${name}` references of module and model paths. The plugin takes a
