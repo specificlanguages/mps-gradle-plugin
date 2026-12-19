@@ -1,0 +1,77 @@
+# Configurations, component, and Gradle properties reference
+
+Non-type public surfaces exposed by [`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps).
+
+## Configurations
+
+### Dependency scopes (user-declared)
+
+| Configuration        | Purpose                                                                                                                                                                                            | Published in POM / module metadata |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `mps`                | Generic MPS distribution zip (must resolve to a single artifact).                                                                                                                                  | No                                 |
+| `jbr`                | JetBrains Runtime distribution or marker artifact such as `com.jetbrains.mps:mps-jbr` (provided by [jbr-toolchain](../../subprojects/jbr-toolchain/README.md); must resolve to a single artifact). | No                                 |
+| `api`                | Production external libraries and Gradle project dependencies visible to consumers.                                                                                                                | Yes (`compile` scope)              |
+| `testImplementation` | Test-only external libraries and Gradle project dependencies (extends `api`).                                                                                                                      | No                                 |
+| `embedded`           | Embedded dependencies whose packaged modules are included in this Gradle project's own zip.                                                                                                        | No                                 |
+| `mpsMakeWorker`      | `project-loader` from `mps-build-backends` used by the make worker (non-transitive; has a built-in default dependency; declare a dependency here to override the version).                         | No                                 |
+
+Each [`BundledDependency`](builds.md#bundleddependency) in `mps.bundledDependencies` also registers a non-consumable
+configuration with the same name as the entry.
+
+### Resolvable and consumable configurations
+
+- `mpsLibraries` (resolvable) – extends `api`, `testImplementation`, and `embedded`; requests attribute
+  `com.specificlanguages.mps.contents = "artifacts"`. Used by `resolveMpsLibraries` and internal artifact views.
+- `exportedMpsLibraries` (resolvable) – extends `api` and `embedded` (excluding `testImplementation`); used to forward
+  per-module outputs across Gradle project dependency chains.
+- `apiElements` (consumable) – extends `api`; primary artifact is the `zip` task output with attribute
+  `com.specificlanguages.mps.contents = "artifacts"`. Exposes secondary unpublished variants for Gradle project
+  dependencies:
+  - `artifactDirectories` (`com.specificlanguages.mps.contents = "artifacts"`, `artifactType = "directory"`,
+    `com.specificlanguages.mps.makes-modules-separately = "false" | "true"`) – artifacts directories of published
+    [`MainBuild`](builds.md#mainbuild) entries.
+  - `buildSolutions` (`com.specificlanguages.mps.contents = "build-solutions"`,
+    `com.specificlanguages.mps.makes-modules-separately = "false" | "true"`) – source files of build solutions of
+    published [`MainBuild`](builds.md#mainbuild) entries.
+  - `mpsModule_<escaped-id>` (`com.specificlanguages.mps.contents = "module-outputs"`,
+    `com.specificlanguages.mps.module = "<module-id>"`, `artifactType = "mps-module-output"`) – registered when
+    [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is called; exposes the export closure of each
+    module listed in a published [`MainBuild`](builds.md#mainbuild).
+- `default` – extends `apiElements` and carries the `zip` artifact.
+
+**Learn:** [Pinning MPS and the JetBrains Runtime](../learn/02-mps-and-jbr.md#pinning-mps-and-the-jetbrains-runtime),
+[External libraries](../learn/04-dependencies.md#external-libraries),
+[Embedded dependencies](../learn/04-dependencies.md#embedded-dependencies),
+[Cross-project per-module variants](../learn/06-making-modules-separately.md#cross-project-per-module-variants).
+
+## Software component
+
+- `components["mps"]` – ad-hoc `SoftwareComponent` exposing only the primary `apiElements` variant (the `zip` archive
+  and `api` dependencies mapped to Maven `compile` scope). Secondary variants (`artifactDirectories`, `buildSolutions`,
+  `mpsModule_*`) are skipped from publication.
+
+```kotlin
+publications {
+    create<MavenPublication>("library") {
+        from(components["mps"])
+    }
+}
+```
+
+**Learn:** [Packaging and publishing](../learn/07-publishing.md#packaging-and-publishing).
+
+## Gradle properties
+
+- `com.specificlanguages.mps.maxParallelMakeTasks` – positive integer (`>= 1`) capping concurrent make tasks across the
+  entire Gradle build (further limited by Gradle's `--max-workers`). Set in root `gradle.properties`,
+  `~/.gradle/gradle.properties`, or via `-Pcom.specificlanguages.mps.maxParallelMakeTasks=<n>`.
+  - **Default:** `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (falls back to `1` if physical memory cannot
+    be queried).
+  - **Errors:** fails configuration if the value is not a positive integer.
+- `com.specificlanguages.mps-platform-cache.cacheRoot` – directory where
+  [mps-platform-cache](../../subprojects/mps-platform-cache/README.md) extracts MPS and JBR distributions. Leading `~`
+  expands to the user's home directory.
+  - **Default:** `build/mps-platform-cache` under the Gradle settings directory.
+
+**Learn:** [Caching MPS and JBR distributions](../learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions),
+[Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers).

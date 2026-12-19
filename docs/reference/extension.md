@@ -1,0 +1,178 @@
+# Extension and plugin reference
+
+Plugin and extension reference for `com.specificlanguages.mps`.
+
+## com.specificlanguages.mps
+
+```kotlin
+// build.gradle.kts
+plugins {
+    id("com.specificlanguages.mps") version "3.0.0"
+}
+```
+
+Applies the Gradle `base` plugin, [mps-platform-cache](../../subprojects/mps-platform-cache/README.md), and
+[jbr-toolchain](../../subprojects/jbr-toolchain/README.md) to the Gradle project. Registers:
+
+- the `mps` extension of type [`MpsExtension`](#mpsextension);
+- the Gradle configurations in [Configurations](configurations-and-properties.md#configurations);
+- the Gradle tasks in [Registered tasks](tasks.md#registered-tasks);
+- the `mps` software component in [Software component](configurations-and-properties.md#software-component).
+
+When `de.itemis.mps.gradle.common` is also applied to the same Gradle project, the plugin wires `mpsHome`,
+`javaLauncher`, `$mpsHome/plugins`, and `mps.pathVariables` onto mbeddr tasks (see
+[Integrating with the mbeddr Gradle plugin](../learn/08-mbeddr-integration.md#integrating-with-the-mbeddr-gradle-plugin)).
+
+**Learn:** [Why use mps-gradle-plugin](../learn/01-why-mps-gradle-plugin.md#why-use-mps-gradle-plugin),
+[Integrating with the mbeddr Gradle plugin](../learn/08-mbeddr-integration.md#integrating-with-the-mbeddr-gradle-plugin).
+
+## MpsExtension
+
+Registered on the Gradle project as the `mps` extension.
+
+```kotlin
+interface MpsExtension {
+    val mpsHome: DirectoryProperty
+    val externalLibrariesDirectory: DirectoryProperty
+    val javaLauncher: Property<JavaLauncher>
+    val pathVariables: MapProperty<String, File>
+    val antClasspath: ConfigurableFileCollection
+
+    val builds: PolymorphicDomainObjectContainer<MpsBuild>
+    fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>)
+
+    @Incubating
+    fun buildsFromBuildSolutions(vararg descriptors: Any)
+
+    val bundledDependencies: NamedDomainObjectContainer<BundledDependency>
+    fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>)
+
+    @Incubating
+    fun makeModulesSeparately()
+
+    @Incubating
+    fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>)
+}
+```
+
+### Properties
+
+- `mpsHome` – home directory of MPS. Defaults to the MPS distribution extracted from the `mps` configuration by
+  `mps-platform-cache`. Override to use an MPS installation obtained another way.
+- `externalLibrariesDirectory` – external libraries directory into which `resolveMpsLibraries` extracts external
+  libraries from `api`, `testImplementation`, and `embedded`. Defaults to `build/dependencies`.
+- `javaLauncher` – JVM used by [`RunAnt`](tasks.md#runant) and [`MakeTask`](tasks.md#maketask) by default. Defaults to
+  `jbrToolchain.javaLauncher` from the `jbr` configuration.
+- `pathVariables` – path variables passed to the make worker and as Ant properties (`pathProperties`) to all
+  [`RunAnt`](tasks.md#runant) tasks. Empty by default.
+- `antClasspath` – Ant classpath used by [`RunAnt`](tasks.md#runant) by default. Defaults to
+  `$mpsHome/lib/ant/lib/*.jar`, excluding `ant-mps.jar`.
+- `builds` – container of [`MpsBuild`](builds.md#mpsbuild) entries ([`MainBuild`](builds.md#mainbuild) and
+  [`TestBuild`](builds.md#testbuild)) for the MPS builds of the Gradle project.
+- `bundledDependencies` – container of [`BundledDependency`](builds.md#bundleddependency) entries synced into the source
+  tree.
+
+### Methods
+
+- `builds(action)` – configures `builds`.
+- `bundledDependencies(action)` – configures `bundledDependencies`.
+- `buildsFromBuildSolutions(vararg descriptors)` (`@Incubating`) – reads the MPS build models of each build solution
+  descriptor (resolved as by `Project.files`, canonicalized, and deduplicated) and creates one
+  [`MpsBuild`](builds.md#mpsbuild) per MPS build project root under its verbatim name:
+  [`TestBuild`](builds.md#testbuild) if it applies `jetbrains.mps.build.mps.tests`, otherwise
+  [`MainBuild`](builds.md#mainbuild). Applies conventions for:
+  - `mpsProjectDirectory` – nearest ancestor of the build solution inside the Gradle settings directory containing
+    `.mps/` (leaving `layout.projectDirectory` if none exists);
+  - `buildSolutionDescriptor` – the descriptor file passed in;
+  - `antBuildScript` – the script location declared by the MPS build project (`fileName`, defaulting to `build.xml`,
+    inside `scriptsDir` if set, otherwise `internalBaseDirectory`);
+  - `artifactsDirectory` – `build/artifacts/<BuildProject.name>`.
+
+  Wires `dependsOn` edges between MPS builds of the same Gradle project matching `BuildProjectDependency` targets
+  (external targets are ignored). May be called before configuring `pathVariables`. Leaves `builds` open for later
+  adjustments (`named(...)`) or manual entries.
+  - **Errors:** fails configuration if `builds` is non-empty, if `makeModulesSeparately()` was already called, if zero
+    descriptors are resolved, if a path is missing or not a file or not a solution descriptor, if two MPS build projects
+    share a name or node reference, if an MPS build project depends on itself or on a
+    [`TestBuild`](builds.md#testbuild), or if a build model cannot be parsed. Logs a warning if a build solution
+    contains zero MPS build projects.
+
+- `makeModulesSeparately()` (`@Incubating`) – replaces the generate step of every MPS build of the Gradle project with
+  cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks and makes `generateBuildScripts` cacheable. Locks
+  `builds` against further additions.
+  - **Errors:** fails configuration if called more than once, if a build is added afterwards, or if the MPS project
+    layout violates any requirement: binary persistence (`.mpb`), non-default/non-stub model roots, duplicate listed
+    modules, overlapping output directories or source/output overlap, missing `antBuildScript`, or no MPS build project
+    matching an MPS build's `antBuildScript`.
+- `makeModulesSeparately(configure)` (`@Incubating`) – same as `makeModulesSeparately()`, with a
+  [`MakeModulesSeparatelyOptions`](#makemodulesseparatelyoptions) configuration block (for example to declare
+  `extraOutputs`).
+
+**Learn:** [Pinning MPS and the JetBrains Runtime](../learn/02-mps-and-jbr.md#pinning-mps-and-the-jetbrains-runtime),
+[Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),
+[Deriving MPS builds from build solutions](../learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions),
+[Bundled dependencies](../learn/04-dependencies.md#bundled-dependencies),
+[Path variables and build project macros](../learn/05-build-lifecycle.md#path-variables-and-build-project-macros),
+[Why make modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately).
+
+## MakeModulesSeparatelyOptions
+
+`@Incubating`. Configured inside [`MpsExtension.makeModulesSeparately`](#mpsextension).
+
+```kotlin
+@Incubating
+interface MakeModulesSeparatelyOptions {
+    fun extraOutputs(configure: Action<in ExtraOutputs>)
+}
+```
+
+- `extraOutputs(configure)` – adds extra output directory rules through [`ExtraOutputs`](#extraoutputs). Repeated calls
+  inside the same `makeModulesSeparately { ... }` block add to earlier rules.
+  - **Errors:** fails configuration if called after the `makeModulesSeparately { ... }` block has finished.
+
+**Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).
+
+## ExtraOutputs
+
+`@Incubating`. Configured inside [`MakeModulesSeparatelyOptions.extraOutputs`](#makemodulesseparatelyoptions).
+
+```kotlin
+@Incubating
+interface ExtraOutputs {
+    fun language(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
+    fun module(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
+}
+```
+
+- `language(moduleReference, configure)` – declares extra output directories via
+  [`ExtraOutputDirectories`](#extraoutputdirectories) for every made own module (including build solutions) whose models
+  import the language directly, import an own devkit that exports it (directly or through extended own devkits), or
+  engage it on generation. External devkits are not expanded at configuration time. Unmatched rules are ignored.
+- `module(moduleReference, configure)` – declares extra output directories for the own module identified by
+  `moduleReference`. Unmatched rules are ignored.
+- `moduleReference` accepts an MPS module reference (`<uuid>(<name>)` or `~<foreignId>(<name>)`) or a bare module ID
+  (`<uuid>` or `~<foreignId>`).
+- **Errors:** fails configuration on an invalid module reference or if called after `makeModulesSeparately { ... }` has
+  finished.
+
+**Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).
+
+## ExtraOutputDirectories
+
+`@Incubating`. Configured inside [`ExtraOutputs.language`](#extraoutputs) or [`ExtraOutputs.module`](#extraoutputs).
+
+```kotlin
+@Incubating
+interface ExtraOutputDirectories {
+    fun directory(path: String)
+}
+```
+
+- `directory(path)` – declares an output directory at `path` relative to the parent of each matched module's output root
+  (the module directory for standard languages and solutions; `<module>/generator` for nested generators).
+- **Errors:** fails configuration if `path` is blank, contains `${...}` path variables, starts with `/` or `\` or a
+  Windows drive prefix, has leading/trailing whitespace in a path segment, resolves to `.`, or escapes the base
+  directory via `..`; also fails if called after `makeModulesSeparately { ... }` has finished, or if a matched module's
+  output root is the module directory itself, or if the extra output overlaps sources or another output directory.
+
+**Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).

@@ -1,0 +1,124 @@
+# Make modules separately (experimental)
+
+Speed up incremental and CI builds by replacing the monolithic Ant generate step with parallel, cacheable per-module
+make tasks (works with any MPS builds, whether declared manually or derived from build solutions), plus extra output
+directories, worker tuning, and a Gradle property switch to fall back to Ant (for example during release builds).
+
+**Assumes:** [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),
+[Making modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately),
+[Build caching and relocatability](../learn/06-making-modules-separately.md#build-caching-and-relocatability),
+[Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories),
+[Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers),
+[Falling back to an Ant-based build](../learn/06-making-modules-separately.md#falling-back-to-an-ant-based-build).
+
+## 1. Opt in to making modules separately (with an Ant fallback switch)
+
+Call [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in `mps.builds`
+exist (declared manually or via [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)).
+Guard it with a Gradle property so CI or release builds can fall back to the Ant generate step:
+
+```kotlin
+val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
+if (makeSeparately) {
+    mps.makeModulesSeparately {
+        extraOutputs {
+            language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
+        }
+    }
+}
+```
+
+Omit the `extraOutputs` block (and call `mps.makeModulesSeparately()` with no arguments) if no custom make facets write
+outside standard module descriptor output directories.
+
+## 2. Configure worker heap and parallelism (optional)
+
+Adjust the worker JVM heap on [`MakeTask`](../reference/tasks.md#maketask) so all make tasks share the same worker pool:
+
+```kotlin
+import com.specificlanguages.mps.MakeTask
+
+tasks.withType<MakeTask>().configureEach {
+    maxHeapSize = "4g"
+}
+```
+
+To override the automatic worker concurrency cap, pass or set
+[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#gradle-properties):
+
+```shell
+./gradlew assemble -Pcom.specificlanguages.mps.maxParallelMakeTasks=2
+```
+
+## 3. Run with per-module make tasks or fall back to Ant
+
+Run with cached per-module make tasks (enable Gradle's build cache with `--build-cache` or `org.gradle.caching=true` in
+`gradle.properties`):
+
+```shell
+./gradlew build --build-cache
+```
+
+Fall back to the Ant generate step and uncached `generateBuildScripts` (for example, when cutting a clean release):
+
+```shell
+./gradlew clean build --no-build-cache -PmakeModulesSeparately=false
+```
+
+## Complete result
+
+<details>
+<summary>Full build.gradle.kts snippet</summary>
+
+```kotlin
+import com.specificlanguages.mps.MainBuild
+import com.specificlanguages.mps.MakeTask
+import com.specificlanguages.mps.TestBuild
+
+plugins {
+    id("com.specificlanguages.mps") version "3.0.0"
+}
+
+repositories {
+    maven("https://artifacts.itemis.cloud/repository/maven-mps")
+    mavenCentral()
+}
+
+dependencies {
+    mps("com.jetbrains:mps:2026.1")
+    jbr("com.jetbrains.mps:mps-jbr:2026.1")
+    api("de.itemis.mps:extensions:2026.1.+")
+}
+
+mps {
+    builds {
+        val languages = create<MainBuild>("languages") {
+            artifactsDirectory = layout.buildDirectory.dir("artifacts/my.languages")
+            buildSolutionDescriptor = layout.projectDirectory.file("solutions/my.library.build/my.library.build.msd")
+            antBuildScript = layout.projectDirectory.file("build.xml")
+        }
+
+        create<TestBuild>("tests") {
+            dependsOn(languages)
+            artifactsDirectory = layout.buildDirectory.dir("artifacts/my.tests")
+            buildSolutionDescriptor = layout.projectDirectory.file("solutions/my.tests.build/my.tests.build.msd")
+            antBuildScript = layout.projectDirectory.file("build-tests.xml")
+        }
+    }
+
+    val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
+    if (makeSeparately) {
+        makeModulesSeparately {
+            extraOutputs {
+                language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
+            }
+        }
+    }
+}
+
+tasks.withType<MakeTask>().configureEach {
+    maxHeapSize = "4g"
+}
+```
+
+</details>

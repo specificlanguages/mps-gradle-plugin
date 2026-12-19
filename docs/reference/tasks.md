@@ -1,0 +1,276 @@
+# Tasks reference
+
+Public task types in package `com.specificlanguages.mps`, the tasks registered by
+[`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps), and the task dependency graph.
+
+## RunAnt
+
+`@Incubating`. Forks Ant to run an Ant file with the configured targets.
+
+```kotlin
+@DisableCachingByDefault(because = "Needs additional information about inputs and outputs")
+@Incubating
+abstract class RunAnt : DefaultTask() {
+    abstract val javaLauncher: Property<JavaLauncher>
+    abstract val classpath: ConfigurableFileCollection
+    abstract val buildFile: RegularFileProperty
+    abstract val targets: ListProperty<String>
+    abstract val pathProperties: MapProperty<String, File>
+    abstract val artifactsDirectories: ConfigurableFileCollection
+    abstract val valueProperties: MapProperty<String, String>
+    abstract val options: ListProperty<String>
+    abstract val jvmArguments: ListProperty<String>
+    abstract val environment: MapProperty<String, String>
+    abstract val workingDirectory: DirectoryProperty
+    abstract val preserveWorkingDirectory: Property<Boolean>
+
+    @TaskAction
+    fun build()
+}
+```
+
+### Properties
+
+- `buildFile` – Ant file passed via `-buildfile`.
+- `targets` – Ant targets to run in order. No default.
+- `classpath` – Ant classpath. When [`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps) is applied,
+  defaults to `mps.antClasspath`.
+- `javaLauncher` – JVM used to fork Ant. Defaults to `mps.javaLauncher` when
+  [`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps) is applied, or the current Gradle build's
+  toolchain otherwise.
+- `pathProperties` – path-valued Ant properties written to `-propertyfile`. Not task inputs. Pre-configured with
+  `mps_home`, `mps.home`, `build.jna.library.path`, `build.mps.config.path`, `build.mps.system.path`, `mps.log.dir`, and
+  all entries of `mps.pathVariables`.
+- `valueProperties` – string-valued Ant properties written to `-propertyfile`. Task inputs. Pre-configured with
+  `version` (lazily evaluated from `project.version.toString()`).
+- `artifactsDirectories` – artifacts directories of dependency MPS build projects. Each directory `X` is written as
+  `artifacts.X`. Only directory paths are task inputs (not contents); the task depends on the tasks that produce the
+  directories. For MPS build tasks, pre-configured with the artifacts directories of transitive MPS build dependencies,
+  published main builds of Gradle project dependencies, and top-level directories of extracted external libraries.
+- `options` – extra Ant command-line options (such as `-silent` or `-verbose`). Task inputs.
+- `jvmArguments` – JVM arguments passed to the forked Ant process.
+- `environment` – environment variables for the forked process. Defaults to the current process environment.
+- `workingDirectory` – working directory of the forked process. Defaults to the `work` subdirectory of the task's
+  temporary directory.
+- `preserveWorkingDirectory` – whether to preserve `workingDirectory` before running. Defaults to `false` for the
+  default working directory (deleted and recreated before each run) and `true` when `workingDirectory` is set to another
+  path.
+
+Properties are written into `ant.properties` in the task's temporary directory and passed via `-propertyfile` in
+increasing precedence: `artifactsDirectories`, then `pathProperties`, then `valueProperties`.
+
+**Learn:** [Running arbitrary Ant targets](../learn/05-build-lifecycle.md#running-arbitrary-ant-targets).
+
+## MakeTask
+
+`@Incubating`. Abstract base class of [`MakeBuildSolutions`](#makebuildsolutions) and
+[`MakeModuleCycle`](#makemodulecycle). Gradle builds should not create or subclass `MakeTask` directly; configure
+existing tasks with `tasks.withType<MakeTask>().configureEach { ... }`.
+
+```kotlin
+@DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
+@Incubating
+abstract class MakeTask : DefaultTask() {
+    // User-configurable worker JVM properties (with plugin conventions)
+    abstract val javaLauncher: Property<JavaLauncher>
+    abstract val maxHeapSize: Property<String>
+    abstract val workerDirectory: DirectoryProperty
+
+    // Plugin-managed inputs and outputs
+    abstract val modulesToLoad: ConfigurableFileCollection
+    abstract val moduleIds: ListProperty<String>
+    abstract val externalModuleIds: ListProperty<String>
+    abstract val moduleSources: ConfigurableFileCollection
+    abstract val dependencySources: ConfigurableFileCollection
+    abstract val dependencyOutputs: ConfigurableFileCollection
+    abstract val outputDirectories: ConfigurableFileCollection
+    abstract val extraOutputPathsByModule: MapProperty<String, List<String>>
+    abstract val mpsHome: DirectoryProperty
+    abstract val mpsDistribution: ConfigurableFileCollection
+    abstract val artifactRoots: ConfigurableFileCollection
+    abstract val pathVariables: MapProperty<String, File>
+    abstract val workerClasspath: ConfigurableFileCollection
+}
+```
+
+### User-configurable properties
+
+- `javaLauncher` – JVM of the make worker. Defaults to `mps.javaLauncher`.
+- `maxHeapSize` – maximum heap size of the make worker (`-Xmx` format). Defaults to `"2g"`.
+- `workerDirectory` – base directory under which each make worker process acquires an isolated `worker-<n>` subdirectory
+  for MPS configuration, system, and log files (cleaned on worker start). Defaults to `build/tmp/mpsMakeWorker`.
+
+Keep `javaLauncher`, `maxHeapSize`, and `workerDirectory` uniform across `MakeTask` instances so tasks share the same
+make worker processes.
+
+### Plugin-managed properties
+
+- `modulesToLoad` – descriptors of modules loaded into the make worker.
+- `moduleIds` – module IDs of the own modules to make.
+- `externalModuleIds` – module IDs of external modules verified as loaded at execution time (set when
+  [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled).
+- `moduleSources` – model roots and Java libraries of the modules being made.
+- `dependencySources` – model roots and Java libraries of loaded modules that are not being made.
+- `dependencyOutputs` – generated outputs of loaded own modules and per-module variant files from opted-in Gradle
+  project dependencies.
+- `outputDirectories` – directories written by MPS for the target modules, deleted before making.
+- `extraOutputPathsByModule` – sorted relative extra output paths per target module ID (selective cache key).
+- `mpsHome` – MPS home directory (`@Internal`, fingerprinted by `mpsDistribution`; if overridden per task, replace
+  `mpsDistribution` with `setFrom` to match).
+- `mpsDistribution` – MPS distribution archive (or `lib/**`, `plugins/**`, `languages/**` when `mpsHome` is overridden)
+  used to fingerprint MPS.
+- `artifactRoots` – artifact roots scanned recursively by the make worker for packaged modules.
+- `pathVariables` – path variables from `mps.pathVariables`.
+- `workerClasspath` – plugin worker code and `mpsMakeWorker` (`project-loader`).
+
+All file inputs use relative path sensitivity; see
+[Build caching and relocatability](../learn/06-making-modules-separately.md#build-caching-and-relocatability) for
+caching scope and relocatability caveats.
+
+**Learn:** [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts),
+[Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers).
+
+## MakeBuildSolutions
+
+`@Incubating`, `@CacheableTask`. Subtype of [`MakeTask`](#maketask) used for the `generateBuildScripts` task.
+
+```kotlin
+@CacheableTask
+@Incubating
+abstract class MakeBuildSolutions : MakeTask() {
+    abstract val listedModuleDescriptors: ConfigurableFileCollection
+    abstract val antBuildScripts: ConfigurableFileCollection
+
+    @TaskAction
+    fun make()
+}
+```
+
+- `listedModuleDescriptors` – descriptors of listed modules read by MPS when generating Ant build scripts. Set by the
+  plugin when [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled.
+- `antBuildScripts` – Ant build scripts written by MPS. Declared as outputs only when
+  [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled; otherwise the task does not track state
+  and runs every time.
+- `make()` – runs the build solution make task with default generator options and no Java level.
+
+**Learn:** [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts).
+
+## MakeModuleCycle
+
+`@Incubating`, `@CacheableTask`. Subtype of [`MakeTask`](#maketask) used for `make_<module>` and `make_<module>_cycle`
+tasks.
+
+```kotlin
+@CacheableTask
+@Incubating
+abstract class MakeModuleCycle : MakeTask() {
+    abstract val generatorOptions: MakeGeneratorOptions
+    abstract val javaLevel: Property<String>
+
+    @TaskAction
+    fun make()
+}
+```
+
+- `generatorOptions` – [`MakeGeneratorOptions`](#makegeneratoroptions) read from the owning MPS build project.
+- `javaLevel` – Java language level read from the owning MPS build project's Java options (`@Optional`).
+- `make()` – deletes `outputDirectories` and runs the make request in a make worker.
+
+**Learn:** [Make tasks and module cycles](../learn/06-making-modules-separately.md#make-tasks-and-module-cycles).
+
+## MakeGeneratorOptions
+
+`@Incubating`. Nested input of [`MakeModuleCycle`](#makemodulecycle), populated by the plugin from
+`BuildMps_GeneratorOptions` in the MPS build project (or MPS build-language defaults when omitted).
+
+```kotlin
+@Incubating
+abstract class MakeGeneratorOptions {
+    abstract val strict: Property<Boolean>
+    abstract val parallelThreads: Property<Int>
+    abstract val inplace: Property<Boolean>
+    abstract val hideWarnings: Property<Boolean>
+    abstract val createStaticRefs: Property<Boolean>
+}
+```
+
+- `strict` – whether the generator runs in strict mode.
+- `parallelThreads` – number of generator threads (parallel generation is active when `> 1` and `strict` is `true`).
+- `inplace` – whether transformations run in place.
+- `hideWarnings` – whether warnings about children in a wrong role are hidden.
+- `createStaticRefs` – whether static references are created instead of dynamic references.
+
+**Learn:** [Make tasks and module cycles](../learn/06-making-modules-separately.md#make-tasks-and-module-cycles).
+
+## Registered tasks
+
+### Project-wide tasks
+
+| Task                   | Type                                        | Group          | Purpose                                                                                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup`                | Lifecycle                                   | `build setup`  | Runs `resolveMpsLibraries`, every `resolve<Name>` task, and `:setup` of direct Gradle project dependencies.                                                                                                                                                                               |
+| `resolveMpsLibraries`  | `Sync`                                      | `build setup`  | Downloads and extracts external libraries into `mps.externalLibrariesDirectory`.                                                                                                                                                                                                          |
+| `generateBuildScripts` | [`MakeBuildSolutions`](#makebuildsolutions) | `build`        | Makes all build solutions in a make worker to generate the Ant build scripts.                                                                                                                                                                                                             |
+| `generate`             | Lifecycle                                   | `build`        | Depends on `generateBuildScripts` and `generate<Name>` of every MPS build.                                                                                                                                                                                                                |
+| `zip`                  | `Zip`                                       | `build`        | Packages artifacts directories of all published [`MainBuild`](builds.md#mainbuild) entries into a zip archive.                                                                                                                                                                            |
+| `assemble`             | Lifecycle (`base`)                          | `build`        | Depends on `zip` and `assemble<Name>` of all [`MainBuild`](builds.md#mainbuild) entries (published and unpublished).                                                                                                                                                                      |
+| `test`                 | Lifecycle                                   | `verification` | Depends on `check<Name>` of all [`TestBuild`](builds.md#testbuild) entries.                                                                                                                                                                                                               |
+| `check`                | Lifecycle (`base`)                          | `verification` | Depends on `test`.                                                                                                                                                                                                                                                                        |
+| `cleanMpsGenerated`    | `DefaultTask`                               | `build`        | Deletes `source_gen`, `source_gen.caches`, `classes_gen`, `test_gen`, and `test_gen.caches` under each MPS build's `mpsProjectDirectory`, plus planned extra output directories when making modules separately. Skips symlinks, hidden directories, the build directory, and subprojects. |
+| `clean`                | `Delete` (`base`)                           | `build`        | Depends on `cleanMpsGenerated`.                                                                                                                                                                                                                                                           |
+
+### Per-entry tasks
+
+- `resolve<Name>` (`Sync`, group `build setup`) – one per [`BundledDependency`](builds.md#bundleddependency) in
+  `mps.bundledDependencies`. Syncs resolved artifacts into `destinationDir` with versions stripped.
+- `generate<Name>` (lifecycle, group `build`) – one per [`MpsBuild`](builds.md#mpsbuild). Depends on `antGenerate<Name>`
+  by default, or on `generateBuildScripts` and the build's `make_*` tasks when making modules separately.
+- `antGenerate<Name>` ([`RunAnt`](#runant)) – one per [`MpsBuild`](builds.md#mpsbuild). Runs the Ant `generate` target.
+- `assemble<Name>` ([`RunAnt`](#runant), group `build`) – one per [`MainBuild`](builds.md#mainbuild). Runs Ant `clean`
+  and `assemble`.
+- `check<Name>` ([`RunAnt`](#runant), group `build`) – one per [`TestBuild`](builds.md#testbuild). Runs Ant `clean` and
+  `check`.
+- `make_<module>` / `make_<module>_cycle` ([`MakeModuleCycle`](#makemodulecycle), group `mps make`) – registered by
+  [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension), one per made listed module or module cycle.
+
+**Learn:** [Preparing for design time](../learn/05-build-lifecycle.md#preparing-for-design-time),
+[Generating, assembling, and testing](../learn/05-build-lifecycle.md#generating-assembling-and-testing),
+[Make tasks and module cycles](../learn/06-making-modules-separately.md#make-tasks-and-module-cycles).
+
+## Task dependency graph
+
+With a bundled dependency `commonsLang`, a [`MainBuild`](builds.md#mainbuild) named `foo`, and a
+[`TestBuild`](builds.md#testbuild) named `tests` that depends on `foo`, the standard Ant-based task graph is:
+
+```mermaid
+flowchart RL
+    setup["`_setup_`"] --> resolveCommonsLang
+    setup --> resolveMpsLibraries
+    generateBuildScripts --> setup
+    generateFoo["`_generateFoo_`"] --> antGenerateFoo
+    antGenerateFoo --> generateBuildScripts
+    assembleFoo --> generateFoo
+    assembleFoo --> generateBuildScripts
+    generateTests["`_generateTests_`"] --> antGenerateTests
+    antGenerateTests --> assembleFoo
+    antGenerateTests --> generateBuildScripts
+    checkTests --> generateTests
+    checkTests --> assembleFoo
+    checkTests --> generateBuildScripts
+    generate["`_generate_`"] --> generateBuildScripts
+    generate --> generateFoo
+    generate --> generateTests
+    zip --> assembleFoo
+    assemble["`_assemble_`"] --> assembleFoo
+    assemble --> zip
+    test["`_test_`"] --> checkTests
+    check["`_check_`"] --> test
+```
+
+When [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is called, `generateFoo` and `generateTests`
+depend on `generateBuildScripts` and their `make_<module>` / `make_<module>_cycle` tasks instead of `antGenerateFoo` and
+`antGenerateTests`. The make tasks of `tests` depend directly on the make tasks of the modules they need from `foo`,
+while `checkTests` still depends on `assembleFoo`.
+
+**Learn:** [Generating, assembling, and testing](../learn/05-build-lifecycle.md#generating-assembling-and-testing),
+[Why make modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately).
