@@ -7,89 +7,89 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+This major release unifies plugin configuration under a single `mps` extension (`MpsExtension`), moves
+`generateBuildScripts` into a long-lived MPS make worker, streamlines multi-project and transitive dependency handling
+(including the new `embedded` configuration), and adds experimental support for deriving MPS builds from build solutions
+(`mps.buildsFromBuildSolutions(...)`) and replacing the monolithic Ant generate step with cacheable, parallel per-module
+make tasks (`mps.makeModulesSeparately()`).
+
+For step-by-step upgrade instructions and a full before/after checklist, see
+[Migrate from 2.x to 3.0](../../docs/guides/migrate-from-2-to-3.md).
+
 ### Added
 
-- `embedded` configuration for MPS libraries that the package of the project contains. They are not published as its
-  dependencies, see [Embedded dependencies](README.md#embedded-dependencies).
-- MPS build scripts find dependencies without having to specify their location. This makes it possible to use transitive
-  dependencies in MPS versions that contain the fix for
+- `embedded` configuration for embedded dependencies whose packaged modules are included in this Gradle project's zip
+  and omitted from published dependencies. See
+  [Embedded dependencies](../../docs/learn/04-dependencies.md#embedded-dependencies).
+- Automatic discovery of dependency artifacts directories by Ant build scripts without manual path variables or
+  build-model locations, enabling transitive MPS build project dependencies on MPS versions with
   [MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies) (2026.1 and
   later).
-- `RunAnt.artifactsDirectories`: artifacts directories of dependency build projects, each passed to Ant as an
-  `artifacts.<directory name>` property. Only their paths are task inputs.
-- `mps.buildsFromBuildSolutions(...)` (experimental): reads the MPS build models of the given build solution descriptors
-  and populates `mps.builds` with `MainBuild` and `TestBuild` entries, their `mpsProjectDirectory`, `antBuildScript`,
-  `artifactsDirectory`, and `dependencies` between MPS builds of the same Gradle project, leaving `mps.builds` open for
-  overrides and manual builds.
-- `mps.makeModulesSeparately()` (experimental): makes the modules of the main and test builds in separate, cacheable
-  tasks instead of running the Ant `generate` step, in the order in which MPS makes them. Generators are made by tasks
-  of their own, and Gradle projects that make modules separately expose per-module variants (with transitive forwarding
-  across `api` and `embedded` Gradle project chains) so downstream make tasks (including `generateBuildScripts`, for
-  build-language extensions) load only needed upstream modules directly without assembling upstream MPS builds, while
-  Gradle project dependencies that generate with Ant fall back to artifacts directories. Make tasks check at execution
-  time that every required external module ID is loaded. It needs a stricter project layout, see the requirements in
-  [Making modules separately](README.md#making-modules-separately-experimental).
+- `RunAnt.artifactsDirectories`: passes each dependency artifacts directory `X` to Ant as `artifacts.X`, tracking only
+  directory paths as task inputs.
+- `generate`: lifecycle task depending on `generateBuildScripts` and `generate<Name>` of every MPS build (published and
+  unpublished main builds, and test builds).
+- `mps.buildsFromBuildSolutions(...)` (experimental): reads MPS build models of the given build solution descriptors and
+  populates `mps.builds` with `MainBuild` and `TestBuild` entries, conventions (`mpsProjectDirectory`, `antBuildScript`,
+  `artifactsDirectory`), and `dependsOn` edges between MPS builds of the same Gradle project, leaving `mps.builds` open
+  for overrides and manual builds. See
+  [Deriving MPS builds from build solutions](../../docs/learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions).
+- `mps.makeModulesSeparately()` (experimental): replaces the Ant generate step of main and test builds with cacheable
+  per-module and per-cycle make tasks (`make_<module>`, `make_<module>_cycle`) in MPS make order (with separate tasks
+  for generators) and makes `generateBuildScripts` cacheable. Opted-in Gradle projects expose per-module variants (with
+  transitive forwarding across `api` and `embedded` Gradle project dependencies) so downstream make tasks load only
+  needed upstream modules without assembling upstream MPS builds, falling back to artifacts directories for
+  Ant-generated Gradle project dependencies. Make tasks verify required external module IDs at execution time. See
+  [Making modules separately](../../docs/learn/06-making-modules-separately.md).
 - `mps.makeModulesSeparately { extraOutputs { ... } }` (`MakeModulesSeparatelyOptions`, `ExtraOutputs`,
   `ExtraOutputDirectories`, experimental) and `MakeTask.extraOutputPathsByModule`: declare extra output directories by
-  language or module (specified by module reference or module ID) for make tasks to delete before running, cache,
-  forward across Gradle project dependencies, and clean in `cleanMpsGenerated`.
-- `MakeTask`, `MakeModuleCycle` and `MakeBuildSolutions` (experimental): the types of the make tasks, to configure them
-  by type, for example their `maxHeapSize`, with `MakeGeneratorOptions` for the generator options of `MakeModuleCycle`.
-- `generate`: lifecycle task that generates the Ant build scripts and generates and compiles the modules of all MPS
-  builds (`generateBuildScripts` and `generate<Name>` of every main and test build, including unpublished main builds).
-- Parallel make workers: make tasks run concurrently across multiple make worker processes, capped across the Gradle
-  build by a build service defaulting to `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by
-  `--max-workers`) and overridable with the Gradle property `com.specificlanguages.mps.maxParallelMakeTasks`. Each make
-  worker isolates its MPS configuration, system, and log files in a `worker-<n>` subdirectory under
-  `MakeTask.workerDirectory`, cleaned when the worker starts.
+  language or module for make tasks to delete before running, cache, forward across Gradle project dependencies, and
+  clean in `cleanMpsGenerated`. See
+  [Extra output directories](../../docs/learn/06-making-modules-separately.md#extra-output-directories).
+- `MakeTask`, `MakeBuildSolutions`, `MakeModuleCycle`, and `MakeGeneratorOptions` (experimental): public task and option
+  types for configuring make tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).
+- Parallel make workers: make tasks run concurrently across isolated `worker-<n>` processes under
+  `MakeTask.workerDirectory`, capped across the Gradle build by
+  `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by `--max-workers`) and overridable with
+  `com.specificlanguages.mps.maxParallelMakeTasks`. See
+  [Parallel make workers](../../docs/learn/06-making-modules-separately.md#parallel-make-workers).
 
 ### Changed
 
-- **Breaking:** Unified plugin configuration under a single `mps` extension (`MpsExtension`), replacing the
-  `mpsDefaults` (`MpsDefaultsExtension`), `mpsBuilds`, and `bundledDependencies` top-level extensions with `mps.builds`
-  and `mps.bundledDependencies`, and renaming `mpsDefaults.mpsLibrariesDirectory` to `mps.externalLibrariesDirectory`.
+- **Breaking:** Unified plugin configuration under a single `mps` extension (`MpsExtension`), replacing the top-level
+  `mpsDefaults` (`MpsDefaultsExtension`), `mpsBuilds`, and `bundledDependencies` extensions with `mps.builds` and
+  `mps.bundledDependencies`, and renaming `mpsDefaults.mpsLibrariesDirectory` to `mps.externalLibrariesDirectory`.
 - **Breaking:** Renamed `MpsBuild.buildFile` to `antBuildScript` and `MpsBuild.buildArtifactsDirectory` to
   `artifactsDirectory`.
-- **Breaking:** `generateBuildScripts` makes the build solutions in an MPS worker process that Gradle keeps running,
-  instead of starting `execute-generators` for each MPS project. Build solutions of other projects are loaded from their
-  sources, so the other projects no longer need to be built first. Of the modules of the build solutions' own Gradle
-  project, only the build solutions and the modules that generating them needs are loaded, instead of the whole MPS
-  project. These modules are found from the module descriptors and the headers of their models, so their models must not
-  use binary persistence, and their model roots must be of the `default` type or a stub type of MPS. The
-  `GenerateBuildScripts` task type and the `executeGenerators` configuration are removed; the `mpsMakeWorker`
-  configuration provides the project-loader that the worker uses. See
-  [Generating build scripts](README.md#generating-build-scripts).
-- **Breaking:** `generate<Name>` is now a lifecycle task, and `MpsBuild.generateTask` is a `TaskProvider<Task>`. The Ant
-  `generate` target runs in the new `antGenerate<Name>` task, which `generate<Name>` depends on unless the build makes
-  its modules separately.
-- **Breaking:** `setup` no longer builds the other projects of the build that a project depends on. Their sources are
-  expected to be added to the MPS project as project libraries.
-- **Breaking:** Other projects of the build that a project depends on are no longer extracted into `build/dependencies`.
-  MPS build scripts use their artifacts directories instead, see
-  [Internal dependencies](README.md#internal-dependencies-on-other-projects).
-- `RunAnt` passes `pathProperties` and `valueProperties` to Ant in a property file written to the task's temporary
-  directory instead of as `-D` options, so the Ant command line no longer grows with the number of properties and stays
-  within operating system limits.
-- MPS and JBR are extracted by default into `build/mps-platform-cache` under the settings directory, which no longer
-  follows a root project whose `buildDirectory` is changed. See [MPS and JBR caching](README.md#mps-and-jbr-caching).
-- The published zip carries the attribute `com.specificlanguages.mps.contents` with the value `artifacts` in the Gradle
-  module metadata, instead of `org.gradle.usage` with the value `java-api`. Consumers of the published zip resolve it as
-  before, whether they ask for a usage or not.
-- **Breaking:** A Gradle project of the same Gradle build that depends on a Gradle project with the plugin and does not
-  apply the plugin itself has to ask for the zip, for example with the artifact type `zip`. Otherwise Gradle cannot
-  choose between the zip and the artifacts directories, which `apiElements` also offers.
-
-### Fixed
-
+- **Breaking:** `generateBuildScripts` makes build solutions in a long-lived MPS make worker instead of starting
+  `execute-generators` per MPS project. Build solutions of Gradle project dependencies are loaded from source without
+  building upstream projects first, and only the modules needed to generate the build solutions are loaded. Removed
+  `GenerateBuildScripts` and `executeGenerators`; added `mpsMakeWorker` to resolve `project-loader`. See
+  [Generating Ant build scripts](../../docs/learn/05-build-lifecycle.md#generating-ant-build-scripts).
+- **Breaking:** `generate<Name>` is now a lifecycle task (`MpsBuild.generateTask` is `TaskProvider<Task>`). The Ant
+  `generate` target runs in `antGenerate<Name>`, which `generate<Name>` depends on unless the Gradle project makes
+  modules separately.
+- **Breaking:** `setup` no longer builds Gradle project dependencies or extracts them into `build/dependencies`. Add
+  their sources as project library entries at design time; Ant build scripts use their artifacts directories directly.
+  See [Gradle project dependencies](../../docs/learn/04-dependencies.md#gradle-project-dependencies).
+- **Breaking:** The published zip carries `com.specificlanguages.mps.contents = "artifacts"` instead of
+  `org.gradle.usage = "java-api"`. Published consumers resolve it as before, but a Gradle project in the same Gradle
+  build that does not apply `com.specificlanguages.mps` must request the zip explicitly (for example with artifact type
+  `zip`) to disambiguate it from `artifactDirectories`. See
+  [Consuming from a Gradle project without the plugin](../../docs/learn/07-publishing.md#consuming-from-a-gradle-project-without-the-plugin).
 - `assemble` (and therefore `build`) now depends on `assemble<Name>` for all main MPS builds, including unpublished ones
   (`published = false`), while `zip` and variants for other Gradle projects continue to include only published main MPS
   builds.
-- `mps-model-parser`: `BuildProjects.read` now resolves the Ant build script path of an MPS build project in its
-  `scriptsDir` when set, instead of always under `internalBaseDirectory`.
-- `mps-model-parser`: `generatorOutputPath` and generated `<classes>` paths referencing path variables other than
-  `${module}` are now ignored when planning module output directories.
-- Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax, which
-  Gradle 10 removes.
+- `RunAnt` passes `pathProperties` and `valueProperties` to Ant via `-propertyfile` in the task's temporary directory
+  instead of `-D` options, keeping Ant command lines within operating system limits.
+- MPS and JBR are extracted by default into `build/mps-platform-cache` under the Gradle settings directory, which no
+  longer follows a root Gradle project whose `buildDirectory` is changed. See
+  [Caching MPS and JBR distributions](../../docs/learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions).
+
+### Fixed
+
+- Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax removed
+  in Gradle 10.
 
 ### Dependency updates
 
