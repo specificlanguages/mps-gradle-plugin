@@ -6,12 +6,15 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -19,23 +22,66 @@ import javax.xml.stream.XMLStreamReader;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 
-/** Reads MPS models stored in XML persistence version 9, the format of {@code .mps} files. */
+/**
+ * Reads MPS models stored in XML persistence version 9: single-file {@code .mps} models and file-per-root
+ * ({@code .model} header with sibling {@code .mpsr} root files) models.
+ */
 public final class ModelXmlParser {
+    private static final String FILE_PER_ROOT_HEADER = ".model";
+    private static final String FILE_PER_ROOT_ROOT_EXTENSION = ".mpsr";
     private static final Set<String> FEATURE_TAGS = Set.of("property", "child", "reference");
     /** Children of {@code <model>} that come after {@code <languages>}. */
     private static final Set<String> HEADER_END_TAGS = Set.of("imports", "registry", "node");
 
-    private ModelXmlParser() {
+    /** Reads the bytes of a file, or returns {@code null} if the file does not exist or cannot be read. */
+    @FunctionalInterface
+    public interface FileReader {
+        byte @Nullable [] read(Path file);
+    }
+
+    private ModelXmlParser() {}
+
+    /**
+     * Parses the MPS model at {@code file}: a {@code .mps} file, the {@code .model} header file of a file-per-root
+     * model, or a file-per-root model directory containing {@code .model} and sibling {@code .mpsr} files.
+     *
+     * @throws MpsFileFormatException if the model is not in XML persistence version 9 or violates file-per-root format
+     *     rules
+     */
+    public static ParsedModel parse(Path file) {
+        return Objects.requireNonNull(parse(file, ModelXmlParser::readAllBytes));
     }
 
     /**
-     * Parses the model file at {@code file}.
+     * Parses the MPS model at {@code file} reading file contents through {@code reader} one file at a time: a
+     * {@code .mps} file, the {@code .model} header file of a file-per-root model, or a file-per-root model directory
+     * containing {@code .model} and sibling {@code .mpsr} files. Returns {@code null} if {@code reader} returns
+     * {@code null} for the model file or {@code .model} header.
      *
-     * @throws MpsFileFormatException if the file is not an MPS model in XML persistence version 9
+     * @throws MpsFileFormatException if the model is not in XML persistence version 9 or violates file-per-root format
+     *     rules
      */
-    public static ParsedModel parse(Path file) {
+    public static @Nullable ParsedModel parse(Path file, FileReader reader) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(reader, "reader");
         try {
-            return parse(Files.readAllBytes(file), file.toString());
+            if (Files.isDirectory(file)) {
+                Path header = file.resolve(FILE_PER_ROOT_HEADER);
+                if (!Files.isRegularFile(header)) {
+                    throw new MpsFileFormatException(file + " is not a file-per-root MPS model (missing "
+                            + FILE_PER_ROOT_HEADER + " header file)");
+                }
+                return parseFilePerRoot(file, header, reader);
+            }
+            if (isFilePerRootHeader(file)) {
+                Path directory = file.toAbsolutePath().getParent();
+                if (directory == null) {
+                    throw new MpsFileFormatException(file + " has no parent directory");
+                }
+                return parseFilePerRoot(directory, file, reader);
+            }
+            byte[] content = reader.read(file);
+            return content == null ? null : parse(content, file.toString());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read " + file, e);
         }
@@ -47,6 +93,89 @@ public final class ModelXmlParser {
      * @throws MpsFileFormatException if the content is not an MPS model in XML persistence version 9
      */
     public static ParsedModel parse(byte[] content, String fileName) {
+        Element root = parseModelRootElement(content, fileName);
+        String modelId = modelIdOf(root.getAttribute("ref"));
+        return new ParsedModel(modelId, parseRootNodes(root, modelId, fileName));
+    }
+
+    private static boolean isFilePerRootHeader(Path file) {
+        Path fileName = file.getFileName();
+        return fileName != null && FILE_PER_ROOT_HEADER.equals(fileName.toString());
+    }
+
+    private static byte[] readAllBytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read " + file, e);
+        }
+    }
+
+    private static @Nullable ParsedModel parseFilePerRoot(Path directory, Path headerFile, FileReader reader)
+            throws IOException {
+        byte[] headerBytes = reader.read(headerFile);
+        if (headerBytes == null) {
+            return null;
+        }
+        String headerFileName = headerFile.toString();
+        Element header = parseModelRootElement(headerBytes, headerFileName);
+        String headerContentKind = header.getAttribute("content");
+        if (!"header".equals(headerContentKind)) {
+            throw new MpsFileFormatException(headerFileName
+                    + " is not a file-per-root model header (expected content=\"header\", found \""
+                    + headerContentKind
+                    + "\")");
+        }
+        if (!Xml.childElements(header, "node").isEmpty()) {
+            throw new MpsFileFormatException(
+                    headerFileName + " is a file-per-root model header and must not contain root nodes");
+        }
+        String modelId = modelIdOf(header.getAttribute("ref"));
+
+        List<Path> rootPaths;
+        try (Stream<Path> entries = Files.list(directory)) {
+            rootPaths = entries.filter(Files::isRegularFile)
+                    .filter(entry -> {
+                        Path name = entry.getFileName();
+                        return name != null && name.toString().endsWith(FILE_PER_ROOT_ROOT_EXTENSION);
+                    })
+                    .sorted(Comparator.comparing(
+                            entry -> Objects.requireNonNull(entry.getFileName()).toString()))
+                    .toList();
+        }
+
+        List<ModelNode> roots = new ArrayList<>(rootPaths.size());
+        for (Path rootPath : rootPaths) {
+            byte[] rootBytes = reader.read(rootPath);
+            if (rootBytes == null) {
+                continue;
+            }
+            String rootFileName = rootPath.toString();
+            Element rootModel = parseModelRootElement(rootBytes, rootFileName);
+            String rootContentKind = rootModel.getAttribute("content");
+            if (!"root".equals(rootContentKind)) {
+                throw new MpsFileFormatException(rootFileName
+                        + " is not a file-per-root model root (expected content=\"root\", found \""
+                        + rootContentKind
+                        + "\")");
+            }
+            String rootModelId = modelIdOf(rootModel.getAttribute("ref"));
+            if (!modelId.equals(rootModelId)) {
+                String actualModelId = rootModelId.isEmpty() ? "(none)" : rootModelId;
+                throw new MpsFileFormatException(
+                        rootFileName + " belongs to model " + actualModelId + ", expected " + modelId);
+            }
+            List<ModelNode> fileRoots = parseRootNodes(rootModel, modelId, rootFileName);
+            if (fileRoots.size() > 1) {
+                throw new MpsFileFormatException(
+                        rootFileName + " contains " + fileRoots.size() + " root nodes, expected at most 1");
+            }
+            roots.addAll(fileRoots);
+        }
+        return new ParsedModel(modelId, roots);
+    }
+
+    private static Element parseModelRootElement(byte[] content, String fileName) {
         Element root = Xml.parse(content, fileName).getDocumentElement();
         if (!root.getTagName().equals("model")) {
             throw new MpsFileFormatException(
@@ -58,8 +187,10 @@ public final class ModelXmlParser {
             throw new MpsFileFormatException(
                     fileName + " uses model persistence version " + persistence + ", only version 9 is supported");
         }
+        return root;
+    }
 
-        String modelId = modelIdOf(root.getAttribute("ref"));
+    private static List<ModelNode> parseRootNodes(Element root, String modelId, String fileName) {
         Map<String, String> imports = new HashMap<>();
         for (Element imported : Xml.grandchildElements(root, "imports", "import")) {
             String index = imported.getAttribute("index");
@@ -90,7 +221,7 @@ public final class ModelXmlParser {
         for (Element node : Xml.childElements(root, "node")) {
             roots.add(readNode(node, modelId, imports, concepts, features, fileName));
         }
-        return new ParsedModel(modelId, roots);
+        return roots;
     }
 
     /**

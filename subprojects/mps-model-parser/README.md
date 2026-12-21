@@ -8,10 +8,11 @@ It is not published on its own: the plugins of this repository bundle it through
 
 ## Models
 
-`ModelXmlParser.parse` reads a `.mps` file into a `ParsedModel`. Concepts, properties and links of its `ModelNode`s are
-identified by their stable ids (`MetaId`: the language UUID and the concept and feature ids), resolved through the
-registry of the model, so they don't depend on the short indexes of the file. References are kept only to nodes of the
-same model.
+`ModelXmlParser.parse` reads a `.mps` file or a file-per-root model (passing the `.model` header file or its model
+directory, combining sibling `*.mpsr` files in filename order) into a `ParsedModel`. The `parse(Path, FileReader)`
+overload reads each file one at a time through the supplied reader. Concepts, properties and links of its `ModelNode`s
+are identified by their stable ids (`MetaId`: the language UUID and the concept and feature ids), resolved through the
+registry of the model, so they don't depend on the short indexes of the file.
 
 ```java
 ParsedModel model = ModelXmlParser.parse(modelFile);
@@ -20,7 +21,7 @@ for (ModelNode root : model.roots()) {
 }
 ```
 
-`ModelXmlParser.parse` doesn't support other persistence versions or the binary and file-per-root formats.
+`ModelXmlParser.parse` doesn't support other persistence versions or the binary (`.mpb`) format.
 
 `ModelXmlParser.readLanguageImports` reads only the header of a model file, a `.mps` file or the `.model` header file of
 the file-per-root format, and returns the languages and devkits that the model uses and the languages that it engages on

@@ -14,10 +14,12 @@ import com.specificlanguages.mps.modelparser.ParsedModel;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class BuildProjectsTest {
     private static final String HOME_DEFAULT_PATH = """
@@ -480,5 +482,90 @@ class BuildProjectsTest {
                         ModelXmlParser.parse(model.getBytes(StandardCharsets.UTF_8), "other.mps"),
                         "other.mps",
                         Path.of("/base")));
+    }
+
+    @Test
+    void readsBuildProjectsFromAFilePerRootModelWithSameModelDependencies(@TempDir Path tempDir) throws IOException {
+        String header = """
+                <model ref="r:00000000-0000-0000-0000-000000000000(build)" content="header">
+                  <persistence version="9" />
+                  <languages />
+                  <imports />
+                  <registry />
+                </model>
+                """;
+        String mainRoot = """
+                <model ref="r:00000000-0000-0000-0000-000000000000(build)" content="root">
+                  <persistence version="9" />
+                  <imports />
+                  <registry>
+                    <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">
+                      <concept id="5617550519002745363" name="BuildProject" index="p">
+                        <property id="5204048710541015587" name="internalBaseDirectory" index="ib" />
+                      </concept>
+                    </language>
+                    <language id="ceab5195-25ea-4f22-9b92-103b95ca8c0c" name="jetbrains.mps.lang.core">
+                      <concept id="1169194658468" name="INamedConcept" index="n">
+                        <property id="1169194664001" name="name" index="nn" />
+                      </concept>
+                    </language>
+                  </registry>
+                  <node concept="p" id="pMain">
+                    <property role="nn" value="main" />
+                    <property role="ib" value="." />
+                  </node>
+                </model>
+                """;
+        String testsRoot = """
+                <model ref="r:00000000-0000-0000-0000-000000000000(build)" content="root">
+                  <persistence version="9" />
+                  <imports />
+                  <registry>
+                    <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">
+                      <concept id="5617550519002745363" name="BuildProject" index="bp">
+                        <property id="5204048710541015587" name="internalBaseDirectory" index="base" />
+                        <property id="4915877860348071612" name="fileName" index="fn" />
+                        <child id="6647099934206700656" name="plugins" index="pl" />
+                        <child id="5617550519002745381" name="dependencies" index="dp" />
+                      </concept>
+                      <concept id="4993211115183325728" name="BuildProjectDependency" index="pd">
+                        <reference id="5617550519002745380" name="script" index="ds" />
+                      </concept>
+                    </language>
+                    <language id="ceab5195-25ea-4f22-9b92-103b95ca8c0c" name="jetbrains.mps.lang.core">
+                      <concept id="1169194658468" name="INamedConcept" index="nc">
+                        <property id="1169194664001" name="name" index="nm" />
+                      </concept>
+                    </language>
+                    <language id="3600cb0a-44dd-4a5b-9968-22924406419e" name="jetbrains.mps.build.mps.tests">
+                      <concept id="4005526075820600484" name="BuildModuleTestsPlugin" index="tp" />
+                    </language>
+                  </registry>
+                  <node concept="bp" id="pTests">
+                    <property role="nm" value="tests" />
+                    <property role="base" value="." />
+                    <property role="fn" value="tests.xml" />
+                    <node concept="tp" id="t1" role="pl" />
+                    <node concept="pd" id="d1" role="dp">
+                      <ref role="ds" node="pMain" resolve="main" />
+                    </node>
+                  </node>
+                </model>
+                """;
+        Files.writeString(tempDir.resolve(".model"), header);
+        Files.writeString(tempDir.resolve("tests.mpsr"), testsRoot);
+        Files.writeString(tempDir.resolve("main.mpsr"), mainRoot);
+        ParsedModel model = ModelXmlParser.parse(tempDir);
+
+        List<BuildProject> projects = BuildProjects.read(model, "build", Path.of("/base"));
+
+        assertEquals(2, projects.size());
+        assertEquals("main", projects.get(0).name());
+        assertFalse(projects.get(0).appliesModuleTestsPlugin());
+        assertEquals("tests", projects.get(1).name());
+        assertTrue(projects.get(1).appliesModuleTestsPlugin());
+        assertEquals(
+                List.of(new NodeReference("r:00000000-0000-0000-0000-000000000000", "pMain")),
+                projects.get(1).dependencies());
     }
 }

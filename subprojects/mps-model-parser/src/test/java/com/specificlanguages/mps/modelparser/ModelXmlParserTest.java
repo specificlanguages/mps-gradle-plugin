@@ -6,7 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +20,7 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ModelXmlParserTest {
     private static final String LANGUAGE = "00000000-0000-0000-0000-000000000001";
@@ -212,6 +218,284 @@ class ModelXmlParserTest {
     void failsOnAMalformedHeader() {
         assertThrows(MpsFileFormatException.class, () -> readLanguageImports("<model><languages><use id=\"a\">"));
     }
+
+    @Test
+    void parsesFilePerRootModelFromDirectoryAndHeaderPath(@TempDir Path tempDir) throws IOException {
+        Path modelDir = tempDir.resolve("sample");
+        Files.createDirectories(modelDir);
+        Files.createDirectories(modelDir.resolve("nested"));
+        Files.writeString(modelDir.resolve("notes.txt"), "ignored");
+        Files.writeString(modelDir.resolve("nested/ignored.mpsr"), "<broken");
+        Path header = modelDir.resolve(".model");
+        Files.writeString(header, FILE_PER_ROOT_HEADER);
+        Files.writeString(modelDir.resolve("Beta.mpsr"), FILE_PER_ROOT_BETA);
+        Files.writeString(modelDir.resolve("Alpha.mpsr"), FILE_PER_ROOT_ALPHA);
+
+        for (Path input : List.of(modelDir, header)) {
+            ParsedModel model = ModelXmlParser.parse(input);
+
+            assertEquals("r:00000000-0000-0000-0000-000000000000", model.modelId());
+            assertEquals(List.of("alpha", "beta"), model.roots().stream().map(ModelNode::id).toList());
+
+            ModelNode alpha = Objects.requireNonNull(model.node("alpha"));
+            assertEquals(new MetaId(LANGUAGE, 10), alpha.concept());
+            assertEquals("Alpha", alpha.property(11));
+            assertEquals(new NodeReference("r:00000000-0000-0000-0000-000000000000", "beta"), alpha.reference(14));
+            assertEquals(
+                    new NodeReference("r:00000000-0000-0000-0000-000000000002", "42"),
+                    Objects.requireNonNull(model.node("a1")).reference(14));
+
+            ModelNode beta = Objects.requireNonNull(model.node("beta"));
+            assertEquals(new MetaId(LANGUAGE, 10), beta.concept());
+            assertEquals("Beta", beta.property(11));
+            assertEquals(new NodeReference("r:00000000-0000-0000-0000-000000000003", "99"), beta.reference(14));
+        }
+    }
+
+    @Test
+    void parsesFilePerRootModelThroughCustomFileReaderOneFileAtATime(@TempDir Path tempDir) throws IOException {
+        Path modelDir = tempDir.resolve("sample");
+        Files.createDirectories(modelDir);
+        Files.writeString(modelDir.resolve(".model"), FILE_PER_ROOT_HEADER);
+        Files.writeString(modelDir.resolve("Beta.mpsr"), FILE_PER_ROOT_BETA);
+        Files.writeString(modelDir.resolve("Alpha.mpsr"), FILE_PER_ROOT_ALPHA);
+        Files.writeString(modelDir.resolve("Vanished.mpsr"), "<ignored>");
+
+        List<String> readOrder = new ArrayList<>();
+        ParsedModel model = ModelXmlParser.parse(modelDir.resolve(".model"), path -> {
+            String name = Objects.requireNonNull(path.getFileName()).toString();
+            readOrder.add(name);
+            if (name.equals("Vanished.mpsr")) {
+                return null;
+            }
+            try {
+                return Files.readAllBytes(path);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        assertEquals(List.of(".model", "Alpha.mpsr", "Beta.mpsr", "Vanished.mpsr"), readOrder);
+        Objects.requireNonNull(model);
+        assertEquals("r:00000000-0000-0000-0000-000000000000", model.modelId());
+        assertEquals(List.of("alpha", "beta"), model.roots().stream().map(ModelNode::id).toList());
+        assertNull(ModelXmlParser.parse(modelDir.resolve(".model"), path -> null));
+        assertNull(ModelXmlParser.parse(tempDir.resolve("missing.mps"), path -> null));
+    }
+
+    @Test
+    void parsesEmptyFilePerRootModelWithoutRootFiles(@TempDir Path tempDir) throws IOException {
+        Path modelDir = tempDir.resolve("empty");
+        Files.createDirectories(modelDir);
+        Files.writeString(modelDir.resolve(".model"), FILE_PER_ROOT_HEADER);
+
+        ParsedModel model = ModelXmlParser.parse(modelDir);
+
+        assertEquals("r:00000000-0000-0000-0000-000000000000", model.modelId());
+        assertEquals(List.of(), model.roots());
+    }
+
+    @Test
+    void parsesFilePerRootModelWithRootFileContainingNoNodes(@TempDir Path tempDir) throws IOException {
+        String emptyRoot = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <model ref="r:00000000-0000-0000-0000-000000000000(sample)" content="root">
+                  <persistence version="9" />
+                  <imports />
+                  <registry />
+                </model>
+                """;
+
+        ParsedModel model = parseFilePerRoot(tempDir, FILE_PER_ROOT_HEADER, emptyRoot);
+
+        assertEquals("r:00000000-0000-0000-0000-000000000000", model.modelId());
+        assertEquals(List.of(), model.roots());
+    }
+
+    @Test
+    void failsOnFilePerRootDirectoryMissingHeader(@TempDir Path tempDir) throws IOException {
+        Path missingHeader = tempDir.resolve("missing");
+        Files.createDirectories(missingHeader);
+
+        MpsFileFormatException e =
+                assertThrows(MpsFileFormatException.class, () -> ModelXmlParser.parse(missingHeader));
+        assertTrue(e.getMessage().contains(".model"), e.getMessage());
+    }
+
+    @Test
+    void failsOnFilePerRootHeaderWithWrongOrMissingContentAttribute(@TempDir Path tempDir) {
+        MpsFileFormatException wrong = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("wrong"),
+                        FILE_PER_ROOT_HEADER.replace("content=\"header\"", "content=\"root\"")));
+        assertTrue(wrong.getMessage().contains(".model"), wrong.getMessage());
+        assertTrue(wrong.getMessage().contains("content=\"header\""), wrong.getMessage());
+
+        MpsFileFormatException missing = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("missing"), FILE_PER_ROOT_HEADER.replace(" content=\"header\"", "")));
+        assertTrue(missing.getMessage().contains(".model"), missing.getMessage());
+        assertTrue(missing.getMessage().contains("content=\"header\""), missing.getMessage());
+    }
+
+    @Test
+    void failsOnFilePerRootHeaderWithRootNodesOrUnsupportedPersistence(@TempDir Path tempDir) {
+        MpsFileFormatException headerWithNode = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("withNode"),
+                        FILE_PER_ROOT_HEADER.replace("</model>", "<node concept=\"c\" id=\"bad\" /></model>")));
+        assertTrue(headerWithNode.getMessage().contains(".model"), headerWithNode.getMessage());
+
+        MpsFileFormatException badVersion = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("badVersion"),
+                        FILE_PER_ROOT_HEADER.replace("version=\"9\"", "version=\"8\"")));
+        assertTrue(badVersion.getMessage().contains("version 8"), badVersion.getMessage());
+    }
+
+    @Test
+    void failsOnFilePerRootRootFileWithWrongOrMissingContentAttribute(@TempDir Path tempDir) {
+        MpsFileFormatException wrong = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("wrong"),
+                        FILE_PER_ROOT_HEADER,
+                        FILE_PER_ROOT_ALPHA.replace("content=\"root\"", "content=\"header\"")));
+        assertTrue(wrong.getMessage().contains("Alpha.mpsr"), wrong.getMessage());
+        assertTrue(wrong.getMessage().contains("content=\"root\""), wrong.getMessage());
+
+        MpsFileFormatException missing = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("missing"),
+                        FILE_PER_ROOT_HEADER,
+                        FILE_PER_ROOT_ALPHA.replace(" content=\"root\"", "")));
+        assertTrue(missing.getMessage().contains("Alpha.mpsr"), missing.getMessage());
+        assertTrue(missing.getMessage().contains("content=\"root\""), missing.getMessage());
+    }
+
+    @Test
+    void failsOnFilePerRootRootFileWithMismatchedOrMissingModelId(@TempDir Path tempDir) {
+        MpsFileFormatException mismatched = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("mismatched"),
+                        FILE_PER_ROOT_HEADER,
+                        FILE_PER_ROOT_ALPHA.replace(
+                                "r:00000000-0000-0000-0000-000000000000",
+                                "r:99999999-9999-9999-9999-999999999999")));
+        assertTrue(mismatched.getMessage().contains("Alpha.mpsr"), mismatched.getMessage());
+        assertTrue(
+                mismatched.getMessage().contains("r:99999999-9999-9999-9999-999999999999"), mismatched.getMessage());
+
+        MpsFileFormatException missingRef = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("missingRef"),
+                        FILE_PER_ROOT_HEADER,
+                        FILE_PER_ROOT_ALPHA.replace(
+                                " ref=\"r:00000000-0000-0000-0000-000000000000(sample)\"", "")));
+        assertTrue(missingRef.getMessage().contains("Alpha.mpsr"), missingRef.getMessage());
+        assertTrue(missingRef.getMessage().contains("(none)"), missingRef.getMessage());
+    }
+
+    @Test
+    void failsOnFilePerRootRootFileWithMultipleRootsOrUnsupportedPersistence(@TempDir Path tempDir) {
+        MpsFileFormatException multipleRoots = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("multiple"),
+                        FILE_PER_ROOT_HEADER,
+                        FILE_PER_ROOT_ALPHA.replace("</model>", "<node concept=\"c\" id=\"extra\" /></model>")));
+        assertTrue(multipleRoots.getMessage().contains("Alpha.mpsr"), multipleRoots.getMessage());
+        assertTrue(multipleRoots.getMessage().contains("2 root nodes"), multipleRoots.getMessage());
+
+        MpsFileFormatException badVersion = assertThrows(
+                MpsFileFormatException.class,
+                () -> parseFilePerRoot(
+                        tempDir.resolve("badVersion"),
+                        FILE_PER_ROOT_HEADER,
+                        FILE_PER_ROOT_ALPHA.replace("version=\"9\"", "version=\"8\"")));
+        assertTrue(badVersion.getMessage().contains("Alpha.mpsr"), badVersion.getMessage());
+        assertTrue(badVersion.getMessage().contains("version 8"), badVersion.getMessage());
+    }
+
+    private static ParsedModel parseFilePerRoot(Path modelDir, String header) throws IOException {
+        Files.createDirectories(modelDir);
+        Files.writeString(modelDir.resolve(".model"), header);
+        return ModelXmlParser.parse(modelDir);
+    }
+
+    private static ParsedModel parseFilePerRoot(Path modelDir, String header, String alpha) throws IOException {
+        Files.createDirectories(modelDir);
+        Files.writeString(modelDir.resolve(".model"), header);
+        Files.writeString(modelDir.resolve("Alpha.mpsr"), alpha);
+        return ModelXmlParser.parse(modelDir);
+    }
+
+    private static final String FILE_PER_ROOT_HEADER = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <model ref="r:00000000-0000-0000-0000-000000000000(sample)" content="header">
+              <persistence version="9" />
+              <languages />
+              <imports />
+              <registry />
+            </model>
+            """;
+
+    // Uses short registry/import indexes c/l/i/t/imp1.
+    private static final String FILE_PER_ROOT_ALPHA = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <model ref="r:00000000-0000-0000-0000-000000000000(sample)" content="root">
+              <persistence version="9" />
+              <imports>
+                <import index="imp1" ref="r:00000000-0000-0000-0000-000000000002(other)" implicit="true" />
+              </imports>
+              <registry>
+                <language id="00000000-0000-0000-0000-000000000001" name="sample">
+                  <concept id="10" name="Container" index="c">
+                    <property id="11" name="label" index="l" />
+                    <child id="12" name="items" index="i" />
+                    <reference id="14" name="target" index="t" />
+                  </concept>
+                </language>
+              </registry>
+              <node concept="c" id="alpha">
+                <property role="l" value="Alpha" />
+                <ref role="t" node="beta" resolve="Beta" />
+                <node concept="c" id="a1" role="i">
+                  <ref role="t" to="imp1:42" resolve="elsewhere" />
+                </node>
+              </node>
+            </model>
+            """;
+
+    // Uses different short registry/import indexes k/p/r/imp1 (same import index mapped to a different model!).
+    private static final String FILE_PER_ROOT_BETA = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <model ref="r:00000000-0000-0000-0000-000000000000(sample)" content="root">
+              <persistence version="9" />
+              <imports>
+                <import index="imp1" ref="r:00000000-0000-0000-0000-000000000003(third)" implicit="true" />
+              </imports>
+              <registry>
+                <language id="00000000-0000-0000-0000-000000000001" name="sample">
+                  <concept id="10" name="Container" index="k">
+                    <property id="11" name="label" index="p" />
+                    <reference id="14" name="target" index="r" />
+                  </concept>
+                </language>
+              </registry>
+              <node concept="k" id="beta">
+                <property role="p" value="Beta" />
+                <ref role="r" to="imp1:99" resolve="thirdTarget" />
+              </node>
+            </model>
+            """;
 
     private static ModelLanguageImports readLanguageImports(String content) {
         return ModelXmlParser.readLanguageImports(
