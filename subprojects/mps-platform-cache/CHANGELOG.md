@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.1.0
 
 ### Added
 
@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The default cache root is `build/mps-platform-cache` under the settings directory. It no longer follows a root project
   whose `buildDirectory` is changed; set the `cacheRoot` property or the
   `com.specificlanguages.mps-platform-cache.cacheRoot` Gradle property to keep another location.
+
+### Dependency updates
+
+- Gradle 9.9.4. The plugin is built with this Gradle version and may not work with older ones.
 
 ## 1.0.4
 
