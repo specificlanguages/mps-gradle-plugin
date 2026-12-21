@@ -216,6 +216,117 @@ class ExtraOutputsPlanTest {
     }
 
     @Test
+    fun `matches devkit rules directly, through extended own devkits, and for external devkits`() {
+        val baseKit = modules.devkit("baseKit", extended = listOf("ext-base-kit"))
+        val ownKit = modules.devkit("ownKit", extended = listOf("baseKit"))
+        val ownKitUser = modules.solution("ownKitUser")
+        modules.model(ownKitUser, "m1", devKits = listOf("ownKit"))
+        val directExternalUser = modules.solution("directExternalUser")
+        modules.model(directExternalUser, "m1", devKits = listOf("direct-ext-kit"))
+        val extCompiled = modules.solution("extCompiled", compile = "ext")
+        modules.model(extCompiled, "m1", devKits = listOf("direct-ext-kit"))
+        val dedupUser = modules.solution("dedupUser")
+        modules.model(dedupUser, "m1", languages = listOf("doc"), devKits = listOf("direct-ext-kit"))
+
+        val rules =
+            ExtraOutputRules(
+                byLanguage = mapOf(ModuleId("doc") to listOf("doc_gen")),
+                byDevKit =
+                    mapOf(
+                        ModuleId("ownKit") to listOf("own_kit_gen"),
+                        ModuleId("baseKit") to listOf("base_kit_gen"),
+                        ModuleId("ext-base-kit") to listOf("ext_base_kit_gen"),
+                        ModuleId("direct-ext-kit") to listOf("doc_gen", "xml_gen"),
+                        ModuleId("unmatched-kit") to listOf("ignored"),
+                    ),
+                byModule = mapOf(ModuleId("dedupUser") to listOf("doc_gen")),
+            )
+
+        val kitPlan =
+            plan(baseKit, ownKit, ownKitUser, directExternalUser, extCompiled, dedupUser, extraOutputs = rules)
+
+        // Own devkit matches directly, via extended own devkit, and via external devkit extended by own devkit
+        assertEquals(
+            mapOf(ModuleId("ownKitUser") to listOf("base_kit_gen", "ext_base_kit_gen", "own_kit_gen")),
+            kitPlan.task("make_ownKitUser").extraOutputPathsByModule,
+        )
+        assertThat(
+            kitPlan.task("make_ownKitUser").files.outputDirectories.map { it.relativeTo(dir).invariantSeparatorsPath },
+            hasItems("ownKitUser/base_kit_gen", "ownKitUser/ext_base_kit_gen", "ownKitUser/own_kit_gen"),
+        )
+
+        // Direct external devkit matches
+        assertEquals(
+            mapOf(ModuleId("directExternalUser") to listOf("doc_gen", "xml_gen")),
+            kitPlan.task("make_directExternalUser").extraOutputPathsByModule,
+        )
+        assertThat(
+            kitPlan.task("make_directExternalUser").files.outputDirectories.map {
+                it.relativeTo(dir).invariantSeparatorsPath
+            },
+            hasItems("directExternalUser/doc_gen", "directExternalUser/xml_gen"),
+        )
+
+        // Deduplicates cleanly across language + devkit + module rules
+        assertEquals(
+            mapOf(ModuleId("dedupUser") to listOf("doc_gen", "xml_gen")),
+            kitPlan.task("make_dedupUser").extraOutputPathsByModule,
+        )
+        assertEquals(
+            1,
+            kitPlan.task("make_dedupUser").files.outputDirectories.count {
+                it.relativeTo(dir).invariantSeparatorsPath == "dedupUser/doc_gen"
+            },
+        )
+
+        // Non-made modules (compile="ext" and devkits) produce no extra outputs
+        val cleaned = kitPlan.extraOutputDirectories.map { it.relativeTo(dir).invariantSeparatorsPath }
+        assertThat(cleaned, not(hasItem("extCompiled/doc_gen")))
+        assertThat(cleaned, not(hasItem("ownKit/own_kit_gen")))
+    }
+
+    @Test
+    fun `matches devkit rules on nested generators and build solutions`() {
+        val baseKit = modules.devkit("baseKit", extended = listOf("ext-base-kit"))
+        val ownKit = modules.devkit("ownKit", extended = listOf("baseKit"))
+        val genLang = modules.language("genLang", generatorDevKits = listOf("direct-ext-kit"))
+        val buildSolution =
+            modules.buildSolution("kitBuild", buildProjects = mapOf("main" to listOf(baseKit, ownKit, genLang)))
+        modules.model(buildSolution, "usesKit", devKits = listOf("ownKit"))
+
+        val rules =
+            ExtraOutputRules(
+                byDevKit =
+                    mapOf(
+                        ModuleId("ownKit") to listOf("own_kit_gen"),
+                        ModuleId("baseKit") to listOf("base_kit_gen"),
+                        ModuleId("ext-base-kit") to listOf("ext_base_kit_gen"),
+                        ModuleId("direct-ext-kit") to listOf("xml_gen"),
+                    )
+            )
+        val kitPlan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap(), extraOutputs = rules)
+
+        // Build solution matches devkit rules through own devkit chain
+        assertEquals(
+            mapOf(ModuleId("kitBuild") to listOf("base_kit_gen", "ext_base_kit_gen", "own_kit_gen")),
+            kitPlan.buildSolutionPlan.extraOutputPathsByModule,
+        )
+
+        // Nested generator whose templates import a devkit gets generator/<dir>; its language does not
+        assertEquals(
+            mapOf(ModuleId("genLang-generator") to listOf("xml_gen")),
+            kitPlan.task("make_genLang.generator").extraOutputPathsByModule,
+        )
+        assertThat(
+            kitPlan.task("make_genLang.generator").files.outputDirectories.map {
+                it.relativeTo(dir).invariantSeparatorsPath
+            },
+            hasItem("genLang/generator/xml_gen"),
+        )
+        assertEquals(emptyMap<ModuleId, List<String>>(), kitPlan.task("make_genLang").extraOutputPathsByModule)
+    }
+
+    @Test
     fun `extra outputs flow to downstream dependencyOutputs and published per-module variants`() {
         val dep = modules.solution("dep")
         val consumer = modules.solution("consumer", dependencies = listOf("dep"))

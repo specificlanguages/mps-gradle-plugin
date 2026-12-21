@@ -49,9 +49,26 @@ internal class ModuleGraph(
     /** The devkits that the models of each module use, by module ID. */
     private val modelDevKits: Map<ModuleId, Set<ModuleId>> = modelLanguageImports.mapValues { it.value.devKits() }
 
+    /**
+     * The IDs of the devkits that each module uses directly or through extended own devkits (including external devkits
+     * referenced directly or extended by own devkits), by module ID.
+     */
+    private val usedDevKits: Map<ModuleId, List<ModuleId>>
+
     /** The languages that each module uses, by module ID; see [usedLanguagesOf]. */
-    private val usedLanguages: Map<ModuleId, List<ModuleId>> = modulesById.mapValues { (id, _) ->
-        usedLanguagesOf(modelLanguageImports[id], modulesById)
+    private val usedLanguages: Map<ModuleId, List<ModuleId>>
+
+    init {
+        val devKits = mutableMapOf<ModuleId, List<ModuleId>>()
+        val languages = mutableMapOf<ModuleId, List<ModuleId>>()
+        for (id in modulesById.keys) {
+            val externalDevKits = linkedSetOf<ModuleId>()
+            val ownDevKits = extendedDevKitsClosure(modelDevKits[id].orEmpty(), modulesById, externalDevKits)
+            devKits[id] = ownDevKits.map { it.id() } + externalDevKits
+            languages[id] = usedLanguagesOf(modelLanguageImports[id], ownDevKits)
+        }
+        usedDevKits = devKits
+        usedLanguages = languages
     }
 
     /**
@@ -78,6 +95,12 @@ internal class ModuleGraph(
      * empty list if none.
      */
     fun usedAndEngagedLanguagesOf(id: ModuleId): List<ModuleId> = usedAndEngagedLanguages[id].orEmpty()
+
+    /**
+     * The IDs of the devkits that module [id]'s models use directly or through extended own devkits (including external
+     * devkits referenced directly or extended by own devkits), or an empty list if none.
+     */
+    fun usedDevKitsOf(id: ModuleId): List<ModuleId> = usedDevKits[id].orEmpty()
 
     /** The modules that [files] describe, without duplicates, leaving out files that the graph doesn't have. */
     fun modulesOf(files: Collection<File>): List<ModuleDescriptor> =
@@ -295,19 +318,19 @@ private fun directNeeds(
 }
 
 /**
- * The languages that a module uses whose models use the languages and devkits [modelLanguageImports]: those languages,
- * and those that the devkits in [modulesById] export, also through the devkits they extend. As in MPS
+ * The languages that a module uses whose models use [modelLanguageImports] and reach [ownDevKits] through own devkit
+ * extension: the directly imported languages and those exported by [ownDevKits]. As in MPS
  * (`AbstractModule.collectLanguagesAndDevkits`), they come from the models only, not from `<languageVersions>` in the
  * descriptor, which MPS writes from the models at design time.
  */
 private fun usedLanguagesOf(
     modelLanguageImports: ModelLanguageImports?,
-    modulesById: Map<ModuleId, ModuleDescriptor>,
+    ownDevKits: Collection<DevKit>,
 ): List<ModuleId> {
     if (modelLanguageImports == null) return emptyList()
     val languages = linkedSetOf<ModuleId>()
     languages.addAll(modelLanguageImports.languages())
-    for (devKit in extendedDevKitsClosure(modelLanguageImports.devKits(), modulesById)) {
+    for (devKit in ownDevKits) {
         languages.addAll(devKit.exportedLanguages())
     }
     return languages.toList()

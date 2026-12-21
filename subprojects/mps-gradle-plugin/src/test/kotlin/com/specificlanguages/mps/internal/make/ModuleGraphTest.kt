@@ -628,6 +628,26 @@ class ModuleGraphTest {
         assertEquals(listOf(lang, tmpl, tmplBase, tmplBaseRt).sorted(), closure.files())
     }
 
+    @Test
+    fun `used devkits include direct, extended own, and referenced external devkits without looping on cycles`() {
+        val ownKit = modules.devkit("ownKit", "ownKit", extended = listOf("baseKit"))
+        val baseKit = modules.devkit("baseKit", "baseKit", extended = listOf("ownKit", "extKit"))
+        val directExternalUser = modules.solution("directExternalUser", "directExternalUser")
+        modules.model(directExternalUser, "m1", devKits = listOf("directExtKit"))
+        val ownChainUser = modules.solution("ownChainUser", "ownChainUser")
+        modules.model(ownChainUser, "m1", devKits = listOf("ownKit"))
+        val plain = modules.solution("plain", "plain")
+        val graph = graph(ownKit, baseKit, directExternalUser, ownChainUser, plain)
+
+        assertEquals(listOf(ModuleId("directExtKit")), graph.usedDevKitsOf(ModuleId("directExternalUser")))
+        assertEquals(
+            listOf(ModuleId("ownKit"), ModuleId("baseKit"), ModuleId("extKit")),
+            graph.usedDevKitsOf(ModuleId("ownChainUser")),
+        )
+        assertEquals(emptyList<ModuleId>(), graph.usedDevKitsOf(ModuleId("plain")))
+        assertEquals(emptyList<ModuleId>(), graph.usedDevKitsOf(ModuleId("missing")))
+    }
+
     /** A graph of the modules [descriptors] with the languages and devkits that their models use. */
     private fun graph(vararg descriptors: File): ModuleGraph {
         val reader = reader()

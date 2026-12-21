@@ -50,6 +50,8 @@ public final class FakeMakeWorker implements MakeWorker {
         collectPackagedModuleIds(identity.artifactRoots(), packagedIds);
         Set<String> loadedIds = new LinkedHashSet<>(packagedIds);
         List<MakeTarget> targets = new ArrayList<>();
+        Set<String> docTriggerIds = new LinkedHashSet<>();
+        docTriggerIds.add(DOC_LANGUAGE_ID);
         for (String file : request.descriptors()) {
             Path descriptor = Path.of(file);
             String content = Files.readString(descriptor);
@@ -61,6 +63,9 @@ public final class FakeMakeWorker implements MakeWorker {
             }
             loadedIds.addAll(ids);
             String topId = ids.isEmpty() ? null : ids.get(0);
+            if (topId != null && file.endsWith(".devkit") && content.contains(DOC_LANGUAGE_ID)) {
+                docTriggerIds.add(topId);
+            }
             boolean topMade = topId != null && missing.remove(topId);
             if (topMade) {
                 targets.add(new MakeTarget(descriptor, false));
@@ -93,32 +98,28 @@ public final class FakeMakeWorker implements MakeWorker {
             if (!target.generator() && Files.readString(target.descriptor()).contains("<facet type=\"tests\"")) {
                 write(moduleDirectory.resolve("test_gen/GeneratedTest.java"), "// models " + digest + "\n");
             }
-            if (modelsContain(outputBase.resolve(target.generator() ? "templates" : "models"), DOC_LANGUAGE_ID)) {
+            if (modelsContainAny(outputBase.resolve(target.generator() ? "templates" : "models"), docTriggerIds)) {
                 write(outputBase.resolve("doc_gen/Doc.html"), "<html>" + digest + "</html>\n");
             }
         }
         return new MakeResult(List.of());
     }
 
-    private static boolean modelsContain(Path modelRoot, String text) throws IOException {
+    private static boolean modelsContainAny(Path modelRoot, Set<String> texts) throws IOException {
         if (!Files.isDirectory(modelRoot)) return false;
         try (Stream<Path> files = Files.walk(modelRoot)) {
             for (Path file : files.filter(f -> f.toString().endsWith(".mps")).toList()) {
-                if (Files.readString(file).contains(text)) return true;
+                String content = Files.readString(file);
+                for (String text : texts) {
+                    if (content.contains(text)) return true;
+                }
             }
         }
         return false;
     }
 
     private static boolean isBuildSolution(Path descriptor) throws IOException {
-        Path models = descriptor.resolveSibling("models");
-        if (!Files.isDirectory(models)) return false;
-        try (Stream<Path> files = Files.walk(models)) {
-            for (Path file : files.filter(f -> f.toString().endsWith(".mps")).toList()) {
-                if (Files.readString(file).contains("jetbrains.mps.build")) return true;
-            }
-        }
-        return false;
+        return modelsContainAny(descriptor.resolveSibling("models"), Set.of("jetbrains.mps.build"));
     }
 
     private static List<String> extractModuleIds(String content) {

@@ -103,10 +103,14 @@ internal class OutputDirectories(private val extraOutputsFor: (ModuleDescriptor)
     }
 }
 
-/** [OutputDirectories] resolving [rules] against language imports in [graph]. */
+/** [OutputDirectories] resolving [rules] against language and devkit imports in [graph]. */
 internal fun outputDirectories(graph: ModuleGraph, rules: ExtraOutputRules): OutputDirectories =
     OutputDirectories { module ->
-        rules.directoriesFor(module.id(), graph.usedAndEngagedLanguagesOf(module.id()))
+        rules.directoriesFor(
+            module.id(),
+            graph.usedAndEngagedLanguagesOf(module.id()),
+            graph.usedDevKitsOf(module.id()),
+        )
     }
 
 /**

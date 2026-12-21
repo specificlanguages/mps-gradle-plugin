@@ -192,19 +192,23 @@ class OutputDirectoriesTest {
             listOf(directory.resolve("doc_gen")),
             outputs.extraOutputDirectoriesOf(listOf(language)),
         )
-        // Graph-backed helper combines language and module rules
+        // Graph-backed helper combines language, devkit, and module rules
+        val devKitId = ModuleId("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
         val graph =
             ModuleGraph(
                 modules,
-                mapOf(language.id() to ModelLanguageImports(sortedSetOf(docLangId), sortedSetOf(), sortedSetOf())),
+                mapOf(
+                    language.id() to ModelLanguageImports(sortedSetOf(docLangId), sortedSetOf(devKitId), sortedSetOf())
+                ),
             )
         val rules =
             ExtraOutputRules(
                 byLanguage = mapOf(docLangId to listOf("doc_gen")),
+                byDevKit = mapOf(devKitId to listOf("kit_gen")),
                 byModule = mapOf(language.id() to listOf("extra")),
             )
         assertEquals(
-            listOf(directory.resolve("doc_gen"), directory.resolve("extra")),
+            listOf(directory.resolve("doc_gen"), directory.resolve("extra"), directory.resolve("kit_gen")),
             outputDirectories(graph, rules).extraOutputDirectoriesOf(listOf(language)),
         )
     }

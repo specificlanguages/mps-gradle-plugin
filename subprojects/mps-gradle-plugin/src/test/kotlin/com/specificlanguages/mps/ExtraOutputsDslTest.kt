@@ -53,6 +53,9 @@ class ExtraOutputsDslTest {
             assertThrows<GradleException>("reference '$badRef' should fail") {
                 mps.makeModulesSeparately { extraOutputs { language(badRef) { directory("doc_gen") } } }
             }
+            assertThrows<GradleException>("devkit reference '$badRef' should fail") {
+                mps.makeModulesSeparately { extraOutputs { devkit(badRef) { directory("doc_gen") } } }
+            }
             assertThrows<GradleException>("module reference '$badRef' should fail") {
                 mps.makeModulesSeparately { extraOutputs { module(badRef) { directory("out") } } }
             }
@@ -121,6 +124,7 @@ class ExtraOutputsDslTest {
         }
         assertThrows<GradleException> { abortedOptions!!.extraOutputs { language(validId) { directory("out") } } }
         assertThrows<GradleException> { abortedOutputs!!.language(validId) { directory("out") } }
+        assertThrows<GradleException> { abortedOutputs!!.devkit(validId) { directory("out") } }
         assertThrows<GradleException> { abortedDirs!!.directory("out") }
 
         var capturedOptions: MakeModulesSeparatelyOptions? = null
@@ -135,6 +139,7 @@ class ExtraOutputsDslTest {
                     directory("./doc_gen/")
                     directory("a/../b")
                 }
+                devkit("$validId(sample.devkit)") { directory("kit_out") }
                 module("~foreign(foreign module)") { directory("out") }
             }
         }
@@ -147,6 +152,7 @@ class ExtraOutputsDslTest {
             capturedOptions!!.extraOutputs { language(validId) { directory("out") } }
         }
         assertThrows<GradleException> { capturedOutputs!!.language(validId) { directory("out") } }
+        assertThrows<GradleException> { capturedOutputs!!.devkit(validId) { directory("out") } }
         assertThrows<GradleException> { capturedOutputs!!.module(validId) { directory("out") } }
         assertThrows<GradleException> { capturedDirs!!.directory("out") }
     }
@@ -154,31 +160,39 @@ class ExtraOutputsDslTest {
     @Test
     fun `multiple calls merge additively and wire task inputs and outputs`(@TempDir tempDir: File) {
         val workDir = tempDir.canonicalFile
-        MpsProjectBuilder()
-            .apply {
-                language("doc")
-                solution("a", dependsOn = listOf("doc"), usedLanguages = listOf("doc"))
-                solution("b")
-            }
-            .writeTo(workDir, workDir.resolve("build-cache"))
-        val aId = UUID.nameUUIDFromBytes("a".toByteArray()).toString()
-        val docId = UUID.nameUUIDFromBytes("doc".toByteArray()).toString()
+        val docId = "2374bc90-7e37-41f1-a9c4-c2e35194c36a"
+        val kitId = "33333333-3333-3333-3333-333333333333"
+        val aId = "4078ebaa-02fd-430a-ab03-975592a2372c"
+        val modules = TestModules(workDir)
+        val doc = modules.language("doc", id = docId)
+        val a = modules.solution("a", id = aId)
+        modules.model(a, "a.m1", languages = listOf(docId), devKits = listOf(kitId))
+        val b = modules.solution("b")
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(doc, a, b)))
 
         val project = pluginProject(workDir)
-        createScenarioBuilds(project, workDir)
+        mps(project).buildsFromBuildSolutions(buildSolution)
         mps(project).makeModulesSeparately {
             extraOutputs { language("${docId.uppercase()}(doc)") { directory("doc_gen\\html/") } }
+            extraOutputs { devkit("${kitId.uppercase()}(ext.kit)") { directory("kit_gen") } }
             extraOutputs { module(aId.uppercase()) { directory("custom_out") } }
         }
         (project as ProjectInternal).evaluate()
 
         val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
         val makeB = project.tasks.getByName("make_b") as MakeModuleCycle
-        assertEquals(mapOf(aId to listOf("custom_out", "doc_gen/html")), makeA.extraOutputPathsByModule.get())
+        assertEquals(
+            mapOf(aId to listOf("custom_out", "doc_gen/html", "kit_gen")),
+            makeA.extraOutputPathsByModule.get(),
+        )
         assertEquals(emptyMap<String, List<String>>(), makeB.extraOutputPathsByModule.get())
         assertThat(
             makeA.outputDirectories.files.toList(),
-            hasItems(workDir.resolve("solutions/a/doc_gen/html"), workDir.resolve("solutions/a/custom_out")),
+            hasItems(
+                workDir.resolve("a/doc_gen/html"),
+                workDir.resolve("a/kit_gen"),
+                workDir.resolve("a/custom_out"),
+            ),
         )
     }
 
@@ -253,9 +267,11 @@ class ExtraOutputsDslTest {
         val workDir = tempDir.canonicalFile
         val modules = TestModules(workDir)
         val docId = "2374bc90-7e37-41f1-a9c4-c2e35194c36a"
+        val kitId = "33333333-3333-3333-3333-333333333333"
         val aId = "4078ebaa-02fd-430a-ab03-975592a2372c"
         val doc = modules.language("doc", id = docId)
-        val a = modules.solution("a", id = aId, usedLanguages = listOf(docId))
+        val a = modules.solution("a", id = aId)
+        modules.model(a, "a.m1", languages = listOf(docId), devKits = listOf(kitId))
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(doc, a)))
 
         workDir.resolve("settings.gradle").writeText("rootProject.name = 'groovy-extra-outputs'\n")
@@ -283,6 +299,9 @@ class ExtraOutputsDslTest {
                             language('$docId(doc)') {
                                 directory('doc_gen')
                             }
+                            devkit('$kitId(ext.kit)') {
+                                directory('kit_gen')
+                            }
                             module('$aId(a)') {
                                 directory('extra_out')
                             }
@@ -295,6 +314,7 @@ class ExtraOutputsDslTest {
                     doLast {
                         println('extraOutputPathsByModule=' + makeA.get().extraOutputPathsByModule.get())
                         println('hasDocGen=' + makeA.get().outputDirectories.files.contains(file('a/doc_gen')))
+                        println('hasKitGen=' + makeA.get().outputDirectories.files.contains(file('a/kit_gen')))
                         println('hasExtraOut=' + makeA.get().outputDirectories.files.contains(file('a/extra_out')))
                     }
                 }
@@ -309,8 +329,9 @@ class ExtraOutputsDslTest {
                 .withArguments("verifyExtraOutputs")
                 .build()
 
-        assertThat(result.output, containsString("extraOutputPathsByModule=[$aId:[doc_gen, extra_out]]"))
+        assertThat(result.output, containsString("extraOutputPathsByModule=[$aId:[doc_gen, extra_out, kit_gen]]"))
         assertThat(result.output, containsString("hasDocGen=true"))
+        assertThat(result.output, containsString("hasKitGen=true"))
         assertThat(result.output, containsString("hasExtraOut=true"))
     }
 }

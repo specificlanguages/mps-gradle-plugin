@@ -93,8 +93,8 @@ interface MpsExtension {
 @Incubating
 interface MakeModulesSeparatelyOptions {
     /**
-     * Declares extra output directories of make tasks by used or engaged language or by module, for outputs written by
-     * MPS make facets or generators that module descriptors do not record. Repeated calls within the
+     * Declares extra output directories of make tasks by used or engaged language, used devkit, or module, for outputs
+     * written by MPS make facets or generators that module descriptors do not record. Repeated calls within the
      * `makeModulesSeparately` block add to earlier rules.
      */
     fun extraOutputs(configure: Action<in ExtraOutputs>)

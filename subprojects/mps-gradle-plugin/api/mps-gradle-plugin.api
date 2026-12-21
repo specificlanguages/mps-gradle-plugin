@@ -12,6 +12,7 @@ public abstract interface class com/specificlanguages/mps/ExtraOutputDirectories
 }
 
 public abstract interface class com/specificlanguages/mps/ExtraOutputs {
+	public abstract fun devkit (Ljava/lang/String;Lorg/gradle/api/Action;)V
 	public abstract fun language (Ljava/lang/String;Lorg/gradle/api/Action;)V
 	public abstract fun module (Ljava/lang/String;Lorg/gradle/api/Action;)V
 }

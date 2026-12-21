@@ -43,8 +43,8 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   [Making modules separately](../../docs/learn/06-making-modules-separately.md).
 - `mps.makeModulesSeparately { extraOutputs { ... } }` (`MakeModulesSeparatelyOptions`, `ExtraOutputs`,
   `ExtraOutputDirectories`, experimental) and `MakeTask.extraOutputPathsByModule`: declare extra output directories by
-  language or module for make tasks to delete before running, cache, forward across Gradle project dependencies, and
-  clean in `cleanMpsGenerated`. See
+  language, devkit, or module for make tasks to delete before running, cache, forward across Gradle project
+  dependencies, and clean in `cleanMpsGenerated`. See
   [Extra output directories](../../docs/learn/06-making-modules-separately.md#extra-output-directories).
 - `MakeTask`, `MakeBuildSolutions`, `MakeModuleCycle`, and `MakeGeneratorOptions` (experimental): public task and option
   types for configuring make tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).

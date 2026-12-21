@@ -117,6 +117,7 @@ mps {
     makeModulesSeparately {
         extraOutputs {
             language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
+            devkit("b7c4d190-5e2a-4c8f-9a13-8e4f6b2c1d0a(com.example.base.devkit)") { directory("xml_gen") }
             module("4078ebaa-02fd-430a-ab03-975592a2372c(com.mbeddr.doc.test.documents)") { directory("custom_out") }
         }
     }
@@ -125,9 +126,14 @@ mps {
 
 - `language(...)` matches own modules (including build solutions) whose models import the language directly, import an
   own devkit exporting it (directly or through extended own devkits), or engage it on generation. External devkits are
-  not expanded at configuration time; use `module(...)` for modules affected through an external devkit.
-- `module(...)` matches one own module. Both accept an MPS module reference (from _Copy Module Reference_ in MPS) or a
-  bare module ID. Unmatched rules are ignored.
+  not expanded at configuration time; use `devkit(...)` (or `module(...)`) for modules affected through an external
+  devkit.
+- `devkit(...)` matches own modules (including build solutions) whose models import the devkit directly or import an own
+  devkit that extends it (directly or through extended own devkits). This matches devkits from Gradle project
+  dependencies and external libraries as well, provided the rule names the devkit imported by the model (or extended by
+  an own devkit)—external devkits themselves are not expanded at configuration time.
+- `module(...)` matches one own module. All three accept an MPS module reference (from _Copy Module Reference_ in MPS)
+  or a bare module ID. Unmatched rules are ignored.
 - `directory(path)` resolves relative to the parent of each matched module's output root (the module directory for
   standard languages and solutions; `<module>/generator` for nested generators).
 - Matched directories become part of the task's outputs, selective cache key (`extraOutputPathsByModule`), downstream

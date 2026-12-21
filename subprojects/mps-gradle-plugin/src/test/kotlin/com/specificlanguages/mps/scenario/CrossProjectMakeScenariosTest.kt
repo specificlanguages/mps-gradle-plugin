@@ -301,6 +301,55 @@ class CrossProjectMakeScenariosTest {
                     )
                 }
             },
+            cacheScenario("extra output directories matched by upstream devkit rule are cached and restored") {
+                val docKitId = UUID.nameUUIDFromBytes("docKit".toByteArray()).toString()
+                mpsProject(
+                    multiProjectScenario {
+                        project("lib") {
+                            language("doc", id = FakeMakeWorker.DOC_LANGUAGE_ID)
+                            devkit(
+                                "docKit",
+                                id = docKitId,
+                                exportedLanguages = listOf(FakeMakeWorker.DOC_LANGUAGE_ID),
+                            )
+                        }
+                        project("app", api = listOf("lib")) {
+                            solution("user", devKits = listOf(docKitId))
+                            extraOutputs(
+                                """
+                                devkit("$docKitId(docKit)") { directory("doc_gen") }
+                                """
+                            )
+                        }
+                    }
+                )
+                build(":app:generateMain") {
+                    rerun(
+                        ":lib:make_doc",
+                        ":lib:make_doc.generator",
+                        ":app:make_user",
+                        ":app:generateBuildScripts",
+                    )
+                }
+                verify { projectDir ->
+                    assertTrue(projectDir.resolve("app/user/doc_gen/Doc.html").isFile)
+                }
+                clean()
+                verify { projectDir ->
+                    assertFalse(projectDir.resolve("app/user/doc_gen").exists())
+                }
+                expect {
+                    fromCache(
+                        ":lib:make_doc",
+                        ":lib:make_doc.generator",
+                        ":app:make_user",
+                        ":app:generateBuildScripts",
+                    )
+                }
+                verify { projectDir ->
+                    assertTrue(projectDir.resolve("app/user/doc_gen/Doc.html").isFile)
+                }
+            },
         )
 
     @Test
@@ -490,11 +539,12 @@ private class SubprojectBuilder(
 
     fun devkit(
         name: String,
+        id: String = name,
         exportedLanguages: List<String> = emptyList(),
         exportedSolutions: List<String> = emptyList(),
         published: Boolean = true,
     ) {
-        devKits += DevKitSpec(name, exportedLanguages, exportedSolutions, published)
+        devKits += DevKitSpec(name, id, exportedLanguages, exportedSolutions, published)
     }
 
     fun extraOutputs(block: String) {
@@ -550,6 +600,7 @@ private class LanguageSpec(
 
 private class DevKitSpec(
     val name: String,
+    val id: String,
     val exportedLanguages: List<String>,
     val exportedSolutions: List<String>,
     val published: Boolean,
@@ -610,6 +661,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
             val descriptor =
                 modules.devkit(
                     kit.name,
+                    id = kit.id,
                     exportedLanguages = kit.exportedLanguages,
                     exportedSolutions = kit.exportedSolutions,
                 )

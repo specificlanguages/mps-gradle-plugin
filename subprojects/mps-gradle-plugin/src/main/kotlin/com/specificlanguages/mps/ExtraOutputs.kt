@@ -21,10 +21,20 @@ interface ExtraOutputs {
      * module ID).
      *
      * Models match when they import the language directly, import an own devkit that exports it (directly or through
-     * extended own devkits), or engage it on generation. External devkits are not expanded at configuration time.
-     * Unmatched rules are ignored.
+     * extended own devkits), or engage it on generation. External devkits are not expanded at configuration time; use
+     * [devkit] to match modules that import an external devkit. Unmatched rules are ignored.
      */
     fun language(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
+
+    /**
+     * Adds extra output directories for every own module whose models import the devkit identified by [moduleReference]
+     * (a module reference such as `a2eb3a43-fcc2-4200-80dc-c60110c4862d(jetbrains.mps.devkit.templates)` or a bare
+     * module ID).
+     *
+     * Models match when they import the devkit directly or import an own devkit that extends it (directly or through
+     * extended own devkits). External devkits are not expanded at configuration time. Unmatched rules are ignored.
+     */
+    fun devkit(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
 
     /**
      * Adds extra output directories for the own module identified by [moduleReference] (a module reference or a bare
@@ -55,6 +65,10 @@ internal abstract class DefaultExtraOutputs @Inject constructor(private val rule
         configure.execute(rules.languageDirectories(moduleReference))
     }
 
+    override fun devkit(moduleReference: String, configure: Action<in ExtraOutputDirectories>) {
+        configure.execute(rules.devKitDirectories(moduleReference))
+    }
+
     override fun module(moduleReference: String, configure: Action<in ExtraOutputDirectories>) {
         configure.execute(rules.moduleDirectories(moduleReference))
     }
@@ -62,11 +76,14 @@ internal abstract class DefaultExtraOutputs @Inject constructor(private val rule
 
 internal class MutableExtraOutputRules {
     private val byLanguage: MutableMap<ModuleId, MutableSet<String>> = linkedMapOf()
+    private val byDevKit: MutableMap<ModuleId, MutableSet<String>> = linkedMapOf()
     private val byModule: MutableMap<ModuleId, MutableSet<String>> = linkedMapOf()
     private var frozen = false
 
     fun languageDirectories(moduleReference: String): ExtraOutputDirectories =
         directoriesFor(byLanguage, moduleReference)
+
+    fun devKitDirectories(moduleReference: String): ExtraOutputDirectories = directoriesFor(byDevKit, moduleReference)
 
     fun moduleDirectories(moduleReference: String): ExtraOutputDirectories = directoriesFor(byModule, moduleReference)
 
@@ -84,6 +101,7 @@ internal class MutableExtraOutputRules {
         freeze()
         return ExtraOutputRules(
             byLanguage = byLanguage.mapValues { (_, directories) -> directories.sorted() },
+            byDevKit = byDevKit.mapValues { (_, directories) -> directories.sorted() },
             byModule = byModule.mapValues { (_, directories) -> directories.sorted() },
         )
     }
@@ -104,16 +122,26 @@ internal class MutableExtraOutputRules {
     }
 }
 
-/** Extra output directory rules by language ID and by module ID, snapshotted when planning make tasks. */
+/** Extra output directory rules by language ID, devkit ID, and module ID, snapshotted when planning make tasks. */
 internal class ExtraOutputRules(
     val byLanguage: Map<ModuleId, List<String>> = emptyMap(),
+    val byDevKit: Map<ModuleId, List<String>> = emptyMap(),
     val byModule: Map<ModuleId, List<String>> = emptyMap(),
 ) {
-    /** Distinct sorted relative output paths declared for [moduleId] with [usedAndEngagedLanguages]. */
-    fun directoriesFor(moduleId: ModuleId, usedAndEngagedLanguages: Collection<ModuleId>): List<String> = buildSet {
+    /**
+     * Distinct sorted relative output paths declared for [moduleId] with [usedAndEngagedLanguages] and [usedDevKits].
+     */
+    fun directoriesFor(
+        moduleId: ModuleId,
+        usedAndEngagedLanguages: Collection<ModuleId>,
+        usedDevKits: Collection<ModuleId>,
+    ): List<String> = buildSet {
         byModule[moduleId]?.let(::addAll)
         for (language in usedAndEngagedLanguages) {
             byLanguage[language]?.let(::addAll)
+        }
+        for (devKit in usedDevKits) {
+            byDevKit[devKit]?.let(::addAll)
         }
     }
         .sorted()

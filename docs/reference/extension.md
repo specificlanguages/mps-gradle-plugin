@@ -140,6 +140,7 @@ interface MakeModulesSeparatelyOptions {
 @Incubating
 interface ExtraOutputs {
     fun language(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
+    fun devkit(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
     fun module(moduleReference: String, configure: Action<in ExtraOutputDirectories>)
 }
 ```
@@ -147,7 +148,11 @@ interface ExtraOutputs {
 - `language(moduleReference, configure)` – declares extra output directories via
   [`ExtraOutputDirectories`](#extraoutputdirectories) for every made own module (including build solutions) whose models
   import the language directly, import an own devkit that exports it (directly or through extended own devkits), or
-  engage it on generation. External devkits are not expanded at configuration time. Unmatched rules are ignored.
+  engage it on generation. External devkits are not expanded at configuration time; use `devkit(...)` to match modules
+  that import an external devkit. Unmatched rules are ignored.
+- `devkit(moduleReference, configure)` – declares extra output directories for every made own module (including build
+  solutions) whose models import the devkit directly or import an own devkit that extends it (directly or through
+  extended own devkits). External devkits are not expanded at configuration time. Unmatched rules are ignored.
 - `module(moduleReference, configure)` – declares extra output directories for the own module identified by
   `moduleReference`. Unmatched rules are ignored.
 - `moduleReference` accepts an MPS module reference (`<uuid>(<name>)` or `~<foreignId>(<name>)`) or a bare module ID
@@ -159,7 +164,8 @@ interface ExtraOutputs {
 
 ## ExtraOutputDirectories
 
-`@Incubating`. Configured inside [`ExtraOutputs.language`](#extraoutputs) or [`ExtraOutputs.module`](#extraoutputs).
+`@Incubating`. Configured inside [`ExtraOutputs.language`](#extraoutputs), [`ExtraOutputs.devkit`](#extraoutputs), or
+[`ExtraOutputs.module`](#extraoutputs).
 
 ```kotlin
 @Incubating

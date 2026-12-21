@@ -56,15 +56,21 @@ internal class TestModules(private val dir: File) {
         generatorDependencies: List<String> = emptyList(),
         generatorDesign: List<String> = emptyList(),
         generatorUsedLanguages: List<String> = emptyList(),
+        generatorDevKits: List<String> = emptyList(),
         generatorEngagedLanguages: List<String> = emptyList(),
         generatorExternalTemplates: List<String> = emptyList(),
     ): File {
         modelUsingLanguages("$name/models", name, usedLanguages)
-        if (generatorUsedLanguages.isNotEmpty() || generatorEngagedLanguages.isNotEmpty()) {
+        val hasGeneratorModels =
+            generatorUsedLanguages.isNotEmpty() ||
+                generatorDevKits.isNotEmpty() ||
+                generatorEngagedLanguages.isNotEmpty()
+        if (hasGeneratorModels) {
             writeModel(
                 "$name/generator/templates",
                 "$name.generator.uses",
                 generatorUsedLanguages,
+                devKits = generatorDevKits,
                 engaged = generatorEngagedLanguages,
             )
         }
@@ -76,7 +82,7 @@ internal class TestModules(private val dir: File) {
               ${javaFacet(compile)}
               <generators>${if (generator) "" else "<!--"}
                 <generator namespace="$name.generator" uuid="$id-generator">
-                  ${if (generatorUsedLanguages.isEmpty() && generatorEngagedLanguages.isEmpty()) "" else generatorModels()}
+                  ${if (!hasGeneratorModels) "" else generatorModels()}
                   ${javaFacet(generatorCompile, "generator/")}
                   ${dependencies(generatorDependencies, design = generatorDesign)}
                   <external-templates>
