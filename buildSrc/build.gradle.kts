@@ -13,9 +13,9 @@ tasks.test {
     useJUnitPlatform()
 }
 
-// Test the build logic whenever it changes, so that a failing test fails the build.
+// Test and validate the build logic whenever it changes, so that a failing check fails the build.
 tasks.jar {
-    finalizedBy(tasks.test)
+    finalizedBy(tasks.test, tasks.validatePlugins)
 }
 
 kotlin {
