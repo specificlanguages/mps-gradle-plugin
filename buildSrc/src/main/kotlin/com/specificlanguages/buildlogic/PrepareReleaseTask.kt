@@ -11,7 +11,6 @@ import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
 import org.gradle.process.ExecOperations
@@ -39,7 +38,6 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
         option = "prerelease",
         description = "SemVer prerelease identifier (e.g. pre.1); leaves CHANGELOG.md unchanged.",
     )
-    @get:Optional
     @get:Internal
     abstract val prerelease: Property<String>
 
