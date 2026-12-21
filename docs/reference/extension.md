@@ -175,7 +175,9 @@ interface ExtraOutputDirectories {
 ```
 
 - `directory(path)` – declares an output directory at `path` relative to the parent of each matched module's output root
-  (the module directory for standard languages and solutions; `<module>/generator` for nested generators).
+  (the module directory for standard languages and solutions; `<module>/generator` for nested generators). If a custom
+  make facet also writes a `.caches` sibling directory, declare it explicitly with a second `directory("<dir>.caches")`
+  call.
 - **Errors:** fails configuration if `path` is blank, contains `${...}` path variables, starts with `/` or `\` or a
   Windows drive prefix, has leading/trailing whitespace in a path segment, resolves to `.`, or escapes the base
   directory via `..`; also fails if called after `makeModulesSeparately { ... }` has finished, or if a matched module's

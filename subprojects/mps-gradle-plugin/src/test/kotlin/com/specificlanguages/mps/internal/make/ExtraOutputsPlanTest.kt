@@ -327,6 +327,23 @@ class ExtraOutputsPlanTest {
     }
 
     @Test
+    fun `explicit caches sibling extra output directory coexists without overlap`() {
+        val solution = modules.solution("xmlUser", usedLanguages = listOf("xml"))
+        val rules = ExtraOutputRules(byLanguage = mapOf(ModuleId("xml") to listOf("xml_gen", "xml_gen.caches")))
+
+        val plan = plan(solution, extraOutputs = rules)
+
+        assertEquals(
+            mapOf(ModuleId("xmlUser") to listOf("xml_gen", "xml_gen.caches")),
+            plan.task("make_xmlUser").extraOutputPathsByModule,
+        )
+        assertThat(
+            plan.task("make_xmlUser").files.outputDirectories.map { it.relativeTo(dir).invariantSeparatorsPath },
+            hasItems("xmlUser/xml_gen", "xmlUser/xml_gen.caches"),
+        )
+    }
+
+    @Test
     fun `extra outputs flow to downstream dependencyOutputs and published per-module variants`() {
         val dep = modules.solution("dep")
         val consumer = modules.solution("consumer", dependencies = listOf("dep"))

@@ -135,7 +135,8 @@ mps {
 - `module(...)` matches one own module. All three accept an MPS module reference (from _Copy Module Reference_ in MPS)
   or a bare module ID. Unmatched rules are ignored.
 - `directory(path)` resolves relative to the parent of each matched module's output root (the module directory for
-  standard languages and solutions; `<module>/generator` for nested generators).
+  standard languages and solutions; `<module>/generator` for nested generators). If a custom make facet also writes a
+  `.caches` sibling directory, declare it explicitly with a second `directory("<dir>.caches")` call.
 - Matched directories become part of the task's outputs, selective cache key (`extraOutputPathsByModule`), downstream
   `dependencyOutputs` and per-module variants, and `cleanMpsGenerated`.
 
