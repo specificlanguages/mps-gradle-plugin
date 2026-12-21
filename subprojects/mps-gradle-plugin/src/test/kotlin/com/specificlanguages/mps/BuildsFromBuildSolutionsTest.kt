@@ -645,13 +645,7 @@ private fun assertFailsWithMessage(dir: File, expectedMessage: String, buildScri
 private fun runner(projectDir: File, vararg arguments: String): GradleRunner =
     GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 
-private fun writeSolutionModel(
-    descriptor: File,
-    name: String,
-    modelId: String? = null,
-    projects: List<BuildModelXml.MpsBuildProject> = emptyList(),
-    imports: Map<String, String> = emptyMap(),
-) {
+internal fun writeSolutionDescriptor(descriptor: File, name: String) {
     descriptor.parentFile.mkdirs()
     descriptor.writeText(
         """
@@ -662,6 +656,16 @@ private fun writeSolutionModel(
         """
             .trimIndent()
     )
+}
+
+private fun writeSolutionModel(
+    descriptor: File,
+    name: String,
+    modelId: String? = null,
+    projects: List<BuildModelXml.MpsBuildProject> = emptyList(),
+    imports: Map<String, String> = emptyMap(),
+) {
+    writeSolutionDescriptor(descriptor, name)
     if (modelId != null) {
         descriptor.parentFile
             .resolve("models/$name.mps")

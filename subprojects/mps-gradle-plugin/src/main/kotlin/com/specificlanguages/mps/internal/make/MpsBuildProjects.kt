@@ -47,20 +47,14 @@ internal class MpsBuildProjects(
             }
         return modelRoots
             .flatMap { modelFiles(it.toFile()) }
-            .onEach {
-                if (it.name == ".model") {
-                    throw GradleException(
-                        "${it.parentFile} is a model in file-per-root persistence, which is not supported for build " +
-                            "models."
-                    )
-                }
-            }
             .distinct()
-            .flatMap { modelFile ->
-                val content = read(modelFile) ?: return@flatMap emptyList()
-                val model = ModelXmlParser.parse(content, modelFile.path)
-                BuildProjects.read(model, modelFile.path, buildSolution.moduleDirectory())
-            }
+            .flatMap { modelFile -> readBuildProjectsFromModel(modelFile, buildSolution) }
+    }
+
+    private fun readBuildProjectsFromModel(modelFile: File, buildSolution: ModuleDescriptor): List<BuildProject> {
+        val model = ModelXmlParser.parse(modelFile.toPath()) { read(it.toFile()) } ?: return emptyList()
+        val modelFileName = if (modelFile.name == FILE_PER_ROOT_HEADER) modelFile.parentFile.path else modelFile.path
+        return BuildProjects.read(model, modelFileName, buildSolution.moduleDirectory())
     }
 
     /**

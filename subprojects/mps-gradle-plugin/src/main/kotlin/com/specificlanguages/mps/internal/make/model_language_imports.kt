@@ -65,13 +65,15 @@ private fun readModelLanguageImports(modelRoots: Map<ModuleId, List<String>>): M
         }
         .filterValues { it != ModelLanguageImports.NONE }
 
+internal const val FILE_PER_ROOT_HEADER = ".model"
+
 /**
  * The files in [directory] and below with model headers: `.mps` files and the `.model` header files of the
  * file-per-root persistence. Fails on binary models (`.mpb`). Lists directories with `File.listFiles`, which the
  * configuration cache records as an input outside a value source.
  */
 internal fun modelFiles(directory: File): List<File> {
-    val header = directory.resolve(".model")
+    val header = directory.resolve(FILE_PER_ROOT_HEADER)
     if (header.isFile) return listOf(header)
     val result = mutableListOf<File>()
     for (child in directory.listFiles().orEmpty().sortedBy { it.name }) {

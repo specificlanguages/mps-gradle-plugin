@@ -5,6 +5,7 @@ import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleDescriptors
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
+import com.specificlanguages.mps.scenario.filePerRootBuildModelXml
 import java.io.File
 
 /**
@@ -171,6 +172,7 @@ internal class TestModules(private val dir: File) {
         dependencies: List<String> = emptyList(),
         usedLanguages: List<String> = emptyList(),
         settings: Map<String, BuildSettings> = emptyMap(),
+        filePerRoot: Boolean = false,
     ): File {
         val descriptor = solution(name, dependencies = dependencies, usedLanguages = usedLanguages)
         val mpsBuildProjects = buildProjects.map { (mpsBuildProject, modules) ->
@@ -184,7 +186,13 @@ internal class TestModules(private val dir: File) {
                 javaLevel = settings[mpsBuildProject]?.javaLevel,
             )
         }
-        write("$name/models/$name.mps", buildModelXml(name, mpsBuildProjects))
+        if (filePerRoot) {
+            filePerRootBuildModelXml(name, mpsBuildProjects).forEach { (fileName, content) ->
+                write("$name/models/$name/$fileName", content)
+            }
+        } else {
+            write("$name/models/$name.mps", buildModelXml(name, mpsBuildProjects))
+        }
         return descriptor
     }
 
