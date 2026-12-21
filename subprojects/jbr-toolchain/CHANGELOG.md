@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.4.0
 
 ### Changed
 
@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Dependency updates
 
 - mps-platform-cache 1.1.0
+- Gradle 9.9.4. The plugin is built with this Gradle version and may not work with older ones.
 
 ## 1.3.0
 
