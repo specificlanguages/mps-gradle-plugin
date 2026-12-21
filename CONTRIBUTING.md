@@ -45,7 +45,8 @@ described under [Versioning](#versioning), and these static checks, which run as
 Commit your change and run `git fetch --tags` before `verify`: the version policy sees only committed files, and without
 the tags it passes without checking anything.
 
-The tests of the build logic in `buildSrc` run whenever it changes, and a failing test fails the build.
+The tests and `validatePlugins` (default mode) of the build logic in `buildSrc` run whenever it changes, and a failure
+fails the build.
 
 Plugin tests run nested Gradle builds through TestKit, and some of them download MPS and the JetBrains Runtime, so the
 full suite is slow. While working on a change, run the affected test class with
