@@ -64,7 +64,7 @@ internal class ModuleGraph(
     }
 
     private val makeOrderEdges: Map<ModuleId, Set<ModuleId>> = modulesById.mapValues { (_, module) ->
-        makeOrderEdgesOf(module)
+        makeOrderEdgesOf(module, modulesById, modelDevKits, usedAndEngagedLanguages)
     }
 
     /** The module that [file] describes, other than the generators of a language, if the graph has it. */
@@ -201,58 +201,60 @@ internal class ModuleGraph(
     fun stronglyConnectedComponents(): List<List<ModuleId>> =
         componentsDependenciesFirst(modulesById.keys.toList(), makeOrderEdges)
 
-    /**
-     * The edges of the make order from [module], as MPS orders the modules that it makes (`ModulesCluster.fillEdges`):
-     * - the languages it extends;
-     * - the languages it uses or its models engage on generation, with the languages that these extend, and their
-     *   generators;
-     * - its dependencies of every scope, the generators whose templates it uses, and the devkits that its models use;
-     * - for a generator, its language and the runtimes of its language, which MPS counts as dependencies of a
-     *   generator;
-     * - the runtimes of the languages it uses or engages, including those of the languages they extend and generate
-     *   into;
-     * - for a devkit, the solutions it exports and the devkits it extends.
-     *
-     * Edges lead only to modules of the graph, so the dependencies of a dependency come in through the edges of the
-     * dependency, and the languages that a language extends only if the graph has the language. As in MPS, the
-     * languages that the generators of a used language use are no edges of [module]: they come in through the edges of
-     * those generators. A language is not made after its own runtimes, nor after its generators.
-     *
-     * MPS orders only generators after the languages that their models engage and the generators of these languages,
-     * other modules only after the runtimes of these languages. The plugin orders every module after them, because
-     * generating the module runs the generators of these languages, so its make task needs their make tasks to have
-     * run.
-     */
-    private fun makeOrderEdgesOf(module: ModuleDescriptor): Set<ModuleId> {
-        val languages = linkedSetOf<ModuleId>()
-        val pending = ArrayDeque(usedAndEngagedLanguages.getValue(module.id()))
-        while (pending.isNotEmpty()) {
-            val next = pending.removeFirst()
-            if (languages.add(next)) {
-                (module(next) as? Language)?.let { pending.addAll(it.extendedLanguages()) }
-            }
-        }
-
-        val ignored = mutableSetOf<ModuleId>()
-        val referenced = buildList {
-            addAll(directNeeds(module, modulesById, modelDevKits))
-            when (module) {
-                is DevKit -> {}
-                is ModelModule -> addAll(module.allDependencies())
-            }
-            for (language in languages) {
-                add(language)
-                (module(language) as? Language)?.let { addAll(it.generators()) }
-                runtimesOf(language, modulesById, ignored).mapTo(this) { it.id() }
-            }
-        }
-        return referenced.filter { it in modulesById && it != module.id() }.toSet()
-    }
-
     companion object {
         /** Identifies the file, also through symbolic links. */
         private fun key(file: File): File = file.canonicalFile
     }
+}
+
+/**
+ * The edges of the make order from [module], as MPS orders the modules that it makes (`ModulesCluster.fillEdges`):
+ * - the languages it extends;
+ * - the languages it uses or its models engage on generation, with the languages that these extend, and their
+ *   generators;
+ * - its dependencies of every scope, the generators whose templates it uses, and the devkits that its models use;
+ * - for a generator, its language and the runtimes of its language, which MPS counts as dependencies of a generator;
+ * - the runtimes of the languages it uses or engages, including those of the languages they extend and generate into;
+ * - for a devkit, the solutions it exports and the devkits it extends.
+ *
+ * Edges lead only to modules of the graph, so the dependencies of a dependency come in through the edges of the
+ * dependency, and the languages that a language extends only if the graph has the language. As in MPS, the languages
+ * that the generators of a used language use are no edges of [module]: they come in through the edges of those
+ * generators. A language is not made after its own runtimes, nor after its generators.
+ *
+ * MPS orders only generators after the languages that their models engage and the generators of these languages, other
+ * modules only after the runtimes of these languages. The plugin orders every module after them, because generating the
+ * module runs the generators of these languages, so its make task needs their make tasks to have run.
+ */
+private fun makeOrderEdgesOf(
+    module: ModuleDescriptor,
+    modulesById: Map<ModuleId, ModuleDescriptor>,
+    modelDevKits: Map<ModuleId, Set<ModuleId>>,
+    usedAndEngagedLanguages: Map<ModuleId, List<ModuleId>>,
+): Set<ModuleId> {
+    val languages = linkedSetOf<ModuleId>()
+    val pending = ArrayDeque(usedAndEngagedLanguages.getValue(module.id()))
+    while (pending.isNotEmpty()) {
+        val next = pending.removeFirst()
+        if (languages.add(next)) {
+            (modulesById[next] as? Language)?.let { pending.addAll(it.extendedLanguages()) }
+        }
+    }
+
+    val ignored = mutableSetOf<ModuleId>()
+    val referenced = buildList {
+        addAll(directNeeds(module, modulesById, modelDevKits))
+        when (module) {
+            is DevKit -> {}
+            is ModelModule -> addAll(module.allDependencies())
+        }
+        for (language in languages) {
+            add(language)
+            (modulesById[language] as? Language)?.let { addAll(it.generators()) }
+            runtimesOf(language, modulesById, ignored).mapTo(this) { it.id() }
+        }
+    }
+    return referenced.filter { it in modulesById && it != module.id() }.toSet()
 }
 
 /**
