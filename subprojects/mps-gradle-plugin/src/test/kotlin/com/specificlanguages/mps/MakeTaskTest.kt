@@ -201,8 +201,7 @@ class MakeTaskTest {
     ) {
         MpsJsonFixture.writeTo(workDir)
 
-        val result =
-            GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("assemble").build()
+        val result = GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("zip").build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json.build.common")?.outcome)

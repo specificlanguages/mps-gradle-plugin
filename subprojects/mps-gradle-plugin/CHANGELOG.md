@@ -77,9 +77,10 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   build that does not apply `com.specificlanguages.mps` must request the zip explicitly (for example with artifact type
   `zip`) to disambiguate it from `artifactDirectories`. See
   [Consuming from a Gradle project without the plugin](../../docs/learn/07-publishing.md#consuming-from-a-gradle-project-without-the-plugin).
-- `assemble` (and therefore `build`) now depends on `assemble<Name>` for all main MPS builds, including unpublished ones
-  (`published = false`), while `zip` and variants for other Gradle projects continue to include only published main MPS
-  builds.
+- **Breaking:** `assemble` (and therefore `build`) no longer depends on `zip`. It depends on `assemble<Name>` for all
+  main MPS builds, including unpublished ones (`published = false`). Run `zip` directly or publish via
+  `components["mps"]` to create the distribution archive; `zip` and variants for other Gradle projects continue to
+  include only published main MPS builds.
 - `RunAnt` passes `pathProperties` and `valueProperties` to Ant via `-propertyfile` in the task's temporary directory
   instead of `-D` options, keeping Ant command lines within operating system limits.
 - MPS and JBR are extracted by default into `build/mps-platform-cache` under the Gradle settings directory, which no

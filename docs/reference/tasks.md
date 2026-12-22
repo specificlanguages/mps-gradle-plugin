@@ -213,7 +213,7 @@ abstract class MakeGeneratorOptions {
 | `generateBuildScripts` | [`MakeBuildSolutions`](#makebuildsolutions) | `build`        | Makes all build solutions in a make worker to generate the Ant build scripts.                                                                                                                                                                                                             |
 | `generate`             | Lifecycle                                   | `build`        | Depends on `generateBuildScripts` and `generate<Name>` of every MPS build.                                                                                                                                                                                                                |
 | `zip`                  | `Zip`                                       | `build`        | Packages artifacts directories of all published [`MainBuild`](builds.md#mainbuild) entries into a zip archive.                                                                                                                                                                            |
-| `assemble`             | Lifecycle (`base`)                          | `build`        | Depends on `zip` and `assemble<Name>` of all [`MainBuild`](builds.md#mainbuild) entries (published and unpublished).                                                                                                                                                                      |
+| `assemble`             | Lifecycle (`base`)                          | `build`        | Depends on `assemble<Name>` of all [`MainBuild`](builds.md#mainbuild) entries (published and unpublished).                                                                                                                                                                                |
 | `test`                 | Lifecycle                                   | `verification` | Depends on `check<Name>` of all [`TestBuild`](builds.md#testbuild) entries.                                                                                                                                                                                                               |
 | `check`                | Lifecycle (`base`)                          | `verification` | Depends on `test`.                                                                                                                                                                                                                                                                        |
 | `cleanMpsGenerated`    | `DefaultTask`                               | `build`        | Deletes `source_gen`, `source_gen.caches`, `classes_gen`, `test_gen`, and `test_gen.caches` under each MPS build's `mpsProjectDirectory`, plus planned extra output directories when making modules separately. Skips symlinks, hidden directories, the build directory, and subprojects. |
@@ -262,7 +262,6 @@ flowchart RL
     generate --> generateTests
     zip --> assembleFoo
     assemble["`_assemble_`"] --> assembleFoo
-    assemble --> zip
     test["`_test_`"] --> checkTests
     check["`_check_`"] --> test
 ```

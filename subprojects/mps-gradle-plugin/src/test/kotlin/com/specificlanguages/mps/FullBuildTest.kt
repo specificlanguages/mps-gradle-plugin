@@ -38,8 +38,7 @@ class FullBuildTest {
         TEST_PROJECT_DIR.copyRecursively(workDir)
         writeGradleProperties(workDir)
 
-        val result =
-            GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("assemble").build()
+        val result = GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("zip").build()
 
         assertEquals(
             TaskOutcome.SUCCESS,

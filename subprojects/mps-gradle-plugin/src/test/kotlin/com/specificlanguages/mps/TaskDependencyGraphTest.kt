@@ -49,8 +49,8 @@ class TaskDependencyGraphTest {
         assertTaskDependsOn("assembleMain", "generateMain")
         assertTaskDependsOn("assembleMain", "generateBuildScripts")
         assertTaskDependsOn("zip", "assembleMain")
-        assertTaskDependsOn("assemble", "zip")
         assertTaskDependsOn("assemble", "assembleMain")
+        assertThat(taskDependencyNames("assemble"), not(hasItem("zip")))
     }
 
     @Test
@@ -89,7 +89,8 @@ class TaskDependencyGraphTest {
         assertTaskDependsOn("antGenerateMain", "generateBuildScripts")
         assertTaskDependsOn("assembleMain", "generateMain")
         assertTaskDependsOn("zip", "assembleMain")
-        assertTaskDependsOn("assemble", "zip")
+        assertTaskDependsOn("assemble", "assembleMain")
+        assertThat(taskDependencyNames("assemble"), not(hasItem("zip")))
 
         // TestBuild wiring
         assertTaskDependsOn("generateTests", "antGenerateTests")

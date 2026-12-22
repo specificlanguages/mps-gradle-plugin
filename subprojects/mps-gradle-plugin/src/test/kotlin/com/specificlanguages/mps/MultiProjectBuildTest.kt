@@ -69,14 +69,14 @@ class MultiProjectBuildTest {
             "the solution that the build solution of mps-json depends on should not be made",
         )
 
-        val assembleResult = runner(rootDir, ":mps-to-json-exporter:assemble").build()
+        val zipResult = runner(rootDir, ":mps-to-json-exporter:zip").build()
 
         assertEquals(
             TaskOutcome.SUCCESS,
-            assembleResult.task(":mps-json:assembleMain")?.outcome,
+            zipResult.task(":mps-json:assembleMain")?.outcome,
             "the project dependency should be assembled",
         )
-        assertNull(assembleResult.task(":mps-json:zip"), "the project dependency should not be packaged")
+        assertNull(zipResult.task(":mps-json:zip"), "the project dependency should not be packaged")
         // The build model of mps-to-json-exporter uses this location of the mps-json artifacts unless the
         // artifacts.com.specificlanguages.json property overrides it.
         assertFalse(
@@ -85,7 +85,7 @@ class MultiProjectBuildTest {
         )
         assertEquals(
             TaskOutcome.SUCCESS,
-            assembleResult.task(":mps-to-json-exporter:assembleMain")?.outcome,
+            zipResult.task(":mps-to-json-exporter:assembleMain")?.outcome,
             "the dependent project should be assembled",
         )
 
@@ -170,9 +170,9 @@ class MultiProjectBuildTest {
         )
         assertNull(incrementalResult.task(":mps-json:assembleMain"))
 
-        val assembleResult = runner(rootDir, ":mps-to-json-exporter:assemble").build()
-        assertNull(assembleResult.task(":mps-json:zip"))
-        assertEquals(TaskOutcome.SUCCESS, assembleResult.task(":mps-to-json-exporter:assembleMain")?.outcome)
+        val zipResult = runner(rootDir, ":mps-to-json-exporter:zip").build()
+        assertNull(zipResult.task(":mps-json:zip"))
+        assertEquals(TaskOutcome.SUCCESS, zipResult.task(":mps-to-json-exporter:assembleMain")?.outcome)
         assertFalse(
             workDir.resolve("mps-to-json-exporter/build/dependencies/com.specificlanguages.json").exists(),
             "the project dependency should not be extracted",

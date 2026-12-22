@@ -23,10 +23,10 @@ import org.gradle.kotlin.dsl.get
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 /**
- * Packages the published main builds of [mpsBuilds] into the `zip` task, which `assemble` runs, and publishes the zip
- * through `apiElements` and the `default` configuration, with `api` of [libraries] as its dependencies, and as the
- * `mps` component. Other Gradle projects of the Gradle build get the artifacts directories, build solutions, and
- * per-module outputs of the published main builds through secondary variants of `apiElements`, which are not published.
+ * Packages the published main builds of [mpsBuilds] into the `zip` task and publishes the zip through `apiElements` and
+ * the `default` configuration, with `api` of [libraries] as its dependencies, and as the `mps` component. Other Gradle
+ * projects of the Gradle build get the artifacts directories, build solutions, and per-module outputs of the published
+ * main builds through secondary variants of `apiElements`, which are not published.
  */
 internal fun Project.configurePublication(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
@@ -37,9 +37,6 @@ internal fun Project.configurePublication(
     softwareComponentFactory: SoftwareComponentFactory,
 ) {
     val zipTask = registerZipTask(mpsBuilds)
-    tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
-        dependsOn(zipTask)
-    }
 
     val apiElements =
         configurations.consumable(ConfigurationNames.API_ELEMENTS) {
