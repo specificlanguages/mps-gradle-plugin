@@ -59,26 +59,26 @@ internal class MpsBuildProjects(
 
     /**
      * The MPS build project in the models of the build solution of [build] whose Ant build script is the
-     * [antBuildScript][ResolvedMpsBuild.antBuildScript] of [build], or null if [build] has no `antBuildScript`, [graph]
-     * doesn't have the build solution, or no MPS build project of the build solution has that Ant build script.
+     * [antBuildScript][ResolvedMpsBuild.antBuildScript] of [build], or null if [build] has no `antBuildScript`, its
+     * build solution doesn't exist, or no MPS build project of the build solution has that Ant build script.
      */
-    fun buildProjectOrNull(build: ResolvedMpsBuild, graph: ModuleGraph): BuildProject? {
+    fun buildProjectOrNull(build: ResolvedMpsBuild): BuildProject? {
         val antBuildScript = build.antBuildScript?.canonicalFile
-        val buildSolution = graph.module(build.buildSolutionDescriptor)
+        val buildSolution = moduleReader.module(build.buildSolutionDescriptor)
         if (antBuildScript == null || buildSolution == null) return null
         return of(buildSolution).firstOrNull { it.antBuildScript().toFile().canonicalFile == antBuildScript }
     }
 
     /**
      * The MPS build project in the models of the build solution of [build] whose Ant build script is the
-     * [antBuildScript][ResolvedMpsBuild.antBuildScript] of [build]. Fails if [build] has no `antBuildScript`, [graph]
-     * doesn't have the build solution, or no MPS build project of the build solution has that Ant build script.
+     * [antBuildScript][ResolvedMpsBuild.antBuildScript] of [build]. Fails if [build] has no `antBuildScript`, its build
+     * solution doesn't exist, or no MPS build project of the build solution has that Ant build script.
      */
-    fun buildProject(build: ResolvedMpsBuild, graph: ModuleGraph): BuildProject {
-        buildProjectOrNull(build, graph)?.let {
+    fun buildProject(build: ResolvedMpsBuild): BuildProject {
+        buildProjectOrNull(build)?.let {
             return it
         }
-        val buildSolution = graph.module(build.buildSolutionDescriptor)
+        val buildSolution = moduleReader.module(build.buildSolutionDescriptor)
         val message =
             when {
                 build.antBuildScript == null ->

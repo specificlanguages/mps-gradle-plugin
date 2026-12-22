@@ -22,6 +22,9 @@ internal class ModuleReader(
     private val languagesRead = mutableSetOf<ModuleId>()
     private val languages = mutableMapOf<ModuleId, ModelLanguageImports>()
 
+    /** The top-level module that [file] describes, or `null` if [file] doesn't exist. */
+    fun module(file: File): ModuleDescriptor? = modules(listOf(file)).firstOrNull()
+
     /** The modules that [files] describe, without duplicates. Descriptors that don't exist are left out. */
     fun modules(files: Collection<File>): List<ModuleDescriptor> =
         files

@@ -202,9 +202,8 @@ internal fun planMakeTasks(
 ): MakeTaskPlan {
     val pathVariablePaths = pathVariables.mapValues { it.value.toPath() }
     val buildSolutions = moduleReader.modules(builds.map { it.buildSolutionDescriptor })
-    val buildSolutionGraph = ModuleGraph(buildSolutions)
     val listedModules = builds.flatMap {
-        mpsBuildProjects.buildProjectOrNull(it, buildSolutionGraph)?.listedModules(pathVariablePaths).orEmpty()
+        mpsBuildProjects.buildProjectOrNull(it)?.listedModules(pathVariablePaths).orEmpty()
     }
     val listedDescriptors =
         listedModules
@@ -305,8 +304,7 @@ private class ModuleCyclePlanner(
     private val outputs: OutputDirectories,
 ) {
     fun plan(): ModulePlans {
-        val buildProjects =
-            builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it, graph) }
+        val buildProjects = builds.sortedBy { it.name }.associate { it.name to mpsBuildProjects.buildProject(it) }
         val buildOf = mpsBuildsOfListedModules(buildProjects, graph, pathVariables)
         val buildSolutionIds = buildSolutions.map { it.id() }.toSet()
         val made = buildOf.keys.filter { it !in buildSolutionIds }.map { graph.module(it)!! }.filter { it.isMade() }
