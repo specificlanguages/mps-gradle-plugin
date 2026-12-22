@@ -63,15 +63,20 @@ the current OS and architecture, extracts both, and uses that JBR by default for
 Override [`MpsExtension.mpsHome`](../reference/extension.md#mpsextension),
 [`MpsExtension.javaLauncher`](../reference/extension.md#mpsextension), or
 [`MpsExtension.antClasspath`](../reference/extension.md#mpsextension) inside `mps { ... }` when you obtain MPS, Java, or
-Ant elsewhere:
+Ant elsewhere. For `antClasspath`, call `from(...)` to append extra Ant JARs (such as JaCoCo or `ant-junit`) to the
+default Ant JARs from MPS, or `setFrom(...)` to replace them:
 
 ```kotlin
-val myCustomAntConfig by configurations.creating
+val myCustomAntConfig = configurations.create("myCustomAntConfig")
+// val extraAntConfig = configurations.create("extraAntConfig")
 
 mps {
     mpsHome = file("/path/to/mps")
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
-    antClasspath.from(myCustomAntConfig)
+    // Replace MPS's Ant JARs entirely:
+    antClasspath.setFrom(myCustomAntConfig)
+    // Or append extra JARs to MPS's Ant JARs:
+    // antClasspath.from(extraAntConfig)
 }
 ```
 

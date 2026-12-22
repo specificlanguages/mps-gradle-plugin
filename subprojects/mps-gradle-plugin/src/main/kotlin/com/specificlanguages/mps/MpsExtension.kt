@@ -38,7 +38,10 @@ interface MpsExtension {
     /** Path variables/folder macros, added to [RunAnt.pathProperties] and passed to the make worker. */
     val pathVariables: MapProperty<String, File>
 
-    /** Ant classpath to use for [RunAnt]. The default is `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`. */
+    /**
+     * Ant classpath to use for [RunAnt]. Defaults to `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`. Call
+     * `from(...)` to append extra JARs to the default, or `setFrom(...)` to replace it.
+     */
     val antClasspath: ConfigurableFileCollection
 
     /** The MPS builds of this Gradle project. */

@@ -66,7 +66,8 @@ interface MpsExtension {
 - `pathVariables` – path variables passed to the make worker and as Ant properties (`pathProperties`) to all
   [`RunAnt`](tasks.md#runant) tasks. Empty by default.
 - `antClasspath` – Ant classpath used by [`RunAnt`](tasks.md#runant) by default. Defaults to
-  `$mpsHome/lib/ant/lib/*.jar`, excluding `ant-mps.jar`.
+  `$mpsHome/lib/ant/lib/*.jar`, excluding `ant-mps.jar`. Call `from(...)` to append extra JARs to the default, or
+  `setFrom(...)` to replace it.
 - `builds` – container of [`MpsBuild`](builds.md#mpsbuild) entries ([`MainBuild`](builds.md#mainbuild) and
   [`TestBuild`](builds.md#testbuild)) for the MPS builds of the Gradle project.
 - `bundledDependencies` – container of [`BundledDependency`](builds.md#bundleddependency) entries synced into the source

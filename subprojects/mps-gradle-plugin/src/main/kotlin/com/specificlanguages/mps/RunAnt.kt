@@ -44,6 +44,11 @@ abstract class RunAnt : DefaultTask() {
 
     @get:Nested abstract val javaLauncher: Property<JavaLauncher>
 
+    /**
+     * Ant classpath for the forked Ant process. When `com.specificlanguages.mps` is applied, defaults to
+     * [MpsExtension.antClasspath]. Call `from(...)` to append extra JARs to the default, or `setFrom(...)` to replace
+     * it.
+     */
     @get:Classpath abstract val classpath: ConfigurableFileCollection
 
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val buildFile: RegularFileProperty

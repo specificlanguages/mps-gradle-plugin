@@ -34,7 +34,7 @@ abstract class RunAnt : DefaultTask() {
 - `buildFile` – Ant file passed via `-buildfile`.
 - `targets` – Ant targets to run in order. No default.
 - `classpath` – Ant classpath. When [`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps) is applied,
-  defaults to `mps.antClasspath`.
+  defaults to `mps.antClasspath`. Call `from(...)` to append extra JARs to the default, or `setFrom(...)` to replace it.
 - `javaLauncher` – JVM used to fork Ant. Defaults to `mps.javaLauncher` when
   [`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps) is applied, or the current Gradle build's
   toolchain otherwise.

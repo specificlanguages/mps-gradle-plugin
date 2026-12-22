@@ -45,7 +45,7 @@ internal fun antClasspathBuildScript(mpsHomeLine: String = ""): String {
         """
         mps {
             ${mpsHome}javaLauncher = the<JavaToolchainService>().launcherFor { }
-            antClasspath.from(antLibraries)
+            antClasspath.setFrom(antLibraries)
         }
         """
             .trimIndent()
