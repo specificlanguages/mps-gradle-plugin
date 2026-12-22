@@ -45,7 +45,7 @@ private class BundledDependencyFactory(
             description = "Downloads the '${bd.name}' bundled dependencies into their destination directory."
             from(configuration)
             into(bd.destinationDir)
-            rename(VersionStrippingTransformer(bd.configuration.map { it.incoming.artifacts }))
+            rename(VersionStrippingTransformer(configuration.map { it.incoming.artifacts }))
             group = "build setup"
         }
 
@@ -55,7 +55,7 @@ private class BundledDependencyFactory(
 
 private class VersionStrippingTransformer(val artifacts: Provider<ArtifactCollection>) : Transformer<String?, String> {
     override fun transform(filename: String): String? {
-        val ra = artifacts.get().artifacts.find { ra -> ra.file.name == filename }!!
+        val ra = artifacts.get().artifacts.find { ra -> ra.file.name == filename } ?: return filename
         val id = ra.id
         val componentIdentifier = id.componentIdentifier
         return when {
