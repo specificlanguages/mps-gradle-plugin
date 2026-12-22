@@ -36,7 +36,7 @@ internal fun Project.registerModuleDepsTasks(
         mpsProjectDirectories.convention(projectDirsProvider)
         checkOnly.set(check)
         mpsHome.set(mps.mpsHome)
-        artifactRoots.from(libraries.externalLibrariesDirectory)
+        artifactRoots.from(libraries.externalLibraryDirectories)
         pathVariables.set(mps.pathVariables)
         workerClasspath.from(moduleDepsWorkerCodeLocations(), mpsMakeWorkerConfiguration)
         javaLauncher.convention(mps.javaLauncher)

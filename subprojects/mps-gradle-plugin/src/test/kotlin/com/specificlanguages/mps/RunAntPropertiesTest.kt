@@ -132,20 +132,7 @@ class RunAntPropertiesTest {
             """,
         )
 
-        val echoes = echoedProperties.joinToString("\n") { """        <echo message="$it=${'$'}{$it}"/>""" }
-        projectDir
-            .resolve("build.xml")
-            .writeText(
-                """
-            |<project name="echo">
-            |    <target name="echo">
-            |$echoes
-            |    </target>
-            |$extraTargets
-            |</project>
-            """
-                    .trimMargin()
-            )
+        projectDir.resolve("build.xml").writeText(echoBuildXml(echoedProperties, extraTargets))
     }
 
     private fun runner(vararg arguments: String): GradleRunner =

@@ -204,7 +204,6 @@ constructor(
             )
             .apply {
                 mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
-                externalLibrariesDirectory.convention(layout.buildDirectory.dir("dependencies"))
                 javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
                 antClasspath.convention(
                     mpsHome.dir("lib/ant/lib").map {

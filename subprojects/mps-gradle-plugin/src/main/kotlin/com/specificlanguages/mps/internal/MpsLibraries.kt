@@ -15,7 +15,6 @@ import org.gradle.api.artifacts.ResolvableConfiguration
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.attributes.AttributeContainer
-import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Sync
@@ -25,8 +24,8 @@ import org.gradle.kotlin.dsl.assign
 /**
  * The dependencies that the `api`, `testImplementation` and `embedded` dependency scopes of a Gradle project declare,
  * resolved together through the `mpsLibraries` configuration: external libraries, which the `resolveMpsLibraries` task
- * extracts into the external libraries directory, and Gradle project dependencies. Also the `setup` task, which
- * prepares them and the bundled dependencies so that the Gradle project can be opened in MPS.
+ * extracts by default, and Gradle project dependencies. Also the `setup` task, which prepares them and the bundled
+ * dependencies so that the Gradle project can be opened in MPS.
  */
 internal class MpsLibraries(
     /** The `api` dependency scope, whose dependencies are visible to the consumers of the Gradle project. */
@@ -36,15 +35,11 @@ internal class MpsLibraries(
     private val exportedMpsLibrariesConfiguration: NamedDomainObjectProvider<ResolvableConfiguration>,
     /** The `setup` task, which sets up the Gradle project and those it depends on to be opened in MPS. */
     val setupTask: TaskProvider<Task>,
-    /** The `resolveMpsLibraries` task, which extracts the external libraries into the external libraries directory. */
-    val resolveTask: TaskProvider<Sync>,
+    /** The external library directories configured on `mps.externalLibraryDirectories`. */
+    val externalLibraryDirectories: FileCollection,
 ) {
     private val moduleOutputViews = ConcurrentHashMap<ModuleId, Provider<FileCollection>>()
     private val exportedModuleOutputViews = ConcurrentHashMap<ModuleId, Provider<FileCollection>>()
-
-    /** The external libraries directory, into which `resolveMpsLibraries` extracts the external libraries. */
-    val externalLibrariesDirectory: Provider<Directory>
-        get() = resolveTask.flatMap { it.destinationDirectory }
 
     /** The artifacts directories of the published main builds of the Gradle project dependencies. */
     val gradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
@@ -181,7 +176,7 @@ internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
             dependsOn(externalLibraries)
             from(externalLibraries.map { files -> files.map(project::zipTree) })
 
-            into(mps.externalLibrariesDirectory)
+            into(layout.buildDirectory.dir("dependencies"))
             // Without external libraries, the external libraries directory is still created, empty: make tasks pass it
             // to the make worker as an artifact root, and MPS fails to start if an artifact root does not exist.
             skipWhenSourceIsEmpty = false
@@ -189,9 +184,11 @@ internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
             description = "Downloads and extracts all external MPS libraries."
         }
 
+    mps.externalLibraryDirectories.convention(resolveTask.flatMap { it.destinationDirectory })
+
     val setupTask =
         tasks.register("setup") {
-            dependsOn(resolveTask)
+            dependsOn(mps.externalLibraryDirectories)
             dependsOn(Callable { mps.bundledDependencies.map(BundledDependency::resolveTask) })
             dependsOn(
                 Callable {
@@ -207,5 +204,12 @@ internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
             description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
         }
 
-    return MpsLibraries(api, exportedScopes, mpsLibraries, exportedMpsLibraries, setupTask, resolveTask)
+    return MpsLibraries(
+        api,
+        exportedScopes,
+        mpsLibraries,
+        exportedMpsLibraries,
+        setupTask,
+        mps.externalLibraryDirectories,
+    )
 }

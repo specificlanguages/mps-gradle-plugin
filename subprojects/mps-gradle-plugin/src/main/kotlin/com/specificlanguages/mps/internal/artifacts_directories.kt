@@ -61,8 +61,10 @@ internal fun configureArtifactsDirectories(
     val otherProjectsArtifacts = libraries.gradleProjectDependencyArtifactsDirectories
 
     val librariesArtifacts =
-        libraries.externalLibrariesDirectory.map { directory ->
-            directory.asFile.listFiles()?.filter { it.isDirectory }.orEmpty()
+        libraries.externalLibraryDirectories.elements.map { directories ->
+            directories.flatMap { directory ->
+                directory.asFile.listFiles()?.filter { it.isDirectory }.orEmpty()
+            }
         }
 
     mpsBuilds.configureEach {

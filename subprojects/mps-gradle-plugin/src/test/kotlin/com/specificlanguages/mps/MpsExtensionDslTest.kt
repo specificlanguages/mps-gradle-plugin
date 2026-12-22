@@ -61,7 +61,7 @@ class MpsExtensionDslTest {
 
                 mps {
                     mpsHome = layout.projectDirectory.dir("fake-mps")
-                    externalLibrariesDirectory = layout.buildDirectory.dir("custom-libs")
+                    externalLibraryDirectories.setFrom(layout.buildDirectory.dir("custom-libs"))
                     javaLauncher = javaToolchains.launcherFor { }
                     pathVariables.put("custom", layout.projectDirectory.dir("custom-dir").asFile)
 
@@ -116,7 +116,7 @@ class MpsExtensionDslTest {
                 }
 
                 tasks.register("inspectMps") {
-                    val libsDir = tasks.named<Sync>("resolveMpsLibraries").map { it.destinationDir }
+                    val libsDirs = mps.externalLibraryDirectories.elements
                     val antGenerateMain = tasks.named<RunAnt>("antGenerateMain")
                     val antCustomPath = antGenerateMain.flatMap { it.pathProperties.map { props -> props.getValue("custom") } }
                     val antMpsHome = antGenerateMain.flatMap { it.pathProperties.map { props -> props.getValue("mps.home") } }
@@ -126,7 +126,7 @@ class MpsExtensionDslTest {
                     val extraPublished = mps.builds.named<MainBuild>("extra").flatMap { it.published }
                     val mainPublished = mps.builds.named<MainBuild>("main").flatMap { it.published }
                     doLast {
-                        println("libsDir=" + libsDir.get().relativeTo(projectDir).invariantSeparatorsPath)
+                        println("libsDirs=" + libsDirs.get().map { it.asFile.relativeTo(projectDir).invariantSeparatorsPath })
                         println("antCustomPath=" + antCustomPath.get().relativeTo(projectDir).invariantSeparatorsPath)
                         println("antMpsHome=" + antMpsHome.get().relativeTo(projectDir).invariantSeparatorsPath)
                         println("antHasJavaLauncher=" + antHasJavaLauncher.get())
@@ -142,7 +142,7 @@ class MpsExtensionDslTest {
 
         val inspect = runner(projectDir, "inspectMps", "--warning-mode=fail").build()
         val lines = inspect.output.lines()
-        assertThat(lines, hasItem("libsDir=build/custom-libs"))
+        assertThat(lines, hasItem("libsDirs=[build/custom-libs]"))
         assertThat(lines, hasItem("antCustomPath=custom-dir"))
         assertThat(lines, hasItem("antMpsHome=fake-mps"))
         assertThat(lines, hasItem("antHasJavaLauncher=true"))
@@ -190,7 +190,7 @@ class MpsExtensionDslTest {
 
                 mps {
                     mpsHome = layout.projectDirectory.dir('fake-mps')
-                    externalLibrariesDirectory = layout.buildDirectory.dir('custom-libs')
+                    externalLibraryDirectories.setFrom(layout.buildDirectory.dir('custom-libs'))
                     javaLauncher = javaToolchains.launcherFor { }
                     pathVariables.put('custom', layout.projectDirectory.dir('custom-dir').asFile)
 
@@ -242,7 +242,7 @@ class MpsExtensionDslTest {
                 }
 
                 tasks.register('inspectMps') {
-                    def libsDir = tasks.named('resolveMpsLibraries', Sync).map { it.destinationDir }
+                    def libsDirs = mps.externalLibraryDirectories.elements
                     def antGenerateMain = tasks.named('antGenerateMain', RunAnt)
                     def antCustomPath = antGenerateMain.flatMap { it.pathProperties.map { props -> props['custom'] } }
                     def antMpsHome = antGenerateMain.flatMap { it.pathProperties.map { props -> props['mps.home'] } }
@@ -253,7 +253,7 @@ class MpsExtensionDslTest {
                     def buildNames = mps.builds.names.toSorted()
                     def bundledNames = mps.bundledDependencies.names.toSorted()
                     doLast {
-                        println 'libsDir=' + rootPath.relativize(libsDir.get().toPath()).toString().replace('\\', '/')
+                        println 'libsDirs=' + libsDirs.get().collect { rootPath.relativize(it.asFile.toPath()).toString().replace('\\', '/') }
                         println 'antCustomPath=' + rootPath.relativize(antCustomPath.get().toPath()).toString().replace('\\', '/')
                         println 'antMpsHome=' + rootPath.relativize(antMpsHome.get().toPath()).toString().replace('\\', '/')
                         println 'antHasJavaLauncher=' + antHasJavaLauncher.get()
@@ -269,7 +269,7 @@ class MpsExtensionDslTest {
 
         val inspect = runner(projectDir, "inspectMps", "--warning-mode=fail").build()
         val lines = inspect.output.lines()
-        assertThat(lines, hasItem("libsDir=build/custom-libs"))
+        assertThat(lines, hasItem("libsDirs=[build/custom-libs]"))
         assertThat(lines, hasItem("antCustomPath=custom-dir"))
         assertThat(lines, hasItem("antMpsHome=fake-mps"))
         assertThat(lines, hasItem("antHasJavaLauncher=true"))

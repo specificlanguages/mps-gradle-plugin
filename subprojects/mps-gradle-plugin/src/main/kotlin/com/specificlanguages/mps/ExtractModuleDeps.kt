@@ -44,7 +44,7 @@ abstract class ExtractModuleDeps : DefaultTask() {
     /** The MPS home directory. Defaults to `mps.mpsHome`. */
     @get:Internal abstract val mpsHome: DirectoryProperty
 
-    /** Artifact roots searched for packaged modules and plugins (defaults to `mps.externalLibrariesDirectory`). */
+    /** Artifact roots searched for packaged modules and plugins (defaults to `mps.externalLibraryDirectories`). */
     @get:Internal abstract val artifactRoots: ConfigurableFileCollection
 
     /** Path variables passed to MPS and used to shrink non-module-local paths portably. */

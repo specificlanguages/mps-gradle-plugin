@@ -24,10 +24,16 @@ interface MpsExtension {
     val mpsHome: DirectoryProperty
 
     /**
-     * The external libraries directory into which external libraries are extracted. Defaults to
-     * `$buildDir/dependencies`.
+     * Directories of extracted external libraries (each an artifact root whose immediate subdirectories are the
+     * artifacts directories of external libraries). Defaults to the output of `resolveMpsLibraries`
+     * (`$buildDir/dependencies`).
+     *
+     * Call `from(...)` to append additional directories to the default, or `setFrom(...)` to replace it (for example
+     * with a shared directory or another Gradle project's task or configuration output, bypassing
+     * `resolveMpsLibraries`). All configured directories are wired into `setup`, MPS build `RunAnt` tasks, `MakeTask`,
+     * and `ExtractModuleDeps`.
      */
-    val externalLibrariesDirectory: DirectoryProperty
+    val externalLibraryDirectories: ConfigurableFileCollection
 
     /**
      * The Java executable that [RunAnt] and [MakeTask] will use by default. By default, the launcher provided by the

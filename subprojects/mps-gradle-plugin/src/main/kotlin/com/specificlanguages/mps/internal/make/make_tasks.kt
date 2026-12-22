@@ -73,7 +73,6 @@ internal fun Project.configureMakeTasks(
             dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
         }
         tasks.withType(MakeTask::class.java).configureEach {
-            dependsOn(libraries.resolveTask)
             this.mpsDistribution.from(mpsDistribution)
         }
     }
@@ -105,7 +104,8 @@ private fun Project.configureMakeTaskDefaults(
         mustRunAfterCleanTasks()
         usesService(makeWorkerSlot)
         mpsHome.set(mps.mpsHome)
-        artifactRoots.from(libraries.externalLibrariesDirectory)
+        // Each external library directory is an artifact root, which the make worker searches recursively for modules.
+        artifactRoots.from(libraries.externalLibraryDirectories)
         pathVariables.set(mps.pathVariables)
         workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
         javaLauncher.convention(mps.javaLauncher)

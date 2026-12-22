@@ -542,19 +542,7 @@ class ProjectDependenciesTest {
      * generated and the builds `:a:main` depends on are excluded, everything else `:a:antGenerateMain` depends on does.
      */
     private fun runEchoingGenerateMain(properties: List<String>, extraConfiguration: String = ""): List<String> {
-        val echoes = properties.joinToString("\n") { """        <echo message="$it=${'$'}{$it}"/>""" }
-        projectDir
-            .resolve("a/echo.xml")
-            .writeText(
-                """
-            |<project name="echo">
-            |    <target name="echo">
-            |$echoes
-            |    </target>
-            |</project>
-            """
-                    .trimMargin()
-            )
+        projectDir.resolve("a/echo.xml").writeText(echoBuildXml(properties))
         projectDir
             .resolve("a/build.gradle.kts")
             .appendText(

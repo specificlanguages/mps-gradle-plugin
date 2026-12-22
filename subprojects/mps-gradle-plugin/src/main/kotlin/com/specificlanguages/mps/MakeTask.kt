@@ -133,7 +133,7 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * The artifact roots, which the make worker searches recursively for the packaged modules to load. Set by the
-     * plugin to the external libraries directory and, when `makeModulesSeparately()` is called and the task references
+     * plugin to `mps.externalLibraryDirectories` and, when `makeModulesSeparately()` is called and the task references
      * external modules, the artifacts directories of Gradle project dependencies that don't call
      * `makeModulesSeparately()`.
      */
