@@ -14,6 +14,7 @@ import com.specificlanguages.mps.internal.make.gradleFileReader
 import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
+import com.specificlanguages.mps.internal.registerMakeWorkerSlot
 import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
@@ -57,6 +58,7 @@ constructor(
 
             val mpsConfiguration = registerMpsConfiguration(configurations)
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
+            val makeWorkerSlot = registerMakeWorkerSlot(project)
             val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
             val moduleDepsReader = ModuleDepsReader(gradleFileReader(providers, objects))
             val discoveredMpsProjects = linkedSetOf<File>()
@@ -95,6 +97,7 @@ constructor(
                     mpsDistribution(mps, mpsConfiguration, mpsPlatformCache),
                     moduleDepsReader,
                     discoveredMpsProjects,
+                    makeWorkerSlot,
                 )
             registerCleanMpsGeneratedTask(mpsBuilds, makeModulesSeparatelyOptIn, makeTaskPlan, fileSystemOperations)
             configurePublication(

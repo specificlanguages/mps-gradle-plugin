@@ -23,7 +23,6 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.services.BuildService
-import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
@@ -42,10 +41,11 @@ internal fun Project.configureMakeTasks(
     mpsDistribution: FileCollection,
     moduleDepsReader: ModuleDepsReader,
     discoveredMpsProjects: Set<File>,
+    makeWorkerSlot: Provider<out BuildService<*>>,
 ): TaskProvider<MakeBuildSolutions> {
     val workerConfiguration = registerWorkerConfiguration()
     val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
-    configureMakeTaskDefaults(mps, libraries, workerConfiguration)
+    configureMakeTaskDefaults(mps, libraries, workerConfiguration, makeWorkerSlot)
     registerModuleDepsTasks(mps, libraries, workerConfiguration, discoveredMpsProjects)
     val externalViews = ExternalModuleViews(libraries)
     val generateBuildScriptsTask =
@@ -98,8 +98,8 @@ private fun Project.configureMakeTaskDefaults(
     mps: MpsExtension,
     libraries: MpsLibraries,
     mpsMakeWorkerConfiguration: NamedDomainObjectProvider<Configuration>,
+    makeWorkerSlot: Provider<out BuildService<*>>,
 ) {
-    val makeWorkerSlot = registerMakeWorkerSlot(project)
     tasks.withType(MakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
         usesService(makeWorkerSlot)
@@ -352,15 +352,4 @@ private class SourceFileCollections(private val objects: ObjectFactory) {
                     }
                 )
         }
-}
-
-/** Caps concurrent make tasks across the Gradle build to the resolved worker parallelism limit. */
-internal abstract class MakeWorkerSlot : BuildService<BuildServiceParameters.None>
-
-internal fun registerMakeWorkerSlot(project: Project): Provider<out BuildService<*>> {
-    val resolved = resolveMaxParallelMakeTasks(project)
-    return project.gradle.sharedServices.registerIfAbsent("mpsMakeWorkerSlot", MakeWorkerSlot::class.java) {
-        maxParallelUsages.set(resolved.value)
-        project.logger.info("MPS make task parallelism cap set to {} ({}).", resolved.value, resolved.reason)
-    }
 }

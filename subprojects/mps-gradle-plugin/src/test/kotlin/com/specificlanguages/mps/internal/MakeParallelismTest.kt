@@ -1,4 +1,4 @@
-package com.specificlanguages.mps.internal.make
+package com.specificlanguages.mps.internal
 
 import java.io.File
 import org.gradle.api.GradleException

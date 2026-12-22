@@ -1,6 +1,6 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.MAX_PARALLEL_MAKE_TASKS_PROPERTY
+import com.specificlanguages.mps.internal.MAX_PARALLEL_MAKE_TASKS_PROPERTY
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.FakeMakeWorker
 import com.specificlanguages.mps.scenario.FakeMps

@@ -1,10 +1,14 @@
-package com.specificlanguages.mps.internal.make
+package com.specificlanguages.mps.internal
 
 import com.sun.management.OperatingSystemMXBean
 import java.lang.management.ManagementFactory
 import java.util.Locale
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.Task
+import org.gradle.api.provider.Provider
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 
 internal const val MAX_PARALLEL_MAKE_TASKS_PROPERTY = "com.specificlanguages.mps.maxParallelMakeTasks"
 
@@ -50,4 +54,21 @@ internal fun resolveMaxParallelMakeTasks(project: Project): ResolvedMaxParallelM
         if (memoryBytes == null) "unknown"
         else String.format(Locale.ROOT, "%.1f GiB", memoryBytes.toDouble() / BYTES_PER_GIB)
     return ResolvedMaxParallelMakeTasks(value, "default for $cpus CPUs and $memoryDescription memory")
+}
+
+/** Caps concurrent make tasks across the Gradle build to the resolved worker parallelism limit. */
+internal abstract class MakeWorkerSlot : BuildService<BuildServiceParameters.None>
+
+/**
+ * Registers the build service that caps concurrent make tasks across the Gradle build. Tasks declare their use of it
+ * with [usesService][Task.usesService] only: a project whose plugin classes come from another class loader than those
+ * of the project that registered the service gets a provider of a service whose class differs from its own
+ * [MakeWorkerSlot].
+ */
+internal fun registerMakeWorkerSlot(project: Project): Provider<out BuildService<*>> {
+    val resolved = resolveMaxParallelMakeTasks(project)
+    return project.gradle.sharedServices.registerIfAbsent("mpsMakeWorkerSlot", MakeWorkerSlot::class.java) {
+        maxParallelUsages.set(resolved.value)
+        project.logger.info("MPS make task parallelism cap set to {} ({}).", resolved.value, resolved.reason)
+    }
 }
