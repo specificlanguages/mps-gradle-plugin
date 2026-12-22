@@ -65,8 +65,16 @@ The plugin attaches [`MpsExtension.parallelismService`](extension.md#mpsextensio
 `check<Name>` tasks, but not to `assemble<Name>` or user-registered `RunAnt` tasks; call
 `usesService(mps.parallelismService)` on custom `RunAnt` tasks that launch MPS.
 
+`RunAnt` declares no outputs by default and is `@DisableCachingByDefault`, so standalone tasks always run unless you
+configure `inputs`, `outputs`, and optionally `outputs.cacheIf { true }` yourself. When
+[`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled, the plugin declares incremental inputs and
+outputs on `assemble<Name>` and `check<Name>` so unchanged tasks are marked `UP-TO-DATE` (while keeping caching off by
+default).
+
 **Learn:** [Running arbitrary Ant targets](../learn/05-build-lifecycle.md#running-arbitrary-ant-targets),
-[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks).
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks),
+[Incremental assemble and check tasks](../learn/06-making-modules-separately.md#incremental-assemble-and-check-tasks),
+[Run a custom Ant target](../guides/run-custom-ant-targets.md#opting-a-runant-task-into-up-to-date-checks-or-caching).
 
 ## MakeTask
 

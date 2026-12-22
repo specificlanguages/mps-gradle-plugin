@@ -92,7 +92,8 @@ interface MpsExtension {
 - `bundledDependencies` – container of [`BundledDependency`](builds.md#bundleddependency) entries synced into the source
   tree.
 - `caching` (`@Incubating`) – [`CachingOptions`](#cachingoptions) describing MPS module inputs, outputs, and caching
-  boundaries beyond what module descriptors record (for example [`extraOutputs`](#cachingoptions)).
+  boundaries beyond what module descriptors record (for example [`extraOutputs`](#cachingoptions) and
+  [`ignoreBuildConcepts`](#cachingoptions)).
 
 ### Methods
 
@@ -124,14 +125,15 @@ interface MpsExtension {
     build solution contains zero MPS build projects.
 
 - `makeModulesSeparately()` (`@Incubating`) – reads checked-in `<descriptor>.deps.json` files to replace the generate
-  step of every MPS build of the Gradle project with cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks
-  and makes `generateBuildScripts` cacheable in the make worker. Locks `builds` against additions and removals, freezes
-  [`caching`](#cachingoptions) extra output rules, and finalizes snapshotted properties (`pathVariables`, each MPS
+  step of every MPS build of the Gradle project with cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks,
+  makes `generateBuildScripts` cacheable in the make worker, and declares incremental inputs and outputs on
+  `assemble<Name>` and `check<Name>` so unchanged tasks are marked `UP-TO-DATE`. Locks `builds` against additions and
+  removals, freezes [`caching`](#cachingoptions) rules, and finalizes snapshotted properties (`pathVariables`, each MPS
   build's `buildSolutionDescriptor` and `antBuildScript`, and each `MainBuild`'s `published`) against further changes.
   If any `.deps.json` file is missing, configuration still succeeds so `updateModuleDeps` can run while lifecycle and
   make tasks fail at execution time.
   - **Errors:** fails configuration if called more than once, if an MPS build is added or removed afterwards, if
-    snapshotted properties or `caching.extraOutputs` are mutated afterwards, or if the MPS project layout violates any
+    snapshotted properties or `caching` rules are mutated afterwards, or if the MPS project layout violates any
     requirement: duplicate listed modules, a listed module descriptor missing on disk, a module cycle spanning two MPS
     builds, overlapping output directories or source/output overlap, missing `antBuildScript`, or no MPS build project
     matching an MPS build's `antBuildScript`.
@@ -152,6 +154,7 @@ interface MpsExtension {
 @Incubating
 interface CachingOptions {
     fun extraOutputs(configure: Action<in ExtraOutputs>)
+    fun ignoreBuildConcepts(vararg concepts: String)
 }
 ```
 
@@ -159,8 +162,17 @@ interface CachingOptions {
   before [`makeModulesSeparately()`](#mpsextension) add to earlier rules (for example across a convention plugin and a
   subproject's Gradle build script). Rules have no effect unless [`makeModulesSeparately()`](#mpsextension) is called.
   - **Errors:** fails configuration if called after [`makeModulesSeparately()`](#mpsextension) has been called.
+- `ignoreBuildConcepts(vararg concepts)` – silences the one-time warning emitted when an unrecognized MPS build-language
+  concept is recorded in `<descriptor>.deps.json` while tracking inputs of `assemble<Name>` or `check<Name>`. Each
+  argument is the qualified concept name as logged in the warning (for example
+  `"com.example.build.structure.CustomPlugin"`). Repeated calls before [`makeModulesSeparately()`](#mpsextension) add to
+  earlier entries (for example across a convention plugin and a subproject's Gradle build script). Entries have no
+  effect unless [`makeModulesSeparately()`](#mpsextension) is called.
+  - **Errors:** fails configuration if any concept name is blank or if called after
+    [`makeModulesSeparately()`](#mpsextension) has been called.
 
-**Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).
+**Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories),
+[Incremental assemble and check tasks](../learn/06-making-modules-separately.md#incremental-assemble-and-check-tasks).
 
 ## ExtraOutputs
 

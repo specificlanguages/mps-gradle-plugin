@@ -37,6 +37,28 @@ When [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguage
 ./gradlew myAntTask
 ```
 
+## Opting a `RunAnt` task into `UP-TO-DATE` checks or caching
+
+[`RunAnt`](../reference/tasks.md#runant) is marked `@DisableCachingByDefault` and declares no outputs on its own,
+because an arbitrary Ant script can read and write files the plugin cannot know about.
+
+If you know the complete set of inputs and outputs of a custom `RunAnt` task (or want to track custom outputs such as
+JaCoCo coverage reports on a test build's `assembleAndCheckTask`), configure them with Gradle's standard `inputs`,
+`outputs`, and (if build caching is desired) `outputs.cacheIf { true }`:
+
+```kotlin
+tasks.named<RunAnt>("myAntTask") {
+    inputs.dir(layout.projectDirectory.dir("custom")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(artifactsDirectories).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(layout.buildDirectory.dir("my-ant-output"))
+    outputs.cacheIf { true } // optional: only safe when all inputs and outputs are declared
+}
+```
+
+> [!WARNING] Do not declare `outputs` on a `RunAnt` task unless you also declare every input the Ant targets read
+> (including file contents of `artifactsDirectories`, `pathProperties`, and MPS distribution files if relevant).
+> Otherwise Gradle will mark the task `UP-TO-DATE` or reuse stale cache entries when an undeclared input changes.
+
 ## Complete result
 
 ```kotlin

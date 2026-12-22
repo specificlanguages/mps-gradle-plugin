@@ -163,6 +163,52 @@ paths for Java-only modules. Modules compiled with Kotlin are not relocatable (M
 models reference (such as icons or module resources) are not declared as inputs. See
 [`MakeTask`](../reference/tasks.md#maketask) for the full list of task inputs.
 
+## Incremental assemble and check tasks
+
+Without state tracking on `assemble<Name>` and `check<Name>`, Gradle re-runs Ant packaging and tests on every Gradle
+build (including unchanged upstream Gradle projects in multi-project Gradle builds), and downstream tasks cannot consume
+`build.assembleTask` directly via `from(build.assembleTask)`.
+
+When [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) is enabled, the plugin declares
+incremental inputs and outputs on `assemble<Name>` and `check<Name>` so unchanged tasks are marked `UP-TO-DATE` (while
+keeping [`RunAnt`](../reference/tasks.md#runant) `@DisableCachingByDefault`, so build caching stays off unless opted in
+per task):
+
+- **Inputs** (on top of `RunAnt`'s built-in inputs): the MPS distribution (`mpsDistribution`), the contents of
+  `artifactsDirectories` (upstream MPS builds and extracted external libraries), listed module descriptors and sources,
+  non-cache make task outputs (the output root—`source_gen` by default—`test_gen`, plain-text, documentation, and
+  configured `extraOutputs`, plus `classes_gen` only when the MPS build project enables `useMakeTask`), and file/fileset
+  inputs extracted into `<descriptor>.deps.json` from the MPS build project's parts and layout (such as module
+  resources, hand-written Java sources, JAR dependencies, and layout `file`/`files`/`copy` entries, honoring
+  `include`/`exclude` selectors).
+- **Outputs of `assemble<Name>`** ([`MainBuild`](../reference/builds.md#mainbuild)): `build.artifactsDirectory`, which
+  lets downstream tasks wire `from(build.assembleTask)` directly and keeps `zip` `UP-TO-DATE` when nothing changed.
+- **Outputs of `check<Name>`** ([`TestBuild`](../reference/builds.md#testbuild)): the individual JUnit XML report files
+  extracted from each `test modules` aspect in the MPS build project (`TEST-junit-jupiter-<buildProjectName>.xml` and
+  `TEST-junit-vintage-<buildProjectName>.xml` in `reportsDir`, or the MPS build project's base directory when
+  `reportsDir` is unset; `open-test-report.xml` when `openTestReport` is `true`; or all three when `openTestReport`
+  references a macro or property). Declaring individual files avoids overlapping outputs when multiple test builds share
+  a report directory; `artifactsDirectory` is not declared as an output on test builds, and test builds with no
+  `test modules` aspect stay untracked.
+
+If an MPS build project contains a concept from a custom build-language extension that `updateModuleDeps` does not
+recognize, it records the concept name in `<descriptor>.deps.json` (without traversing its children), and the plugin
+emits a warning the first time it sees it while still tracking the task. If the concept reads extra files on disk,
+declare them with Gradle's standard `inputs.files(...)` on `assembleTask` or `assembleAndCheckTask` (and declare any
+custom outputs such as coverage reports with `outputs.dir(...)`). Silence warnings for concepts you have accounted for
+with [`CachingOptions.ignoreBuildConcepts`](../reference/extension.md#cachingoptions) inside
+[`MpsExtension.caching`](../reference/extension.md#mpsextension):
+
+```kotlin
+mps {
+    caching {
+        ignoreBuildConcepts("com.example.build.structure.CustomPlugin")
+    }
+
+    makeModulesSeparately()
+}
+```
+
 ## Extra output directories
 
 Custom MPS make facets and generators can write generated files to directories that module descriptors do not declare
