@@ -55,8 +55,11 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
 
     fun solution(name: String, dependsOn: String) = solution(name, listOf(dependsOn))
 
-    fun testSolution(name: String, dependsOn: List<String> = emptyList()) =
-        add(Module(name, Module.Kind.SOLUTION, dependsOn, MpsBuildProject.TESTS))
+    fun testSolution(
+        name: String,
+        dependsOn: List<String> = emptyList(),
+        usedLanguages: List<String> = emptyList(),
+    ) = add(Module(name, Module.Kind.SOLUTION, dependsOn, MpsBuildProject.TESTS, usedLanguages = usedLanguages))
 
     fun testSolution(name: String, dependsOn: String) = testSolution(name, listOf(dependsOn))
 

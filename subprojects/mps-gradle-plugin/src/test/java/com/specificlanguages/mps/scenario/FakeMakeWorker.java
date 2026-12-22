@@ -38,6 +38,12 @@ public final class FakeMakeWorker implements MakeWorker {
     /** Language ID recognized by the fake worker to simulate an unrecorded {@code doc_gen} extra output directory. */
     public static final String DOC_LANGUAGE_ID = "2374bc90-7e37-41f1-a9c4-c2e35194c36a";
 
+    /**
+     * Language ID recognized by the fake worker to simulate a module whose models generate zero files into standard
+     * output directories ({@code source_gen}, {@code classes_gen}, {@code test_gen}).
+     */
+    public static final String EMPTY_OUTPUT_LANGUAGE_ID = "7ab1a6fa-0a11-4b95-9e48-75f363d6cb00";
+
     private static final Pattern MODULE_ID = Pattern.compile("uuid=\"([^\"]+)\"");
 
     private record MakeTarget(Path descriptor, boolean generator) {}
@@ -92,13 +98,16 @@ public final class FakeMakeWorker implements MakeWorker {
         for (MakeTarget target : targets) {
             Path moduleDirectory = target.descriptor().getParent();
             Path outputBase = target.generator() ? moduleDirectory.resolve("generator") : moduleDirectory;
+            Path modelRoot = outputBase.resolve(target.generator() ? "templates" : "models");
             String digest = digestOfModels(outputBase);
-            write(outputBase.resolve("source_gen/Generated.java"), "// models " + digest + "\n");
-            write(outputBase.resolve("classes_gen/Generated.class"), digest);
-            if (!target.generator() && Files.readString(target.descriptor()).contains("<facet type=\"tests\"")) {
-                write(moduleDirectory.resolve("test_gen/GeneratedTest.java"), "// models " + digest + "\n");
+            if (!modelsContainAny(modelRoot, Set.of(EMPTY_OUTPUT_LANGUAGE_ID))) {
+                write(outputBase.resolve("source_gen/Generated.java"), "// models " + digest + "\n");
+                write(outputBase.resolve("classes_gen/Generated.class"), digest);
+                if (!target.generator() && Files.readString(target.descriptor()).contains("<facet type=\"tests\"")) {
+                    write(moduleDirectory.resolve("test_gen/GeneratedTest.java"), "// models " + digest + "\n");
+                }
             }
-            if (modelsContainAny(outputBase.resolve(target.generator() ? "templates" : "models"), docTriggerIds)) {
+            if (modelsContainAny(modelRoot, docTriggerIds)) {
                 write(outputBase.resolve("doc_gen/Doc.html"), "<html>" + digest + "</html>\n");
             }
         }

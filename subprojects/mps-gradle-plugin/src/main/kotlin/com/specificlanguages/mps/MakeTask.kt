@@ -163,8 +163,8 @@ abstract class MakeTask : DefaultTask() {
 
     /**
      * Checks that every descriptor file in [modulesToLoad] exists, then loads them and makes the modules among them
-     * with the IDs in [moduleIds], after deleting [outputDirectories]. Does nothing after the descriptor check if
-     * [moduleIds] is empty.
+     * with the IDs in [moduleIds], after deleting [outputDirectories], and ensures [outputDirectories] exist once MPS
+     * succeeds. Does nothing after the descriptor check if [moduleIds] is empty.
      */
     internal fun make(generatorOptions: GeneratorOptions, javaLevel: String?) {
         val descriptors = modulesToLoad.files.sorted()
@@ -195,7 +195,7 @@ abstract class MakeTask : DefaultTask() {
                 /* generatorOptions = */ generatorOptions,
                 /* javaLevel = */ javaLevel,
             )
-        make(workerExecutor, objects, spec, request)
+        make(workerExecutor, objects, spec, request, outputDirectories.files)
     }
 }
 

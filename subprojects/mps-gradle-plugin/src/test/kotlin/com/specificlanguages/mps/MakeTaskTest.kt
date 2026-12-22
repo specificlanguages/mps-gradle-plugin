@@ -19,6 +19,7 @@ import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -251,6 +252,12 @@ class MakeTaskTest {
             }
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
         assertThat(languageJarEntries, not(hasItem(endsWith(".deps.json"))))
+
+        // Re-running zip after Ant assembleMain keeps all make tasks up to date, including modules with 0 Java files.
+        val second = GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("zip").build()
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":make_com.specificlanguages.json")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":make_com.specificlanguages.json.build.common")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateBuildScripts")?.outcome)
     }
 
     @Test
@@ -564,6 +571,10 @@ class MakeTaskTest {
         assertThat(result.output, containsString("Module unmade.msd is loaded but was not made."))
         assertTrue(existingBuildScript.isFile, "existing Ant build script should not be deleted on failure")
         assertEquals("<project name=\"tracked\"/>", existingBuildScript.readText())
+        assertFalse(
+            workDir.resolve("build/source_gen").exists(),
+            "output directories should not be created when the make task fails",
+        )
     }
 
     @Test

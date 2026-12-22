@@ -12,6 +12,7 @@ import de.itemis.mps.gradle.launcher.MpsBackendLauncher
 import java.io.File
 import java.net.URI
 import java.net.URLClassLoader
+import java.nio.file.Files
 import java.util.Properties
 import java.util.ServiceLoader
 import org.gradle.api.GradleException
@@ -89,9 +90,21 @@ internal fun makeWorkerSpec(
         workerDirectory = workerDirectory,
     )
 
-/** Runs [request] in a make worker. Fails with MPS's errors if MPS fails to make the modules. */
-internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: MakeWorkerSpec, request: MakeRequest) {
-    submitWorkerAction(workerExecutor, objects, spec, MakeAction::class.java) { this.request.set(request) }
+/**
+ * Runs [request] in a make worker and ensures [outputDirectories] exist once MPS succeeds. Fails with MPS's errors if
+ * MPS fails to make the modules.
+ */
+internal fun make(
+    workerExecutor: WorkerExecutor,
+    objects: ObjectFactory,
+    spec: MakeWorkerSpec,
+    request: MakeRequest,
+    outputDirectories: Collection<File>,
+) {
+    submitWorkerAction(workerExecutor, objects, spec, MakeAction::class.java) {
+        this.request.set(request)
+        this.outputDirectories.set(outputDirectories.toList())
+    }
     // Do not call queue.await(): DefaultWorkQueue.await() holds the project lock across tasks and would block
     // intra-project parallelism. Gradle's TaskExecution awaits submitted work with RELEASE_PROJECT_LOCKS while keeping
     // the MakeWorkerSlot lease until the work item finishes and before snapshotting outputs.
@@ -171,6 +184,7 @@ internal interface MpsWorkerParameters : WorkParameters {
 
 internal interface MakeParameters : MpsWorkerParameters {
     val request: Property<MakeRequest>
+    val outputDirectories: ListProperty<File>
 }
 
 internal interface ExtractModuleDepsParameters : MpsWorkerParameters {
@@ -200,6 +214,12 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
             throw GradleException(
                 "MPS failed to make the modules:\n" + result.errors().joinToString("\n") + "\n" + logHint()
             )
+        }
+        // Ensure declared output directories exist even when MPS generated 0 files into them: Ant build scripts
+        // unconditionally `<mkdir>` directories like `source_gen` and `test_gen`, which would otherwise invalidate
+        // Gradle's output snapshot on every subsequent incremental Gradle build.
+        for (directory in parameters.outputDirectories.get()) {
+            Files.createDirectories(directory.toPath())
         }
         Logging.getLogger(MakeAction::class.java).info(logHint())
     }

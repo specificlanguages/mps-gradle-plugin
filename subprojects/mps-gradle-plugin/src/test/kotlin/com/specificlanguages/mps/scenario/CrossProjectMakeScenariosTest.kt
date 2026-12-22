@@ -240,24 +240,30 @@ class CrossProjectMakeScenariosTest {
                     upToDate(":opted:make_rt", ":app:make_a")
                 }
             },
-            cacheScenario("extra output directories of published modules cross projects even when absent on disk") {
+            cacheScenario("extra output directories of published modules cross projects even when empty") {
                 val withDocId = UUID.nameUUIDFromBytes("withDoc".toByteArray()).toString()
-                val missingExtraId = UUID.nameUUIDFromBytes("missingExtra".toByteArray()).toString()
+                val emptyExtraId = UUID.nameUUIDFromBytes("emptyExtra".toByteArray()).toString()
+
+                fun verifyOutputs(projectDir: File) {
+                    assertTrue(projectDir.resolve("lib/withDoc/doc_gen/Doc.html").isFile)
+                    assertEmptyDirectory(projectDir.resolve("lib/emptyExtra/empty_extra"))
+                }
+
                 mpsProject(
                     multiProjectScenario {
                         project("lib") {
                             language("doc", id = FakeMakeWorker.DOC_LANGUAGE_ID)
                             solution("withDoc", id = withDocId, usedLanguages = listOf(FakeMakeWorker.DOC_LANGUAGE_ID))
-                            solution("missingExtra", id = missingExtraId)
+                            solution("emptyExtra", id = emptyExtraId)
                             extraOutputs(
                                 """
                                 language("${FakeMakeWorker.DOC_LANGUAGE_ID}(doc)") { directory("doc_gen") }
-                                module("$missingExtraId(missingExtra)") { directory("never_created") }
+                                module("$emptyExtraId(emptyExtra)") { directory("empty_extra") }
                                 """
                             )
                         }
                         project("app", api = listOf("lib")) {
-                            solution("consumer", dependsOn = listOf(withDocId, missingExtraId))
+                            solution("consumer", dependsOn = listOf(withDocId, emptyExtraId))
                         }
                     }
                 )
@@ -266,37 +272,31 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_doc",
                         ":lib:make_doc.generator",
                         ":lib:make_withDoc",
-                        ":lib:make_missingExtra",
+                        ":lib:make_emptyExtra",
                         ":app:make_consumer",
                         ":app:generateBuildScripts",
                     )
                 }
-                verify { projectDir ->
-                    assertTrue(projectDir.resolve("lib/withDoc/doc_gen/Doc.html").isFile)
-                    assertFalse(projectDir.resolve("lib/missingExtra/never_created").exists())
-                }
+                verify(::verifyOutputs)
                 clean()
                 expect {
                     fromCache(
                         ":lib:make_doc",
                         ":lib:make_doc.generator",
                         ":lib:make_withDoc",
-                        ":lib:make_missingExtra",
+                        ":lib:make_emptyExtra",
                         ":app:make_consumer",
                         ":app:generateBuildScripts",
                     )
                 }
-                verify { projectDir ->
-                    assertTrue(projectDir.resolve("lib/withDoc/doc_gen/Doc.html").isFile)
-                    assertFalse(projectDir.resolve("lib/missingExtra/never_created").exists())
-                }
+                verify(::verifyOutputs)
                 edit { model("lib", "withDoc").touch() }
                 expect {
                     rerun(":lib:make_withDoc", ":app:make_consumer")
                     upToDate(
                         ":lib:make_doc",
                         ":lib:make_doc.generator",
-                        ":lib:make_missingExtra",
+                        ":lib:make_emptyExtra",
                         ":app:generateBuildScripts",
                     )
                 }
@@ -392,26 +392,26 @@ class CrossProjectMakeScenariosTest {
     }
 
     @Test
-    fun `per-module variants forward extra output directories across 3 projects even when absent on disk`(
+    fun `per-module variants forward extra output directories across 3 projects even when empty`(
         @TempDir tempDir: File
     ) {
         val workDir = tempDir.canonicalFile
         val withDocId = UUID.nameUUIDFromBytes("withDoc".toByteArray()).toString()
-        val missingExtraId = UUID.nameUUIDFromBytes("missingExtra".toByteArray()).toString()
+        val emptyExtraId = UUID.nameUUIDFromBytes("emptyExtra".toByteArray()).toString()
         multiProjectScenario {
                 project("base") {
                     language("doc", id = FakeMakeWorker.DOC_LANGUAGE_ID)
                     solution("withDoc", id = withDocId, usedLanguages = listOf(FakeMakeWorker.DOC_LANGUAGE_ID))
-                    solution("missingExtra", id = missingExtraId)
+                    solution("emptyExtra", id = emptyExtraId)
                     extraOutputs(
                         """
                     language("${FakeMakeWorker.DOC_LANGUAGE_ID}(doc)") { directory("doc_gen") }
-                    module("$missingExtraId(missingExtra)") { directory("never_created") }
+                    module("$emptyExtraId(emptyExtra)") { directory("empty_extra") }
                     """
                     )
                 }
                 project("mid", api = listOf("base")) {
-                    solution("bridge", dependsOn = listOf(withDocId, missingExtraId))
+                    solution("bridge", dependsOn = listOf(withDocId, emptyExtraId))
                 }
                 project("app", api = listOf("mid")) {
                     solution("consumer", dependsOn = listOf("bridge"))
@@ -427,11 +427,11 @@ class CrossProjectMakeScenariosTest {
                 tasks.register("verifyVariants") {
                     val variants = configurations.getByName("apiElements").outgoing.variants
                     val withDocFiles = variants.getByName("mpsModule_$withDocId").artifacts.files
-                    val missingFiles = variants.getByName("mpsModule_$missingExtraId").artifacts.files
+                    val emptyFiles = variants.getByName("mpsModule_$emptyExtraId").artifacts.files
                     val root = layout.projectDirectory.asFile
                     doLast {
                         println("withDocVariant=" + withDocFiles.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("missingVariant=" + missingFiles.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
+                        println("emptyVariant=" + emptyFiles.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
                     }
                 }
                 """
@@ -461,13 +461,13 @@ class CrossProjectMakeScenariosTest {
                 .build()
 
         val withDocLine = result.output.lineSequence().single { it.startsWith("withDocVariant=") }
-        val missingLine = result.output.lineSequence().single { it.startsWith("missingVariant=") }
+        val emptyLine = result.output.lineSequence().single { it.startsWith("emptyVariant=") }
         val consumerLine = result.output.lineSequence().single { it.startsWith("consumerDeps=") }
         assertThat(withDocLine, containsString("withDoc/doc_gen"))
-        assertThat(missingLine, containsString("missingExtra/never_created"))
+        assertThat(emptyLine, containsString("emptyExtra/empty_extra"))
         assertThat(consumerLine, containsString("base/withDoc/doc_gen"))
-        assertThat(consumerLine, containsString("base/missingExtra/never_created"))
-        assertFalse(workDir.resolve("base/missingExtra/never_created").exists())
+        assertThat(consumerLine, containsString("base/emptyExtra/empty_extra"))
+        assertEmptyDirectory(workDir.resolve("base/emptyExtra/empty_extra"))
     }
 
     private fun Edits.model(subproject: String, module: String): File =

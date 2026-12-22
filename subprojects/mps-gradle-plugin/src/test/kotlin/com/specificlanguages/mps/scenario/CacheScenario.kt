@@ -5,6 +5,7 @@ import java.nio.file.Files
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicTest
@@ -278,4 +279,9 @@ internal class Edits(
     private fun File.remember() {
         if (this !in originals) originals[this] = if (isFile) readText() else null
     }
+}
+
+internal fun assertEmptyDirectory(directory: File) {
+    assertTrue(directory.isDirectory, "Expected $directory to be a directory")
+    assertTrue(directory.listFiles().isNullOrEmpty(), "Expected $directory to be empty")
 }

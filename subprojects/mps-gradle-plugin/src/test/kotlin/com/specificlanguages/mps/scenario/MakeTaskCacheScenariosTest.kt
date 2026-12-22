@@ -139,6 +139,67 @@ class MakeTaskCacheScenariosTest {
                     assertFalse(projectDir.resolve("solutions/a/doc_gen").exists())
                 }
             },
+            cacheScenario(
+                "modules producing zero files stay up-to-date and cacheable after Ant mkdirs output directories"
+            ) {
+                fun verifyEmptyOutputs(projectDir: File) {
+                    assertEmptyDirectory(projectDir.resolve("solutions/empty/source_gen"))
+                    assertEmptyDirectory(projectDir.resolve("solutions/empty/classes_gen"))
+                    assertEmptyDirectory(projectDir.resolve("solutions/empty/source_gen.caches"))
+                    assertEmptyDirectory(projectDir.resolve("solutions/empty/empty_extra"))
+                    assertEmptyDirectory(projectDir.resolve("solutions/emptyTest/test_gen"))
+                }
+
+                // Simulate Ant java.compile.<module> unconditionally running <mkdir> on source_gen, classes_gen, and
+                // test_gen.
+                fun Edits.simulateAntMkdirs() {
+                    moduleFile("empty", "source_gen").mkdirs()
+                    moduleFile("empty", "classes_gen").mkdirs()
+                    moduleFile("emptyTest", "source_gen").mkdirs()
+                    moduleFile("emptyTest", "test_gen").mkdirs()
+                }
+
+                mpsProject {
+                    language("genplan", uuid = UUID.fromString(FakeMakeWorker.EMPTY_OUTPUT_LANGUAGE_ID))
+                    solution("empty", usedLanguages = listOf("genplan"))
+                    solution("consumer", dependsOn = listOf("empty"))
+                    testSolution("emptyTest", usedLanguages = listOf("genplan"))
+                    extraOutputs(
+                        """
+                        module("${moduleReference("empty")}") { directory("empty_extra") }
+                        """
+                    )
+                }
+                build("generateMain", "generateTests")
+                verify(::verifyEmptyOutputs)
+                clean()
+                verify { projectDir ->
+                    assertFalse(projectDir.resolve("solutions/empty/source_gen").exists())
+                    assertFalse(projectDir.resolve("solutions/empty/empty_extra").exists())
+                    assertFalse(projectDir.resolve("solutions/emptyTest/test_gen").exists())
+                }
+                expect {
+                    fromCache("make_genplan", "make_empty", "make_consumer", "make_emptyTest", "generateBuildScripts")
+                }
+                verify(::verifyEmptyOutputs)
+                edit { simulateAntMkdirs() }
+                expect {
+                    upToDate("make_genplan", "make_empty", "make_consumer", "make_emptyTest", "generateBuildScripts")
+                }
+                // Re-execute make tasks and verify Ant <mkdir> keeps them up-to-date after a fresh run as well.
+                edit {
+                    model("empty").touch()
+                    model("emptyTest").touch()
+                }
+                expect {
+                    rerun("make_empty", "make_consumer", "make_emptyTest")
+                    upToDate("make_genplan", "generateBuildScripts")
+                }
+                edit { simulateAntMkdirs() }
+                expect {
+                    upToDate("make_genplan", "make_empty", "make_consumer", "make_emptyTest", "generateBuildScripts")
+                }
+            },
         )
 
     /** The checks of [scenarios] on an MPS project that MPS makes, with checks of what it writes. */
