@@ -2,8 +2,6 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.deps.BuildProjectDeps
 import com.specificlanguages.mps.deps.DevKitDeps
-import com.specificlanguages.mps.deps.GeneratorDeps
-import com.specificlanguages.mps.deps.LanguageDeps
 import com.specificlanguages.mps.deps.ModelModuleDeps
 import com.specificlanguages.mps.deps.ModuleDeps
 import com.specificlanguages.mps.deps.ModuleDepsFile
@@ -48,35 +46,6 @@ internal data class LoadedModule(val file: Path, val deps: ModuleDeps) {
         when (deps) {
             is DevKitDeps -> emptyList()
             is ModelModuleDeps -> ModuleDeps.resolvePaths(deps.outputs(), moduleDirectory, pathVariables)
-        }
-
-    /** All module IDs directly referenced by this module's descriptor, model imports, or devkit generation plan. */
-    fun referencedModuleIds(): List<ModuleId> =
-        when (deps) {
-            is LanguageDeps ->
-                deps.allDependencies() +
-                    deps.extendedLanguages() +
-                    deps.runtimes() +
-                    deps.generators() +
-                    deps.usedLanguages() +
-                    deps.importedDevKits() +
-                    deps.engagedLanguages()
-            is GeneratorDeps ->
-                deps.allDependencies() +
-                    deps.sourceLanguage() +
-                    deps.externalTemplateGenerators() +
-                    deps.usedLanguages() +
-                    deps.importedDevKits() +
-                    deps.engagedLanguages()
-            is SolutionDeps ->
-                deps.allDependencies() + deps.usedLanguages() + deps.importedDevKits() + deps.engagedLanguages()
-            is DevKitDeps ->
-                deps.exportedLanguages() +
-                    deps.exportedSolutions() +
-                    deps.extendedDevKits() +
-                    deps.generationPlan()?.planModules().orEmpty() +
-                    deps.generationPlan()?.requiredLanguages().orEmpty() +
-                    deps.generationPlan()?.requiredGenerators().orEmpty()
         }
 }
 
@@ -192,21 +161,4 @@ internal class ModuleDepsReader(private val read: FileReader) {
 
     /** The graph of [modules]. */
     fun graph(modules: Collection<LoadedModule>): ModuleGraph = ModuleGraph(modules)
-
-    /**
-     * The graph of [start] and the modules of [descriptors] that they reach transitively through descriptor
-     * dependencies, model imports, and devkit generation plans.
-     */
-    fun reachableGraph(start: Collection<LoadedModule>, descriptors: Map<ModuleId, File>): ModuleGraph {
-        val reached = linkedSetOf<LoadedModule>()
-        var next = start.toList()
-        while (next.isNotEmpty()) {
-            reached.addAll(next)
-            next =
-                modules(next.flatMap(LoadedModule::referencedModuleIds).mapNotNull(descriptors::get)).filter {
-                    it !in reached
-                }
-        }
-        return graph(reached)
-    }
 }

@@ -41,33 +41,17 @@ internal fun resolvedMpsBuilds(mpsBuilds: Collection<MpsBuild>): List<ResolvedMp
 internal class MakeTaskPlan(
     /** The build solution make task, `generateBuildScripts`. */
     val buildSolutionPlan: BuildSolutionMakeTaskPlan,
-    modulePlans: () -> ModulePlans,
-) {
-    private val modulePlans: ModulePlans by lazy(modulePlans)
-
-    /**
-     * The module cycle make tasks, dependencies first. Planned when first queried, because planning them reads all
-     * listed modules and fails on MPS builds that Gradle projects without `makeModulesSeparately()` may have, such as
-     * one without an `antBuildScript`.
-     */
-    val moduleCyclePlans: List<ModuleCycleMakeTaskPlan>
-        get() = modulePlans.cyclePlans
-
-    /**
-     * The published module variants of published main builds, with their export closures and building tasks. Planned
-     * alongside [moduleCyclePlans].
-     */
-    val moduleVariantPlans: List<ModuleVariantPlan>
-        get() = modulePlans.variantPlans
-
+    /** The module cycle make tasks, dependencies first. */
+    val moduleCyclePlans: List<ModuleCycleMakeTaskPlan>,
+    /** The published module variants of published main builds, with their export closures and building tasks. */
+    val moduleVariantPlans: List<ModuleVariantPlan>,
     /**
      * Checked-in `<descriptor>.deps.json` files missing for existing descriptors. Non-empty when a Gradle project opted
      * into `makeModulesSeparately()` before running `updateModuleDeps`; configuration still succeeds so
      * `updateModuleDeps` can run, while make tasks fail at execution time.
      */
-    val missingDepsFiles: List<File>
-        get() = (buildSolutionPlan.missingDepsFiles + modulePlans.missingDepsFiles).distinct()
-
+    val missingDepsFiles: List<File> = emptyList(),
+) {
     /** All resolved extra output directories of the Gradle project's make tasks, for cleaning. */
     val extraOutputDirectories: List<File>
         get() =
@@ -75,10 +59,9 @@ internal class MakeTaskPlan(
                 .distinct()
 }
 
-internal class ModulePlans(
+private class ModulePlans(
     val cyclePlans: List<ModuleCycleMakeTaskPlan>,
     val variantPlans: List<ModuleVariantPlan>,
-    val missingDepsFiles: List<File> = emptyList(),
 )
 
 /** Plan for the build solution make task (`generateBuildScripts`) and the `buildSolutions` variant exports. */
@@ -94,8 +77,6 @@ internal class BuildSolutionMakeTaskPlan(
     val extraOutputPathsByModule: Map<ModuleId, List<String>>,
     /** Extra output directories resolved for the build solutions, for cleaning. */
     val extraOutputDirectories: List<File>,
-    /** Missing `.deps.json` files encountered while planning the build solution make task. */
-    val missingDepsFiles: List<File> = emptyList(),
 ) {
     /**
      * The files exported for other Gradle projects to load the build solutions [published] as source modules: the
@@ -192,37 +173,23 @@ internal fun planMakeTasks(
     val listedModules = builds.flatMap {
         moduleDepsReader.buildProjectOrNull(it)?.listedModules(pathVariablePaths).orEmpty()
     }
-    val listedDescriptors =
-        listedModules
-            .flatMap { listed ->
-                (listOf(listed.id()) + listed.generators()).map { it to listed.descriptor().toFile() }
-            }
-            .toMap()
-    val reachedGraph = moduleDepsReader.reachableGraph(buildSolutions, listedDescriptors)
-    val missingBuildSolutionDeps = moduleDepsReader.missingDepsFiles
-    val buildSolutionOutputs = outputDirectories(reachedGraph, extraOutputs, pathVariablePaths)
-    return MakeTaskPlan(
-        planBuildSolutionMakeTask(
-            builds,
-            buildSolutions,
-            reachedGraph,
-            moduleDepsReader,
-            pathVariablePaths,
-            buildSolutionOutputs,
-            missingBuildSolutionDeps,
-        )
-    ) {
-        if (missingBuildSolutionDeps.isNotEmpty()) {
-            return@MakeTaskPlan ModulePlans(emptyList(), emptyList(), missingBuildSolutionDeps)
+    val listedLoaded =
+        if (moduleDepsReader.missingDepsFiles.isEmpty()) {
+            moduleDepsReader.modules(listedModules.map { it.descriptor().toFile() })
+        } else {
+            emptyList()
         }
-        val listedLoaded = moduleDepsReader.modules(listedModules.map { it.descriptor().toFile() })
-        val missingListedDeps = moduleDepsReader.missingDepsFiles
-        if (missingListedDeps.isNotEmpty()) {
-            return@MakeTaskPlan ModulePlans(emptyList(), emptyList(), missingListedDeps)
-        }
-        val graph = moduleDepsReader.graph(buildSolutions + listedLoaded)
-        val moduleOutputs = outputDirectories(graph, extraOutputs, pathVariablePaths)
-        ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, moduleOutputs).plan()
+    val graph = moduleDepsReader.graph(buildSolutions + listedLoaded)
+    val outputs = outputDirectories(graph, extraOutputs, pathVariablePaths)
+    val buildSolutionPlan =
+        planBuildSolutionMakeTask(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs)
+    val missingDeps = moduleDepsReader.missingDepsFiles
+    return if (missingDeps.isNotEmpty()) {
+        MakeTaskPlan(buildSolutionPlan, emptyList(), emptyList(), missingDeps)
+    } else {
+        val modulePlans =
+            ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs).plan()
+        MakeTaskPlan(buildSolutionPlan, modulePlans.cyclePlans, modulePlans.variantPlans)
     }
 }
 
@@ -233,7 +200,6 @@ private fun planBuildSolutionMakeTask(
     moduleDepsReader: ModuleDepsReader,
     pathVariables: Map<String, Path>,
     outputs: OutputDirectories,
-    missingDepsFiles: List<File>,
 ): BuildSolutionMakeTaskPlan {
     val descriptors = builds.map { it.buildSolutionDescriptor }.distinct()
     val buildProjects =
@@ -266,7 +232,6 @@ private fun planBuildSolutionMakeTask(
         pathVariables,
         extraOutputPathsByModule = outputs.extraOutputPathsByModuleOf(buildSolutions),
         extraOutputDirectories = outputs.extraOutputDirectoriesOf(buildSolutions),
-        missingDepsFiles = missingDepsFiles,
     )
 }
 

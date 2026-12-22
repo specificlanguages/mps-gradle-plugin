@@ -26,9 +26,6 @@ class ExtraOutputsPlanTest {
 
     private fun MakeTaskPlan.task(name: String) = moduleCyclePlans.single { it.gradleTaskName == name }
 
-    private fun assertPlanningFails(plan: MakeTaskPlan): GradleException =
-        assertThrows<GradleException> { plan.moduleCyclePlans }
-
     @Test
     fun `matches direct, devkit-exported, and engaged languages and module rules`() {
         val docLang = modules.language("doc", generatorUsedLanguages = listOf("doc"))
@@ -363,35 +360,35 @@ class ExtraOutputsPlanTest {
     fun `fails when extra outputs overlap sources or other output directories`() {
         val a = modules.solution("a", modelRoot = "doc_gen")
         val sourceOverlap =
-            assertPlanningFails(
+            assertThrows<GradleException> {
                 plan(a, extraOutputs = ExtraOutputRules(byModule = mapOf(ModuleId("a") to listOf("doc_gen"))))
-            )
+            }
         assertThat(sourceOverlap.message, containsString("which MPS writes for module a"))
 
         val nestedSameModule =
-            assertPlanningFails(
+            assertThrows<GradleException> {
                 plan(
                     modules.solution("b"),
                     extraOutputs =
                         ExtraOutputRules(byModule = mapOf(ModuleId("b") to listOf("doc_gen", "doc_gen/html"))),
                 )
-            )
+            }
         assertThat(nestedSameModule.message, containsString("overlapping output directories"))
         assertThat(nestedSameModule.message, containsString("for b"))
 
         val insideSourceGen =
-            assertPlanningFails(
+            assertThrows<GradleException> {
                 plan(
                     modules.solution("c"),
                     extraOutputs = ExtraOutputRules(byModule = mapOf(ModuleId("c") to listOf("source_gen/docs"))),
                 )
-            )
+            }
         assertThat(insideSourceGen.message, containsString("overlapping output directories"))
 
         val nestedLang = modules.language("nestedLang")
         val crossSub = modules.solution("nestedLang/sub", id = "sub")
         val crossModule =
-            assertPlanningFails(
+            assertThrows<GradleException> {
                 plan(
                     nestedLang,
                     crossSub,
@@ -404,17 +401,17 @@ class ExtraOutputsPlanTest {
                                 )
                         ),
                 )
-            )
+            }
         assertThat(crossModule.message, containsString("for nestedLang and"))
         assertThat(crossModule.message, containsString("for nestedLang/sub"))
 
         val sourceInsideExtraOutput =
-            assertPlanningFails(
+            assertThrows<GradleException> {
                 plan(
                     modules.solution("d", modelRoot = "sub/models"),
                     extraOutputs = ExtraOutputRules(byModule = mapOf(ModuleId("d") to listOf("sub"))),
                 )
-            )
+            }
         assertThat(sourceInsideExtraOutput.message, containsString("contains"))
         assertThat(sourceInsideExtraOutput.message, containsString("for module d"))
     }

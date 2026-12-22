@@ -69,7 +69,7 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `the build solution make task reads only the listed modules that the build solutions reach`() {
+    fun `the build solution make task loads only the listed modules that the build solutions reach`() {
         val a = modules.solution("a", usedLanguages = listOf("lang"))
         modules.model(a, "kit", devKits = listOf("kit"), engaged = listOf("engaged"))
         val lang = modules.language("lang", generatorExternalTemplates = listOf("templates-generator"))
@@ -83,23 +83,13 @@ class MakeTaskPlanTest {
                 buildProjects = mapOf("main" to listOf(a, lang, engaged, templates, kit, exported, unreached)),
                 dependencies = listOf("a"),
             )
-        val read = mutableSetOf<File>()
-        val reader: FileReader = { file -> readFromDisk(file).also { read.add(file.canonicalFile) } }
 
-        val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap(), reader)
+        val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
 
         assertEquals(
             listOf("a", "build", "exported", "kit"),
             plan.buildSolutionPlan.files.modulesToLoad.names().sorted(),
         )
-        assertEquals(
-            listOf(buildSolution, a, lang, engaged, templates, kit, exported)
-                .map { ModuleDepsFile.depsFileFor(it.toPath()).toFile().canonicalFile }
-                .sorted(),
-            read.sorted(),
-        )
-        plan.moduleCyclePlans
-        assertTrue(ModuleDepsFile.depsFileFor(unreached.toPath()).toFile().canonicalFile in read)
     }
 
     @Test
@@ -189,12 +179,12 @@ class MakeTaskPlanTest {
         val original = langDeps.readText()
         langDeps.writeText(original.replace("generator/classes_gen", "classes_gen"))
 
-        val same = assertPlanningFails(plan(lang))
+        val same = assertThrows<GradleException> { plan(lang) }
         assertThat(same.message, containsString("${dir.resolve("lang/classes_gen").canonicalFile} for lang and "))
         assertThat(same.message, containsString("for lang.generator"))
 
         langDeps.writeText(original.replace("generator/classes_gen", "classes_gen/nested"))
-        val nested = assertPlanningFails(plan(lang))
+        val nested = assertThrows<GradleException> { plan(lang) }
         assertThat(
             nested.message,
             containsString(
@@ -323,19 +313,16 @@ class MakeTaskPlanTest {
 
     @Test
     fun `fails when the descriptor of a listed module doesn't exist`() {
-        val e = assertPlanningFails(plan(dir.resolve("missing/missing.msd")))
+        val e = assertThrows<GradleException> { plan(dir.resolve("missing/missing.msd")) }
 
         assertThat(e.message, containsString("Module missing of MPS build main not found"))
     }
 
     @Test
-    fun `fails when the build solution doesn't exist, but not for the build solution make task`() {
+    fun `fails when the build solution doesn't exist`() {
         val builds = listOf(ResolvedMpsBuild("main", dir.resolve("build/build.msd"), dir.resolve("main.xml")))
 
-        val plan = planMakeTasks(builds, emptyMap())
-
-        assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionPlan.files.modulesToLoad)
-        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
+        val e = assertPlanningFails(builds)
         assertThat(e.message, containsString("Module deps file for build solution of MPS build main not found"))
     }
 
@@ -355,16 +342,10 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `fails without an antBuildScript, but neither reads build models nor fails for the build solution make task`() {
+    fun `fails without an antBuildScript`() {
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("a"))))
-        // Its header can be read, but it isn't well-formed XML after the header.
-        dir.resolve("build/models/broken.mps")
-            .writeText("""<model ref="r:broken(broken)"><persistence version="9" /><languages /><broken></model>""")
 
-        val plan = planMakeTasks(listOf(ResolvedMpsBuild("main", buildSolution, null)), emptyMap())
-
-        assertEquals(listOf(buildSolution), plan.buildSolutionPlan.files.modulesToLoad)
-        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
+        val e = assertPlanningFails(listOf(ResolvedMpsBuild("main", buildSolution, null)))
         assertThat(e.message, containsString("MPS build main has no antBuildScript"))
     }
 
@@ -409,9 +390,7 @@ class MakeTaskPlanTest {
 
     @Test
     fun `fails when a model root contains a directory that MPS writes`() {
-        val plan = plan(modules.solution("a", modelRoot = "."))
-
-        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
+        val e = assertThrows<GradleException> { plan(modules.solution("a", modelRoot = ".")) }
 
         assertThat(e.message, containsString("a model root or Java library of module a, contains"))
         assertThat(e.message, containsString("which MPS writes for module a"))
@@ -455,17 +434,11 @@ class MakeTaskPlanTest {
     @Test
     fun `fails when a Java library or model root contains a directory that MPS writes for another module`() {
         val a = modules.solution("a")
-        val library =
-            assertThrows<GradleException> {
-                plan(a, modules.solution("b", javaLibraries = listOf("../a"))).moduleCyclePlans
-            }
+        val library = assertThrows<GradleException> { plan(a, modules.solution("b", javaLibraries = listOf("../a"))) }
         assertThat(library.message, containsString("a model root or Java library of module b, contains"))
         assertThat(library.message, containsString("which MPS writes for module a"))
 
-        val modelRoot =
-            assertThrows<GradleException> {
-                plan(a, modules.solution("c", modelRoot = "../a")).moduleCyclePlans
-            }
+        val modelRoot = assertThrows<GradleException> { plan(a, modules.solution("c", modelRoot = "../a")) }
         assertThat(modelRoot.message, containsString("of module c, contains"))
     }
 
@@ -478,9 +451,7 @@ class MakeTaskPlanTest {
 
     @Test
     fun `fails when a model root is a directory that MPS writes`() {
-        val plan = plan(modules.solution("a", modelRoot = "source_gen"))
-
-        val e = assertThrows<GradleException> { plan.moduleCyclePlans }
+        val e = assertThrows<GradleException> { plan(modules.solution("a", modelRoot = "source_gen")) }
 
         assertThat(e.message, containsString("which MPS writes for module a"))
     }
@@ -599,8 +570,5 @@ class MakeTaskPlanTest {
     }
 
     private fun assertPlanningFails(builds: List<ResolvedMpsBuild>): GradleException =
-        assertThrows<GradleException> { planMakeTasks(builds, emptyMap()).moduleCyclePlans }
-
-    private fun assertPlanningFails(plan: MakeTaskPlan): GradleException =
-        assertThrows<GradleException> { plan.moduleCyclePlans }
+        assertThrows<GradleException> { planMakeTasks(builds, emptyMap()) }
 }

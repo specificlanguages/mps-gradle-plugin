@@ -96,21 +96,6 @@ class ModuleGraphTest {
             ids("lang", "shared-target", "only-target", "shared-design", "only-design"),
             makeOrder.reachableFrom(ids("lang-generator")),
         )
-
-        val descriptors =
-            mapOf(
-                ModuleId("lang") to lang,
-                ModuleId("lang-generator") to lang,
-                ModuleId("shared-target") to sharedTarget,
-                ModuleId("only-target") to onlyTarget,
-                ModuleId("shared-design") to sharedDesign,
-                ModuleId("only-design") to onlyDesign,
-            )
-        val reached = reader().reachableGraph(generator, descriptors)
-        assertEquals(
-            ids("lang", "lang-generator", "shared-target", "only-target", "shared-design", "only-design"),
-            reached.modules.map { it.id }.toSet(),
-        )
     }
 
     @Test
