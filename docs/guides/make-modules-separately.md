@@ -33,25 +33,31 @@ Add `./gradlew checkModuleDeps` to CI so out-of-date `.deps.json` files are caug
 
 ## 2. Opt in to making modules separately (with an Ant fallback switch)
 
-Call [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in
-[`mps.builds`](../reference/extension.md#mpsextension) exist (declared manually or via
-[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)). Guard it with a Gradle property so
-CI or release builds can fall back to the Ant generate step:
+Configure any extra output directories in [`MpsExtension.caching`](../reference/extension.md#mpsextension), then call
+[`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in
+[`mps.builds`](../reference/extension.md#mpsextension) (including `published` overrides and `pathVariables`) are
+configured. Guard the call with a Gradle property so CI or release builds can fall back to the Ant generate step:
 
 ```kotlin
-val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
-if (makeSeparately) {
-    mps.makeModulesSeparately {
+mps {
+    caching {
         extraOutputs {
             language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
         }
     }
+
+    val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
+    if (makeSeparately) {
+        makeModulesSeparately()
+    }
 }
 ```
 
-Omit the [`extraOutputs`](../reference/extension.md#makemodulesseparatelyoptions) block (and call
-[`mps.makeModulesSeparately()`](../reference/extension.md#mpsextension) with no arguments) if no custom make facets
-write outside standard module descriptor output directories.
+Omit the [`caching`](../reference/extension.md#cachingoptions) block if no custom make facets write outside standard
+module descriptor output directories. In a shared convention plugin where subprojects declare MPS builds, override
+`published = false`, set `pathVariables`, or add subproject-specific `mps.caching { ... }` rules afterwards, wrap the
+opt-in call in `afterEvaluate { mps.makeModulesSeparately() }` inside the convention plugin (or let each subproject call
+`mps.makeModulesSeparately()` at the end).
 
 ## 3. Configure worker heap and parallelism (optional)
 
@@ -129,13 +135,15 @@ mps {
         }
     }
 
+    caching {
+        extraOutputs {
+            language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
+        }
+    }
+
     val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
     if (makeSeparately) {
-        makeModulesSeparately {
-            extraOutputs {
-                language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
-            }
-        }
+        makeModulesSeparately()
     }
 }
 

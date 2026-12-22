@@ -116,8 +116,9 @@ Each MPS build project root becomes a [`TestBuild`](../reference/builds.md#testb
 `jetbrains.mps.build.mps.tests`, or a [`MainBuild`](../reference/builds.md#mainbuild) otherwise, under its verbatim
 `BuildProject.name` (see [Packaging and publishing](07-publishing.md#packaging-and-publishing) for `published = false`).
 It works with both the default [Ant generate step](05-build-lifecycle.md#generating-assembling-and-testing) and
-[making modules separately](06-making-modules-separately.md#why-make-modules-separately), and leaves
-[`mps.builds`](../reference/extension.md#mpsextension) open for overrides and manual builds. See
+[making modules separately](06-making-modules-separately.md#why-make-modules-separately). It may be called more than
+once (wiring dependencies across calls in either order) and alongside manually declared MPS builds, and leaves
+[`mps.builds`](../reference/extension.md#mpsextension) open for overrides and manual MPS builds. See
 [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) for derived conventions and ordering
 rules.
 

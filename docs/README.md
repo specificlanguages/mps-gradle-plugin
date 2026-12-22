@@ -49,8 +49,7 @@ Hand-written reference covering every public type, task, configuration, and Grad
 
 - [Extension and plugin](reference/extension.md) –
   [`com.specificlanguages.mps`](reference/extension.md#comspecificlanguagesmps),
-  [`MpsExtension`](reference/extension.md#mpsextension),
-  [`MakeModulesSeparatelyOptions`](reference/extension.md#makemodulesseparatelyoptions),
+  [`MpsExtension`](reference/extension.md#mpsextension), [`CachingOptions`](reference/extension.md#cachingoptions),
   [`ExtraOutputs`](reference/extension.md#extraoutputs),
   [`ExtraOutputDirectories`](reference/extension.md#extraoutputdirectories).
 - [Builds and bundled dependencies](reference/builds.md) – [`MpsBuild`](reference/builds.md#mpsbuild),

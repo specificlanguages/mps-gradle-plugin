@@ -35,21 +35,24 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   dependencies (plan modules, required languages, and required generators).
 - `mps.buildsFromBuildSolutions(...)` (experimental): reads checked-in `<descriptor>.deps.json` files of the given build
   solution descriptors and populates `mps.builds` with `MainBuild` and `TestBuild` entries, conventions
-  (`mpsProjectDirectory`, `antBuildScript`, `artifactsDirectory`), and `dependsOn` edges between MPS builds of the same
-  Gradle project, leaving `mps.builds` open for overrides and manual builds. See
+  (`mpsProjectDirectory`, `antBuildScript`, `artifactsDirectory`), and `dependsOn` edges between derived MPS builds of
+  the same Gradle project (including across multiple calls in either order), coexisting with manually declared MPS
+  builds and leaving `mps.builds` open for overrides and manual MPS builds. See
   [Deriving MPS builds from build solutions](../../docs/learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions).
 - `mps.makeModulesSeparately()` (experimental): reads checked-in `<descriptor>.deps.json` files to replace the Ant
   generate step of main and test builds with cacheable per-module and per-cycle make tasks (`make_<module>`,
   `make_<module>_cycle`) in MPS make order (with separate tasks for generators) and makes `generateBuildScripts`
-  cacheable in a long-lived MPS make worker. Opted-in Gradle projects expose per-module variants (with transitive
-  forwarding across `api` and `embedded` Gradle project dependencies) so downstream make tasks load only needed upstream
-  modules without assembling upstream MPS builds, falling back to artifacts directories for Ant-generated Gradle project
-  dependencies. Make tasks verify required external module IDs and directly imported devkit generation plans at
-  execution time. See [Making modules separately](../../docs/learn/06-making-modules-separately.md).
-- `mps.makeModulesSeparately { extraOutputs { ... } }` (`MakeModulesSeparatelyOptions`, `ExtraOutputs`,
-  `ExtraOutputDirectories`, experimental) and `MakeTask.extraOutputPathsByModule`: declare extra output directories by
-  language, devkit, or module for make tasks to delete before running, cache, forward across Gradle project
-  dependencies, and clean in `cleanMpsGenerated`. See
+  cacheable in a long-lived MPS make worker. Locks `mps.builds` and snapshotted properties (`pathVariables`,
+  `buildSolutionDescriptor`, `antBuildScript`, `MainBuild.published`, and `mps.caching` rules) against further changes.
+  Opted-in Gradle projects expose per-module variants (with transitive forwarding across `api` and `embedded` Gradle
+  project dependencies) so downstream make tasks load only needed upstream modules without assembling upstream MPS
+  builds, falling back to artifacts directories for Ant-generated Gradle project dependencies. Make tasks verify
+  required external module IDs and directly imported devkit generation plans at execution time. See
+  [Making modules separately](../../docs/learn/06-making-modules-separately.md).
+- `mps.caching { extraOutputs { ... } }` (`CachingOptions`, `ExtraOutputs`, `ExtraOutputDirectories`, experimental) and
+  `MakeTask.extraOutputPathsByModule`: declare extra output directories by language, devkit, or module (additively
+  across repeated calls before `makeModulesSeparately()`) for make tasks to delete before running, cache, forward across
+  Gradle project dependencies, and clean in `cleanMpsGenerated`. See
   [Extra output directories](../../docs/learn/06-making-modules-separately.md#extra-output-directories).
 - `MakeTask`, `MakeBuildSolutions`, `MakeModuleCycle`, and `MakeGeneratorOptions` (experimental): public task and option
   types for configuring make tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).

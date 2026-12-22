@@ -21,7 +21,12 @@ mps {
 `assemble<Name>` and `check<Name>` still package and test the generated results with Ant. Making modules separately is
 tested with MPS 2025.1.6 and targets MPS 2026.1 and later. Call
 [`makeModulesSeparately()`](../reference/extension.md#mpsextension) once, after all entries in
-[`MpsExtension.builds`](../reference/extension.md#mpsextension) are registered.
+[`MpsExtension.builds`](../reference/extension.md#mpsextension), their `published` flags, `pathVariables`, and
+[`MpsExtension.caching`](../reference/extension.md#mpsextension) rules are configured — calling it locks those
+snapshotted properties against further changes. In a convention plugin whose subprojects configure MPS builds,
+`published`, `pathVariables`, or extra `caching` rules afterwards, either let each subproject call
+`mps.makeModulesSeparately()` at the end or wrap the call in `afterEvaluate { mps.makeModulesSeparately() }` inside the
+convention plugin.
 
 ## Checked-in module dependency files (`.deps.json`)
 
@@ -164,22 +169,29 @@ Custom MPS make facets and generators can write generated files to directories t
 (for example, `doc_gen` written by `com.mbeddr.doc`). Without declaring them, Gradle would neither delete stale files
 before making nor cache or forward those directories.
 
-Declare them inside [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) using
-[`MakeModulesSeparatelyOptions.extraOutputs`](../reference/extension.md#makemodulesseparatelyoptions),
+Declare them inside [`MpsExtension.caching`](../reference/extension.md#mpsextension) using
+[`CachingOptions.extraOutputs`](../reference/extension.md#cachingoptions),
 [`ExtraOutputs`](../reference/extension.md#extraoutputs), and
 [`ExtraOutputDirectories`](../reference/extension.md#extraoutputdirectories):
 
 ```kotlin
 mps {
-    makeModulesSeparately {
+    caching {
         extraOutputs {
             language("2374bc90-7e37-41f1-a9c4-c2e35194c36a(com.mbeddr.doc)") { directory("doc_gen") }
             devkit("b7c4d190-5e2a-4c8f-9a13-8e4f6b2c1d0a(com.example.base.devkit)") { directory("xml_gen") }
             module("4078ebaa-02fd-430a-ab03-975592a2372c(com.mbeddr.doc.test.documents)") { directory("custom_out") }
         }
     }
+
+    makeModulesSeparately()
 }
 ```
+
+Repeated `mps.caching { extraOutputs { ... } }` calls merge additively before
+[`makeModulesSeparately()`](../reference/extension.md#mpsextension), so a convention plugin can declare shared rules
+while individual subprojects add subproject-specific ones. Rules have no effect if
+[`makeModulesSeparately()`](../reference/extension.md#mpsextension) is not called.
 
 Matched directories become part of the make task's outputs, selective cache key (`extraOutputPathsByModule`), downstream
 `dependencyOutputs` and per-module variants, and `cleanMpsGenerated`. See

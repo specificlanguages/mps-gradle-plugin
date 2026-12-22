@@ -50,11 +50,14 @@ interface MpsExtension {
     val bundledDependencies: NamedDomainObjectContainer<BundledDependency>
     fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>)
 
-    @Incubating
-    fun makeModulesSeparately()
+    @get:Incubating
+    val caching: CachingOptions
 
     @Incubating
-    fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>)
+    fun caching(action: Action<in CachingOptions>)
+
+    @Incubating
+    fun makeModulesSeparately()
 }
 ```
 
@@ -88,14 +91,17 @@ interface MpsExtension {
   [`TestBuild`](builds.md#testbuild)) for the MPS builds of the Gradle project.
 - `bundledDependencies` – container of [`BundledDependency`](builds.md#bundleddependency) entries synced into the source
   tree.
+- `caching` (`@Incubating`) – [`CachingOptions`](#cachingoptions) describing MPS module inputs, outputs, and caching
+  boundaries beyond what module descriptors record (for example [`extraOutputs`](#cachingoptions)).
 
 ### Methods
 
 - `builds(action)` – configures `builds`.
 - `bundledDependencies(action)` – configures `bundledDependencies`.
+- `caching(action)` (`@Incubating`) – configures `caching`. Repeated calls add to earlier configuration.
 - `buildsFromBuildSolutions(vararg descriptors)` (`@Incubating`) – reads the checked-in `<descriptor>.deps.json` files
-  of each build solution descriptor (resolved as by `Project.files`, canonicalized, and deduplicated) and creates one
-  [`MpsBuild`](builds.md#mpsbuild) per MPS build project root under its verbatim name:
+  of each build solution descriptor (resolved as by `Project.files`, canonicalized, and deduplicated within each call)
+  and creates one [`MpsBuild`](builds.md#mpsbuild) per MPS build project root under its verbatim name:
   [`TestBuild`](builds.md#testbuild) if it applies `jetbrains.mps.build.mps.tests`, otherwise
   [`MainBuild`](builds.md#mainbuild). Applies conventions for:
   - `mpsProjectDirectory` – nearest ancestor of the build solution inside the Gradle settings directory containing
@@ -106,28 +112,29 @@ interface MpsExtension {
     `internalBaseDirectory`/`scriptsDir` when `scriptsDir` is set);
   - `artifactsDirectory` – `build/artifacts/<BuildProject.name>`.
 
-  Wires `dependsOn` edges between MPS builds of the same Gradle project matching `BuildProjectDependency` targets
-  (external targets are ignored). May be called before configuring `pathVariables`. Leaves `builds` open for later
-  adjustments (`named(...)`) or manual entries. If a build solution's `.deps.json` file is missing, logs a warning and
-  defers failure to execution time so `updateModuleDeps` can run.
-  - **Errors:** fails configuration if `builds` is non-empty, if `makeModulesSeparately()` was already called, if zero
-    descriptors are resolved, if a path is missing or not a file or not a solution descriptor, if two MPS build projects
-    share a name or node reference, if an MPS build project depends on itself or on a
-    [`TestBuild`](builds.md#testbuild), or if a `.deps.json` file cannot be parsed. Logs a warning if a build solution
-    contains zero MPS build projects.
+  Wires `dependsOn` edges between derived MPS builds of the same Gradle project matching `BuildProjectDependency`
+  targets across all calls in either order (external targets and manually declared MPS builds are not wired
+  automatically). May be called more than once, before or after manually declared MPS builds, and before configuring
+  `pathVariables`. Leaves `builds` open for later adjustments (`named(...)`) or manual entries. If a build solution's
+  `.deps.json` file is missing, logs a warning and defers failure to execution time so `updateModuleDeps` can run.
+  - **Errors:** fails configuration if `makeModulesSeparately()` was already called, if zero descriptors are resolved,
+    if a path is missing or not a file or not a solution descriptor, if two MPS build projects share a name or node
+    reference (including across calls or against a manually declared MPS build), if an MPS build project depends on
+    itself or on a [`TestBuild`](builds.md#testbuild), or if a `.deps.json` file cannot be parsed. Logs a warning if a
+    build solution contains zero MPS build projects.
 
 - `makeModulesSeparately()` (`@Incubating`) – reads checked-in `<descriptor>.deps.json` files to replace the generate
   step of every MPS build of the Gradle project with cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks
-  and makes `generateBuildScripts` cacheable in the make worker. Locks `builds` against further additions. If any
-  `.deps.json` file is missing, configuration still succeeds so `updateModuleDeps` can run while lifecycle and make
-  tasks fail at execution time.
-  - **Errors:** fails configuration if called more than once, if an MPS build is added afterwards, or if the MPS project
-    layout violates any requirement: duplicate listed modules, a listed module descriptor missing on disk, a module
-    cycle spanning two MPS builds, overlapping output directories or source/output overlap, missing `antBuildScript`, or
-    no MPS build project matching an MPS build's `antBuildScript`.
-- `makeModulesSeparately(configure)` (`@Incubating`) – same as `makeModulesSeparately()`, with a
-  [`MakeModulesSeparatelyOptions`](#makemodulesseparatelyoptions) configuration block (for example to declare
-  `extraOutputs`).
+  and makes `generateBuildScripts` cacheable in the make worker. Locks `builds` against additions and removals, freezes
+  [`caching`](#cachingoptions) extra output rules, and finalizes snapshotted properties (`pathVariables`, each MPS
+  build's `buildSolutionDescriptor` and `antBuildScript`, and each `MainBuild`'s `published`) against further changes.
+  If any `.deps.json` file is missing, configuration still succeeds so `updateModuleDeps` can run while lifecycle and
+  make tasks fail at execution time.
+  - **Errors:** fails configuration if called more than once, if an MPS build is added or removed afterwards, if
+    snapshotted properties or `caching.extraOutputs` are mutated afterwards, or if the MPS project layout violates any
+    requirement: duplicate listed modules, a listed module descriptor missing on disk, a module cycle spanning two MPS
+    builds, overlapping output directories or source/output overlap, missing `antBuildScript`, or no MPS build project
+    matching an MPS build's `antBuildScript`.
 
 **Learn:** [Pinning MPS and the JetBrains Runtime](../learn/02-mps-and-jbr.md#pinning-mps-and-the-jetbrains-runtime),
 [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),
@@ -137,26 +144,27 @@ interface MpsExtension {
 [Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks),
 [Why make modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately).
 
-## MakeModulesSeparatelyOptions
+## CachingOptions
 
-`@Incubating`. Configured inside [`MpsExtension.makeModulesSeparately`](#mpsextension).
+`@Incubating`. Accessed through [`MpsExtension.caching`](#mpsextension).
 
 ```kotlin
 @Incubating
-interface MakeModulesSeparatelyOptions {
+interface CachingOptions {
     fun extraOutputs(configure: Action<in ExtraOutputs>)
 }
 ```
 
 - `extraOutputs(configure)` – adds extra output directory rules through [`ExtraOutputs`](#extraoutputs). Repeated calls
-  inside the same `makeModulesSeparately { ... }` block add to earlier rules.
-  - **Errors:** fails configuration if called after the `makeModulesSeparately { ... }` block has finished.
+  before [`makeModulesSeparately()`](#mpsextension) add to earlier rules (for example across a convention plugin and a
+  subproject's Gradle build script). Rules have no effect unless [`makeModulesSeparately()`](#mpsextension) is called.
+  - **Errors:** fails configuration if called after [`makeModulesSeparately()`](#mpsextension) has been called.
 
 **Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).
 
 ## ExtraOutputs
 
-`@Incubating`. Configured inside [`MakeModulesSeparatelyOptions.extraOutputs`](#makemodulesseparatelyoptions).
+`@Incubating`. Configured inside [`CachingOptions.extraOutputs`](#cachingoptions).
 
 ```kotlin
 @Incubating
@@ -179,8 +187,8 @@ interface ExtraOutputs {
   `moduleReference`. Unmatched rules are ignored.
 - `moduleReference` accepts an MPS module reference (`<uuid>(<name>)` or `~<foreignId>(<name>)`) or a bare module ID
   (`<uuid>` or `~<foreignId>`).
-- **Errors:** fails configuration on an invalid module reference or if called after `makeModulesSeparately { ... }` has
-  finished.
+- **Errors:** fails configuration on an invalid module reference or if called after
+  [`makeModulesSeparately()`](#mpsextension) has been called.
 
 **Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).
 
@@ -202,7 +210,8 @@ interface ExtraOutputDirectories {
   call.
 - **Errors:** fails configuration if `path` is blank, contains `${...}` path variables, starts with `/` or `\` or a
   Windows drive prefix, has leading/trailing whitespace in a path segment, resolves to `.`, or escapes the base
-  directory via `..`; also fails if called after `makeModulesSeparately { ... }` has finished, or if a matched module's
-  output root is the module directory itself, or if the extra output overlaps sources or another output directory.
+  directory via `..`; also fails if called after [`makeModulesSeparately()`](#mpsextension) has been called, or if a
+  matched module's output root is the module directory itself, or if the extra output overlaps sources or another output
+  directory.
 
 **Learn:** [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories).
