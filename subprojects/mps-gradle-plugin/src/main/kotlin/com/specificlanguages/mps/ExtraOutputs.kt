@@ -11,7 +11,8 @@ import org.gradle.api.Incubating
  * Configures extra output directories written by MPS make facets or generators that are not declared in module
  * descriptors, such as `doc_gen` written by mbeddr's documentation languages.
  *
- * This type is experimental, like [MpsExtension.makeModulesSeparately]: its methods may change in minor releases.
+ * Configured inside [CachingOptions.extraOutputs]. This type is experimental, like
+ * [MpsExtension.makeModulesSeparately]: its methods may change in minor releases.
  */
 @Incubating
 interface ExtraOutputs {
@@ -89,16 +90,12 @@ internal class MutableExtraOutputRules {
 
     fun checkMutable() {
         if (frozen) {
-            throw GradleException("Extra outputs can only be configured inside mps.makeModulesSeparately { ... }.")
+            throw GradleException("Extra outputs cannot be configured after mps.makeModulesSeparately() was called.")
         }
     }
 
-    fun freeze() {
-        frozen = true
-    }
-
     fun snapshot(): ExtraOutputRules {
-        freeze()
+        frozen = true
         return ExtraOutputRules(
             byLanguage = byLanguage.mapValues { (_, directories) -> directories.sorted() },
             byDevKit = byDevKit.mapValues { (_, directories) -> directories.sorted() },

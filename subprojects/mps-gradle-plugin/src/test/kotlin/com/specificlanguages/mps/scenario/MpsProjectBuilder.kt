@@ -400,11 +400,12 @@ internal fun makeModulesSeparatelyBlock(extraOutputsDsl: String): String =
     else
         """
         mps {
-            makeModulesSeparately {
+            caching {
                 extraOutputs {
                     ${extraOutputsDsl.trimIndent().replace("\n", "\n            ")}
                 }
             }
+            makeModulesSeparately()
         }
         """
             .trimIndent()

@@ -51,13 +51,13 @@ class ExtraOutputsDslTest {
                 "$validId)",
             )) {
             assertThrows<GradleException>("reference '$badRef' should fail") {
-                mps.makeModulesSeparately { extraOutputs { language(badRef) { directory("doc_gen") } } }
+                mps.caching { extraOutputs { language(badRef) { directory("doc_gen") } } }
             }
             assertThrows<GradleException>("devkit reference '$badRef' should fail") {
-                mps.makeModulesSeparately { extraOutputs { devkit(badRef) { directory("doc_gen") } } }
+                mps.caching { extraOutputs { devkit(badRef) { directory("doc_gen") } } }
             }
             assertThrows<GradleException>("module reference '$badRef' should fail") {
-                mps.makeModulesSeparately { extraOutputs { module(badRef) { directory("out") } } }
+                mps.caching { extraOutputs { module(badRef) { directory("out") } } }
             }
         }
 
@@ -81,57 +81,15 @@ class ExtraOutputsDslTest {
                 "${'$'}{module}/doc_gen",
             )) {
             assertThrows<GradleException>("path '$badPath' should fail") {
-                mps.makeModulesSeparately { extraOutputs { language(validId) { directory(badPath) } } }
+                mps.caching { extraOutputs { language(validId) { directory(badPath) } } }
             }
         }
 
-        assertThrows<GradleException>("re-entrant makeModulesSeparately should fail") {
-            mps.makeModulesSeparately { mps.makeModulesSeparately() }
-        }
-        val emptyBuildsProject = pluginProject(workDir.resolve("empty-builds"))
-        val emptyMps = mps(emptyBuildsProject)
-        val buildsFromSolutionsError =
-            assertThrows<GradleException>("buildsFromBuildSolutions inside makeModulesSeparately should fail") {
-                emptyMps.makeModulesSeparately {
-                    emptyMps.buildsFromBuildSolutions(
-                        workDir.resolve(
-                            "solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd"
-                        )
-                    )
-                }
-            }
-        assertThat(buildsFromSolutionsError.message, containsString("must be called before"))
-        val createBuildError =
-            assertThrows<GradleException>("creating a build inside makeModulesSeparately should fail") {
-                emptyMps.makeModulesSeparately { emptyMps.builds.create("extra", MainBuild::class.java) }
-            }
-        assertThat(createBuildError.message, containsString("cannot be created after"))
-
-        var abortedOptions: MakeModulesSeparatelyOptions? = null
-        var abortedOutputs: ExtraOutputs? = null
-        var abortedDirs: ExtraOutputDirectories? = null
-        assertThrows<GradleException> {
-            mps.makeModulesSeparately {
-                abortedOptions = this
-                extraOutputs {
-                    abortedOutputs = this
-                    language(validId) {
-                        abortedDirs = this
-                        directory(".")
-                    }
-                }
-            }
-        }
-        assertThrows<GradleException> { abortedOptions!!.extraOutputs { language(validId) { directory("out") } } }
-        assertThrows<GradleException> { abortedOutputs!!.language(validId) { directory("out") } }
-        assertThrows<GradleException> { abortedOutputs!!.devkit(validId) { directory("out") } }
-        assertThrows<GradleException> { abortedDirs!!.directory("out") }
-
-        var capturedOptions: MakeModulesSeparatelyOptions? = null
+        var capturedCaching: CachingOptions? = null
         var capturedOutputs: ExtraOutputs? = null
         var capturedDirs: ExtraOutputDirectories? = null
-        mps.makeModulesSeparately {
-            capturedOptions = this
+        mps.caching {
+            capturedCaching = this
             extraOutputs {
                 capturedOutputs = this
                 language("$validId(sample)") {
@@ -139,17 +97,23 @@ class ExtraOutputsDslTest {
                     directory("./doc_gen/")
                     directory("a/../b")
                 }
-                devkit("$validId(sample.devkit)") { directory("kit_out") }
-                module("~foreign(foreign module)") { directory("out") }
             }
         }
+        mps.caching.extraOutputs {
+            devkit("$validId(sample.devkit)") { directory("kit_out") }
+            module("~foreign(foreign module)") { directory("out") }
+        }
+
+        mps.makeModulesSeparately()
 
         assertThrows<GradleException> { mps.makeModulesSeparately() }
+        val afterOptInError =
+            assertThrows<GradleException> {
+                mps.caching { extraOutputs { language(validId) { directory("out") } } }
+            }
+        assertThat(afterOptInError.message, containsString("after mps.makeModulesSeparately()"))
         assertThrows<GradleException> {
-            mps.makeModulesSeparately { extraOutputs { language(validId) { directory("out") } } }
-        }
-        assertThrows<GradleException> {
-            capturedOptions!!.extraOutputs { language(validId) { directory("out") } }
+            capturedCaching!!.extraOutputs { language(validId) { directory("out") } }
         }
         assertThrows<GradleException> { capturedOutputs!!.language(validId) { directory("out") } }
         assertThrows<GradleException> { capturedOutputs!!.devkit(validId) { directory("out") } }
@@ -171,12 +135,11 @@ class ExtraOutputsDslTest {
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(doc, a, b)))
 
         val project = pluginProject(workDir)
+        mps(project).caching { extraOutputs { language("${docId.uppercase()}(doc)") { directory("doc_gen\\html/") } } }
         mps(project).buildsFromBuildSolutions(buildSolution)
-        mps(project).makeModulesSeparately {
-            extraOutputs { language("${docId.uppercase()}(doc)") { directory("doc_gen\\html/") } }
-            extraOutputs { devkit("${kitId.uppercase()}(ext.kit)") { directory("kit_gen") } }
-            extraOutputs { module(aId.uppercase()) { directory("custom_out") } }
-        }
+        mps(project).caching { extraOutputs { devkit("${kitId.uppercase()}(ext.kit)") { directory("kit_gen") } } }
+        mps(project).caching.extraOutputs { module(aId.uppercase()) { directory("custom_out") } }
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
@@ -211,6 +174,12 @@ class ExtraOutputsDslTest {
         val nonOptedInDir = tempDir.canonicalFile.resolve("non-opted-in").also { workDir.copyRecursively(it) }
         val nonOptedIn = pluginProject(nonOptedInDir)
         createScenarioBuilds(nonOptedIn, nonOptedInDir)
+        mps(nonOptedIn).caching {
+            extraOutputs {
+                module(buildId) { directory("build_extra") }
+                module(aId) { directory("doc_gen") }
+            }
+        }
         (nonOptedIn as ProjectInternal).evaluate()
         val unoptedGenerateBuildScripts = nonOptedIn.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
         assertEquals(emptyMap<String, List<String>>(), unoptedGenerateBuildScripts.extraOutputPathsByModule.get())
@@ -221,12 +190,13 @@ class ExtraOutputsDslTest {
 
         val optedIn = pluginProject(workDir)
         createScenarioBuilds(optedIn, workDir)
-        mps(optedIn).makeModulesSeparately {
+        mps(optedIn).caching {
             extraOutputs {
                 module(buildId) { directory("build_extra") }
                 module(aId) { directory("doc_gen") }
             }
         }
+        mps(optedIn).makeModulesSeparately()
         (optedIn as ProjectInternal).evaluate()
 
         val optedGenerateBuildScripts = optedIn.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
@@ -254,7 +224,8 @@ class ExtraOutputsDslTest {
 
         val project = pluginProject(workDir)
         mps(project).buildsFromBuildSolutions(buildSolution)
-        mps(project).makeModulesSeparately { extraOutputs { language("$docId(doc)") { directory("doc_gen") } } }
+        mps(project).caching { extraOutputs { language("$docId(doc)") { directory("doc_gen") } } }
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
@@ -294,7 +265,7 @@ class ExtraOutputsDslTest {
                         }
                     }
 
-                    makeModulesSeparately {
+                    caching {
                         extraOutputs {
                             language('$docId(doc)') {
                                 directory('doc_gen')
@@ -302,12 +273,19 @@ class ExtraOutputsDslTest {
                             devkit('$kitId(ext.kit)') {
                                 directory('kit_gen')
                             }
-                            module('$aId(a)') {
-                                directory('extra_out')
-                            }
                         }
                     }
                 }
+
+                mps.caching {
+                    extraOutputs {
+                        module('$aId(a)') {
+                            directory('extra_out')
+                        }
+                    }
+                }
+
+                mps.makeModulesSeparately()
 
                 tasks.register('verifyExtraOutputs') {
                     def makeA = tasks.named('make_a', com.specificlanguages.mps.MakeModuleCycle)

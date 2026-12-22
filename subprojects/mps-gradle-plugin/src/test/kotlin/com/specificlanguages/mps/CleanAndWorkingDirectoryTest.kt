@@ -93,10 +93,10 @@ class CleanAndWorkingDirectoryTest {
         optedInDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"clean-extra-outputs\"\n")
         val nonOptedDir = projectDir.resolve("unopted").also { optedInDir.copyRecursively(it) }
 
-        val optInBlock =
+        val cachingBlock =
             """
             mps {
-                makeModulesSeparately {
+                caching {
                     extraOutputs {
                         module("$moduleId(docUser)") { directory("doc_gen") }
                         module("$buildId(build)") { directory("build_extra") }
@@ -128,7 +128,8 @@ class CleanAndWorkingDirectoryTest {
                 }
             }
 
-            ${if (optIn) optInBlock else ""}
+            $cachingBlock
+            ${if (optIn) "mps.makeModulesSeparately()" else ""}
             """
                 .trimIndent()
 

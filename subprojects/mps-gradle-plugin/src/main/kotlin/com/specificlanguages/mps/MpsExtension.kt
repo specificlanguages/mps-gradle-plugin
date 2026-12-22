@@ -96,38 +96,39 @@ interface MpsExtension {
     fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>)
 
     /**
+     * Settings that describe MPS module inputs, outputs, and caching boundaries beyond what module descriptors record
+     * (for example [CachingOptions.extraOutputs]).
+     */
+    @get:Incubating val caching: CachingOptions
+
+    /** Configures [caching]. Repeated calls add to earlier configuration. */
+    @Incubating fun caching(action: Action<in CachingOptions>)
+
+    /**
      * Replaces the Ant `generate` step of the main and test MPS builds of this Gradle project with one task per MPS
      * module (or module cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a
      * long-lived worker process running MPS. The `generate<Name>` task of each MPS build then depends on the make tasks
      * of the MPS build and on `generateBuildScripts`, which makes the build solutions.
      *
-     * Call it after all [MpsBuild]s of the Gradle project have been created; afterwards no further MPS builds can be
-     * created. It reads checked-in `<descriptor>.deps.json` files of the MPS builds when it is called.
+     * Call it after all [MpsBuild]s and [caching] rules of the Gradle project have been configured; afterwards no
+     * further MPS builds can be created and [caching] rules are frozen. It reads checked-in `<descriptor>.deps.json`
+     * files of the MPS builds when it is called.
      */
     @Incubating fun makeModulesSeparately()
-
-    /**
-     * Replaces the Ant `generate` step of the main and test MPS builds of this Gradle project with one task per MPS
-     * module (or module cycle), configuring [MakeModulesSeparatelyOptions] such as
-     * [MakeModulesSeparatelyOptions.extraOutputs] in [configure].
-     *
-     * Call it after all [MpsBuild]s of the Gradle project have been created; afterwards no further MPS builds can be
-     * created. It reads checked-in `<descriptor>.deps.json` files of the MPS builds when it is called.
-     */
-    @Incubating fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>)
 }
 
 /**
- * Options for making MPS modules separately, configured inside [MpsExtension.makeModulesSeparately].
+ * Settings that describe MPS module inputs, outputs, and caching boundaries beyond what module descriptors record.
  *
  * This type is experimental, like [MpsExtension.makeModulesSeparately]: its methods may change in minor releases.
  */
 @Incubating
-interface MakeModulesSeparatelyOptions {
+interface CachingOptions {
     /**
      * Declares extra output directories of make tasks by used or engaged language, used devkit, or module, for outputs
-     * written by MPS make facets or generators that module descriptors do not record. Repeated calls within the
-     * `makeModulesSeparately` block add to earlier rules.
+     * written by MPS make facets or generators that module descriptors do not record. Repeated calls before
+     * [MpsExtension.makeModulesSeparately] add to earlier rules; rules have no effect unless
+     * [MpsExtension.makeModulesSeparately] is called.
      */
     fun extraOutputs(configure: Action<in ExtraOutputs>)
 }
@@ -148,19 +149,19 @@ constructor(
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
+    private val extraOutputRules = MutableExtraOutputRules()
     private val derivedBuildRegistry = DerivedBuildRegistry()
+
+    override val caching: CachingOptions by lazy {
+        objects.newInstance(DefaultCachingOptions::class.java, extraOutputRules)
+    }
 
     internal var makesModulesSeparately = false
         private set
 
-    private var optInInProgress = false
-
-    private val isOptInLocked: Boolean
-        get() = makesModulesSeparately || optInInProgress
-
     init {
         builds.whenObjectAdded {
-            if (isOptInLocked) {
+            if (makesModulesSeparately) {
                 throw GradleException("MPS build $name cannot be created after mps.makeModulesSeparately() was called.")
             }
         }
@@ -170,7 +171,7 @@ constructor(
     override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)
 
     override fun buildsFromBuildSolutions(vararg descriptors: Any) {
-        if (isOptInLocked) {
+        if (makesModulesSeparately) {
             throw GradleException("mps.buildsFromBuildSolutions() must be called before mps.makeModulesSeparately().")
         }
         populateMpsBuildsFromBuildSolutions(
@@ -187,38 +188,23 @@ constructor(
     override fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>) =
         action.execute(bundledDependencies)
 
-    override fun makeModulesSeparately() = requestMakeModulesSeparately {}
+    override fun caching(action: Action<in CachingOptions>) = action.execute(caching)
 
-    override fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>) =
-        requestMakeModulesSeparately { rules ->
-            configure.execute(objects.newInstance(DefaultMakeModulesSeparatelyOptions::class.java, rules))
-        }
-
-    private fun requestMakeModulesSeparately(configure: (MutableExtraOutputRules) -> Unit) {
-        if (isOptInLocked) {
+    override fun makeModulesSeparately() {
+        if (makesModulesSeparately) {
             throw GradleException("mps.makeModulesSeparately() was already called.")
         }
-        optInInProgress = true
-        val rules = MutableExtraOutputRules()
-        val snapshot =
-            try {
-                configure(rules)
-                rules.snapshot()
-            } finally {
-                rules.freeze()
-                optInInProgress = false
-            }
         makesModulesSeparately = true
-        val plan = planMakeTasks(resolvedMpsBuilds(builds), pathVariables.get(), moduleDepsReader, snapshot)
+        val rules = extraOutputRules.snapshot()
+        val plan = planMakeTasks(resolvedMpsBuilds(builds), pathVariables.get(), moduleDepsReader, rules)
         project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries)
         cleanMpsGeneratedExtraOutputs.set(plan.extraOutputDirectories)
         project.enableMakingModulesSeparatelyInPublication(apiElements, plan, builds, libraries, bundledDependencies)
     }
 }
 
-internal abstract class DefaultMakeModulesSeparatelyOptions
-@Inject
-constructor(private val rules: MutableExtraOutputRules) : MakeModulesSeparatelyOptions {
+internal abstract class DefaultCachingOptions @Inject constructor(private val rules: MutableExtraOutputRules) :
+    CachingOptions {
     @get:Inject protected abstract val objects: ObjectFactory
 
     override fun extraOutputs(configure: Action<in ExtraOutputs>) {
