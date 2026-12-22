@@ -100,7 +100,8 @@ generation plans), and used or engaged languages (with generators and runtimes).
 
 Build solutions of opted-in Gradle project dependencies are loaded as source modules; build solutions of Ant-generated
 Gradle project dependencies are loaded as packaged modules from their artifacts directories; build solutions of external
-libraries are always loaded as packaged modules from the external libraries directory.
+libraries are always loaded as packaged modules from
+[`MpsExtension.externalLibraryDirectories`](../reference/extension.md#mpsextension).
 
 When making fails, `generateBuildScripts` prints MPS's errors and points to the worker's `idea.log` under
 `build/tmp/mpsMakeWorker/worker-<n>/system/log` (also logged at `--info` on success).
@@ -135,7 +136,8 @@ How a make task loads modules from a Gradle project dependency depends on whethe
 - **Upstream uses the Ant generate step:** make tasks load the upstream Gradle project's packaged modules from its
   artifacts directories (built by its `assemble<Name>` tasks).
 
-Modules of external libraries are loaded from the external libraries directory. At execution time, every make task
+Modules of external libraries are loaded from
+[`MpsExtension.externalLibraryDirectories`](../reference/extension.md#mpsextension). At execution time, every make task
 verifies that all required external module IDs and directly imported devkits (along with their associated generation
 plan models) are present in the repository and fails naming any missing module or devkit. Gradle included builds
 (composite builds) are not supported for per-module variants in this version.

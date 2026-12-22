@@ -59,11 +59,10 @@ variant selection unless it asks for artifact type `zip` explicitly.
 
 This happens because `apiElements` exposes both the primary `zip` artifact and secondary variants
 (`artifactDirectories`, `buildSolutions`, and per-module variants). The
-[`com.specificlanguages.mps.contents`](../reference/configurations-and-properties.md#resolvable-and-consumable-configurations)
-attribute separates `artifacts` from `build-solutions` and `module-outputs`, while the `zip` and `artifactDirectories`
-variants both carry
-[`com.specificlanguages.mps.contents`](../reference/configurations-and-properties.md#resolvable-and-consumable-configurations)
-`= "artifacts"` and differ by **artifact type** (`zip` vs `directory`):
+[`MpsAttributes.CONTENTS`](../reference/configurations-and-properties.md#attributes) attribute
+(`com.specificlanguages.mps.contents`) separates `artifacts` (`MpsAttributes.CONTENTS_ARTIFACTS`) from `build-solutions`
+(`MpsAttributes.CONTENTS_BUILD_SOLUTIONS`) and `module-outputs`, while the `zip` and `artifactDirectories` variants both
+carry `com.specificlanguages.mps.contents = "artifacts"` and differ by **artifact type** (`zip` vs `directory`):
 
 ```kotlin
 val myConfig = configurations.create("myConfig")

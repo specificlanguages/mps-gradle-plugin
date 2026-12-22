@@ -73,9 +73,11 @@ its **Ant build script**. _Avoid_: build (alone)
 projects** describe its layout and contents, so that **MPS build projects** of its users can depend on it. _Avoid_:
 library (alone), dependency zip
 
-**External libraries directory**: The directory into which the plugin extracts **external libraries** (default
-`build/dependencies`). It is an **artifact root** and is typically referenced by a **project library entry** at **design
-time**. _Avoid_: library directory, library folder, dependencies directory, library root, library (alone)
+**External libraries directory**: A directory containing extracted **external libraries** (by default
+`build/dependencies`, populated by `resolveMpsLibraries`; a **Gradle project** may instead consume one or more
+externally managed directories through `mps.externalLibraryDirectories`). Each is an **artifact root** and is typically
+referenced by a **project library entry** at **design time**. _Avoid_: library directory, library folder, dependencies
+directory, library root, library (alone)
 
 **Artifact root**: A directory that the **make worker** searches recursively for **packaged modules** that an **MPS
 build project** describes. It is an **artifacts directory** or contains artifacts directories at any depth, such as the

@@ -44,10 +44,34 @@ dependencies {
 There is no `implementation` configuration. MPS cannot hide implementation dependencies from downstream consumers: to
 generate and compile a consumer, MPS loads every module that its modules depend on, directly or indirectly.
 
-Extracted external libraries live in the external libraries directory, configured by
-[`MpsExtension.externalLibrariesDirectory`](../reference/extension.md#mpsextension) (`build/dependencies` by default).
-At design time, point a project library entry in `.mps/libraries.xml` at that directory so MPS loads the extracted
-packaged modules.
+By default, `resolveMpsLibraries` extracts external libraries into `build/dependencies`, and
+[`MpsExtension.externalLibraryDirectories`](../reference/extension.md#mpsextension) defaults to that directory. At
+design time, point a project library entry in `.mps/libraries.xml` at that directory so MPS loads the extracted packaged
+modules.
+
+Because `resolveMpsLibraries` is a standard Gradle `Sync` task, a single-project Gradle build can move its destination
+or filter archive entries directly:
+
+```kotlin
+tasks.named<Sync>("resolveMpsLibraries") {
+    into(layout.buildDirectory.dir("project-libraries"))
+    exclude("some.unwanted.plugin/**")
+}
+```
+
+In a multi-project Gradle build where many Gradle projects share the same external libraries (or need a shared
+externally-managed extraction with custom filtering), override
+[`MpsExtension.externalLibraryDirectories`](../reference/extension.md#mpsextension) to point at the shared directory
+(for example via a consumable configuration or task output from a dedicated subproject):
+
+```kotlin
+mps.externalLibraryDirectories.setFrom(sharedExternalLibraries)
+```
+
+Replacing `externalLibraryDirectories` with `setFrom(...)` bypasses `resolveMpsLibraries` (so it neither runs nor wipes
+the shared directory), preserves producer task dependencies for `setup`, Ant tasks, make tasks, and module dependency
+extraction, and still allows the Gradle project to declare `api(...)` dependencies for Maven publication. To keep
+`resolveMpsLibraries` and add an extra directory alongside it, call `from(...)` instead of `setFrom(...)`.
 
 At build time, Ant build scripts find extracted external libraries automatically without manual path variables or
 hardcoded build-model locations. On MPS 2026.1 and later

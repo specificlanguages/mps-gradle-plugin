@@ -24,8 +24,8 @@ plugins {
 ## 2. Unify configuration under `mps { ... }`
 
 Replace the three top-level extensions (`mpsDefaults`, `mpsBuilds`, and `bundledDependencies`) with the single
-[`MpsExtension`](../reference/extension.md#mpsextension) (`mps`), and rename `mpsLibrariesDirectory`, `buildFile`, and
-`buildArtifactsDirectory`.
+[`MpsExtension`](../reference/extension.md#mpsextension) (`mps`), move any `mpsLibrariesDirectory` customization to
+`resolveMpsLibraries` (or `mps.externalLibraryDirectories`), and rename `buildFile` and `buildArtifactsDirectory`.
 
 Before (2.x):
 
@@ -64,8 +64,11 @@ After (3.0):
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.TestBuild
 
+tasks.named<Sync>("resolveMpsLibraries") {
+    into(layout.buildDirectory.dir("project-libraries"))
+}
+
 mps {
-    externalLibrariesDirectory = layout.buildDirectory.dir("project-libraries")
     pathVariables.put("my_root", layout.projectDirectory.dir("extra").asFile)
 
     builds {
@@ -160,7 +163,7 @@ dependencies {
 | 2.x                                                                                                   | 3.0                                                                                                                                                                                              |
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `mpsDefaults { ... }` (`MpsDefaultsExtension`)                                                        | `mps { ... }` ([`MpsExtension`](../reference/extension.md#mpsextension))                                                                                                                         |
-| `mpsDefaults.mpsLibrariesDirectory`                                                                   | [`mps.externalLibrariesDirectory`](../reference/extension.md#mpsextension)                                                                                                                       |
+| `mpsDefaults.mpsLibrariesDirectory`                                                                   | `tasks.named<Sync>("resolveMpsLibraries") { into(...) }` (or [`mps.externalLibraryDirectories`](../reference/extension.md#mpsextension)`.setFrom(...)` for externally managed directories)       |
 | `mpsBuilds { ... }`                                                                                   | `mps { builds { ... } }`                                                                                                                                                                         |
 | `bundledDependencies { ... }`                                                                         | `mps { bundledDependencies { ... } }`                                                                                                                                                            |
 | `MpsBuild.buildFile`                                                                                  | [`MpsBuild.antBuildScript`](../reference/builds.md#mpsbuild)                                                                                                                                     |

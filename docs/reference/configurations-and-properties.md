@@ -22,12 +22,13 @@ configuration with the same name as the entry.
 ### Resolvable and consumable configurations
 
 - `mpsLibraries` (resolvable) – extends `api`, `testImplementation`, and `embedded`; requests attribute
-  `com.specificlanguages.mps.contents = "artifacts"`. Used by `resolveMpsLibraries` and internal artifact views.
+  [`MpsAttributes.CONTENTS`](#attributes)`=`[`MpsAttributes.CONTENTS_ARTIFACTS`](#attributes) (`"artifacts"`). Used by
+  `resolveMpsLibraries` and internal artifact views.
 - `exportedMpsLibraries` (resolvable) – extends `api` and `embedded` (excluding `testImplementation`); used to forward
   per-module outputs across Gradle project dependency chains.
 - `apiElements` (consumable) – extends `api`; primary artifact is the `zip` task output with attribute
-  `com.specificlanguages.mps.contents = "artifacts"`. Exposes secondary unpublished variants for Gradle project
-  dependencies:
+  [`MpsAttributes.CONTENTS`](#attributes)`=`[`MpsAttributes.CONTENTS_ARTIFACTS`](#attributes). Exposes secondary
+  unpublished variants for Gradle project dependencies:
   - `artifactDirectories` (`com.specificlanguages.mps.contents = "artifacts"`, `artifactType = "directory"`,
     `com.specificlanguages.mps.makes-modules-separately = "false" | "true"`) – artifacts directories of published
     [`MainBuild`](builds.md#mainbuild) entries.
@@ -40,6 +41,24 @@ configuration with the same name as the entry.
     [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is called; exposes the export closure of each
     module listed in a published [`MainBuild`](builds.md#mainbuild).
 - `default` – extends `apiElements` and carries the `zip` artifact.
+
+## Attributes
+
+Public Gradle attribute constants in `com.specificlanguages.mps.MpsAttributes`:
+
+```kotlin
+object MpsAttributes {
+    @JvmField val CONTENTS: Attribute<String> // "com.specificlanguages.mps.contents"
+    const val CONTENTS_ARTIFACTS: String      // "artifacts"
+    const val CONTENTS_BUILD_SOLUTIONS: String // "build-solutions"
+}
+```
+
+Use `MpsAttributes` when creating custom configurations or artifact views that select variants of `apiElements`. Note
+that `mpsLibraries` already requests `MpsAttributes.CONTENTS = MpsAttributes.CONTENTS_ARTIFACTS`, so selecting
+`artifactDirectories` of Gradle project dependencies from `mpsLibraries` only needs
+`componentFilter { it is ProjectComponentIdentifier }` (to exclude external library zips, which have no directory
+variant) together with `ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE = DIRECTORY_TYPE`.
 
 **Learn:** [Pinning MPS and the JetBrains Runtime](../learn/02-mps-and-jbr.md#pinning-mps-and-the-jetbrains-runtime),
 [External libraries](../learn/04-dependencies.md#external-libraries),

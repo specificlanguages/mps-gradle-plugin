@@ -53,6 +53,9 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   [Extra output directories](../../docs/learn/06-making-modules-separately.md#extra-output-directories).
 - `MakeTask`, `MakeBuildSolutions`, `MakeModuleCycle`, and `MakeGeneratorOptions` (experimental): public task and option
   types for configuring make tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).
+- `MpsAttributes`: public Gradle attribute constants (`CONTENTS`, `CONTENTS_ARTIFACTS`, `CONTENTS_BUILD_SOLUTIONS`) for
+  selecting MPS variants of `apiElements` in custom configurations and artifact views. See
+  [Configurations, component, and Gradle properties](../../docs/reference/configurations-and-properties.md#attributes).
 - Parallel make workers: make tasks run concurrently across isolated `worker-<n>` processes under
   `MakeTask.workerDirectory`, capped across the Gradle build by
   `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by `--max-workers`) and overridable with
@@ -65,7 +68,11 @@ For step-by-step upgrade instructions and a full before/after checklist, see
 
 - **Breaking:** Unified plugin configuration under a single `mps` extension (`MpsExtension`), replacing the top-level
   `mpsDefaults` (`MpsDefaultsExtension`), `mpsBuilds`, and `bundledDependencies` extensions with `mps.builds` and
-  `mps.bundledDependencies`, and renaming `mpsDefaults.mpsLibrariesDirectory` to `mps.externalLibrariesDirectory`.
+  `mps.bundledDependencies`, and replacing `mpsDefaults.mpsLibrariesDirectory` with `mps.externalLibraryDirectories`
+  (`ConfigurableFileCollection`, defaulting to the output of `resolveMpsLibraries` in `build/dependencies`). Customize
+  `resolveMpsLibraries` directly as a `Sync` task to move or filter its extraction, or override
+  `mps.externalLibraryDirectories` to share externally-managed external library directories across Gradle projects
+  without running `resolveMpsLibraries`.
 - **Breaking:** Renamed `MpsBuild.buildFile` to `antBuildScript` and `MpsBuild.buildArtifactsDirectory` to
   `artifactsDirectory`.
 - **Breaking:** Replaced `GenerateBuildScripts` with `MakeBuildSolutions` (subclass of `MakeTask`). By default it

@@ -11,7 +11,8 @@ Run the `setup` task:
 ./gradlew setup
 ```
 
-`setup` runs `resolveMpsLibraries`, every `resolve<Name>` task of
+`setup` runs the tasks producing [`MpsExtension.externalLibraryDirectories`](../reference/extension.md#mpsextension)
+(`resolveMpsLibraries` by default), every `resolve<Name>` task of
 [`MpsExtension.bundledDependencies`](../reference/extension.md#mpsextension), and `:setup` of each direct Gradle project
 dependency. It does not run MPS or build Gradle project dependencies.
 

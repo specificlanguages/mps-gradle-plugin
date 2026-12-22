@@ -33,7 +33,7 @@ Registered on the Gradle project as the `mps` extension.
 ```kotlin
 interface MpsExtension {
     val mpsHome: DirectoryProperty
-    val externalLibrariesDirectory: DirectoryProperty
+    val externalLibraryDirectories: ConfigurableFileCollection
     val javaLauncher: Property<JavaLauncher>
     val pathVariables: MapProperty<String, File>
     val antClasspath: ConfigurableFileCollection
@@ -59,8 +59,12 @@ interface MpsExtension {
 
 - `mpsHome` – home directory of MPS. Defaults to the MPS distribution extracted from the `mps` configuration by
   `mps-platform-cache`. Override to use an MPS installation obtained another way.
-- `externalLibrariesDirectory` – external libraries directory into which `resolveMpsLibraries` extracts external
-  libraries from `api`, `testImplementation`, and `embedded`. Defaults to `build/dependencies`.
+- `externalLibraryDirectories` – directories of extracted external libraries (each an artifact root whose immediate
+  subdirectories are the artifacts directories of external libraries). Defaults to the output of `resolveMpsLibraries`
+  (`build/dependencies`). Call `from(...)` to append additional directories to the default, or `setFrom(...)` to replace
+  it (for example with a shared directory or another Gradle project's task or configuration output, bypassing
+  `resolveMpsLibraries`). All configured directories are wired into `setup`, MPS build [`RunAnt`](tasks.md#runant)
+  tasks, [`MakeTask`](tasks.md#maketask), and [`ExtractModuleDeps`](tasks.md#extractmoduledeps).
 - `javaLauncher` – JVM used by [`RunAnt`](tasks.md#runant) and [`MakeTask`](tasks.md#maketask) by default. Defaults to
   `jbrToolchain.javaLauncher` from the `jbr` configuration.
 - `pathVariables` – path variables passed to the make worker and as Ant properties (`pathProperties`) to all
