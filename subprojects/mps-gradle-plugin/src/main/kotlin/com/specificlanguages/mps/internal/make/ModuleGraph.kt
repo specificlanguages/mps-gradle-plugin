@@ -9,13 +9,6 @@ import com.specificlanguages.mps.modelparser.ModuleDescriptor
 import com.specificlanguages.mps.modelparser.ModuleId
 import com.specificlanguages.mps.modelparser.Solution
 import java.io.File
-import org.gradle.api.model.ObjectFactory
-import org.gradle.api.provider.ProviderFactory
-
-/** Reads the content of a file, or returns `null` if there is no such file. */
-internal typealias FileReader = (File) -> ByteArray?
-
-internal val readFromDisk: FileReader = { file -> if (file.isFile) file.readBytes() else null }
 
 /**
  * The **own modules** of a **Gradle project** and the dependencies between them. The dependencies of **external
@@ -375,11 +368,6 @@ private fun componentsDependenciesFirst(
 
     nodes.forEach { if (it !in index) visit(it) }
     return result
-}
-
-/** Reads files through [providers], so that the configuration cache sees them. */
-internal fun gradleFileReader(providers: ProviderFactory, objects: ObjectFactory): FileReader = { file ->
-    providers.fileContents(objects.fileProperty().fileValue(file)).asBytes.orNull
 }
 
 /** The [DevKit]s reachable from [startIds] through `extendedDevKits`. Missing **module IDs** go into [external]. */
