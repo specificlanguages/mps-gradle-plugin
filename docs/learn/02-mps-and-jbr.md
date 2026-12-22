@@ -63,10 +63,16 @@ the current OS and architecture, extracts both, and uses that JBR by default for
 Override [`MpsExtension.mpsHome`](../reference/extension.md#mpsextension),
 [`MpsExtension.javaLauncher`](../reference/extension.md#mpsextension), or
 [`MpsExtension.antClasspath`](../reference/extension.md#mpsextension) inside `mps { ... }` when you obtain MPS, Java, or
-Ant elsewhere. For `antClasspath`, call `from(...)` to append extra Ant JARs (such as JaCoCo or `ant-junit`) to the
-default Ant JARs from MPS, or `setFrom(...)` to replace them:
+Ant elsewhere (using `javaToolchains` requires applying the `jvm-toolchains` or `java-base` plugin). For `antClasspath`,
+call `from(...)` to append extra Ant JARs (such as JaCoCo or `ant-junit`) to the default Ant JARs from MPS, or
+`setFrom(...)` to replace them:
 
 ```kotlin
+plugins {
+    id("com.specificlanguages.mps") version "3.0.0"
+    `jvm-toolchains`
+}
+
 val myCustomAntConfig = configurations.create("myCustomAntConfig")
 // val extraAntConfig = configurations.create("extraAntConfig")
 
@@ -96,7 +102,7 @@ custom root-project `buildDirectory`). This keeps extracted files inside your Gr
 across subprojects of that Gradle build.
 
 To share extracted MPS and JBR distributions across unrelated Gradle builds on your machine, set
-[`com.specificlanguages.mps-platform-cache.cacheRoot`](../reference/configurations-and-properties.md#gradle-properties)
+[`com.specificlanguages.mps-platform-cache.cacheRoot`](../reference/configurations-and-properties.md#comspecificlanguagesmps-platform-cachecacheroot)
 in `~/.gradle/gradle.properties` (see
 [Share MPS and JBR distributions across builds](../guides/share-mps-and-jbr-cache.md)).
 

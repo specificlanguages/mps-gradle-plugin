@@ -37,7 +37,7 @@ abstract class MpsBuild : Named {
 - `dependsOn(vararg builds: MainBuild)` – adds `builds` to `dependencies`. An MPS build may depend only on a
   [`MainBuild`](#mainbuild).
 - `generateTask` – lifecycle task `generate<Name>` (`TaskProvider<Task>`). Depends on `antGenerate<Name>` by default, or
-  on `generateBuildScripts` and the build's make tasks after
+  on `generateBuildScripts` and the MPS build's make tasks after
   [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is called.
 
 **Learn:** [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),
@@ -55,7 +55,7 @@ abstract class MainBuild : MpsBuild {
 ```
 
 - `assembleTask` – task `assemble<Name>` of type [`RunAnt`](tasks.md#runant), running Ant targets `clean` and `assemble`
-  in that order. Depends on `generate<Name>`, `generateBuildScripts`, and `assembleTask` of each build in
+  in that order. Depends on `generate<Name>`, `generateBuildScripts`, and `assembleTask` of each MPS build in
   `dependencies`.
 - `published` – whether artifacts of this MPS build are included in the `zip` task and exposed to dependent Gradle
   projects (through `artifactDirectories`, `buildSolutions`, and per-module variants). Defaults to `true`. Set to
@@ -75,7 +75,7 @@ abstract class TestBuild : MpsBuild {
 ```
 
 - `assembleAndCheckTask` – task `check<Name>` of type [`RunAnt`](tasks.md#runant), running Ant targets `clean` and
-  `check` in that order. Depends on `generate<Name>`, `generateBuildScripts`, and `assembleTask` of each build in
+  `check` in that order. Depends on `generate<Name>`, `generateBuildScripts`, and `assembleTask` of each MPS build in
   `dependencies`. In MPS-generated Ant build scripts, `check` depends on `assemble`.
 
 **Learn:** [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),

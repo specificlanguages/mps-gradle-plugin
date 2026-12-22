@@ -14,7 +14,7 @@ Set `buildFile` and `targets` (plus any extra properties or artifacts directorie
 ```kotlin
 import com.specificlanguages.mps.RunAnt
 
-val myAntTask by tasks.registering(RunAnt::class) {
+val myAntTask = tasks.register<RunAnt>("myAntTask") {
     buildFile = layout.projectDirectory.file("myBuild.xml")
     targets.set(listOf("myTarget"))
 
@@ -53,7 +53,7 @@ dependencies {
     jbr("com.jetbrains.mps:mps-jbr:2026.1")
 }
 
-val myAntTask by tasks.registering(RunAnt::class) {
+val myAntTask = tasks.register<RunAnt>("myAntTask") {
     buildFile = layout.projectDirectory.file("myBuild.xml")
     targets.set(listOf("myTarget"))
 

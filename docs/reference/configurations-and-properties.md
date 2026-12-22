@@ -31,11 +31,12 @@ configuration with the same name as the entry.
   - `artifactDirectories` (`com.specificlanguages.mps.contents = "artifacts"`, `artifactType = "directory"`,
     `com.specificlanguages.mps.makes-modules-separately = "false" | "true"`) – artifacts directories of published
     [`MainBuild`](builds.md#mainbuild) entries.
-  - `buildSolutions` (`com.specificlanguages.mps.contents = "build-solutions"`,
-    `com.specificlanguages.mps.makes-modules-separately = "false" | "true"`) – source files of build solutions of
-    published [`MainBuild`](builds.md#mainbuild) entries.
-  - `mpsModule_<escaped-id>` (`com.specificlanguages.mps.contents = "module-outputs"`,
-    `com.specificlanguages.mps.module = "<module-id>"`, `artifactType = "mps-module-output"`) – registered when
+  - `buildSolutions` (variant attributes `com.specificlanguages.mps.contents = "build-solutions"`,
+    `com.specificlanguages.mps.makes-modules-separately = "false" | "true"`; artifact type `"mps-build-solution"`) –
+    populated when [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled; exposes the source
+    files of build solutions of published [`MainBuild`](builds.md#mainbuild) entries and their runtime closure.
+  - `mpsModule_<escaped-id>` (variant attributes `com.specificlanguages.mps.contents = "module-outputs"`,
+    `com.specificlanguages.mps.module = "<module-id>"`; artifact type `"mps-module-output"`) – registered when
     [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is called; exposes the export closure of each
     module listed in a published [`MainBuild`](builds.md#mainbuild).
 - `default` – extends `apiElements` and carries the `zip` artifact.
@@ -47,9 +48,11 @@ configuration with the same name as the entry.
 
 ## Software component
 
-- `components["mps"]` – ad-hoc `SoftwareComponent` exposing only the primary `apiElements` variant (the `zip` archive
-  and `api` dependencies mapped to Maven `compile` scope). Secondary variants (`artifactDirectories`, `buildSolutions`,
-  `mpsModule_*`) are skipped from publication.
+### `components["mps"]`
+
+Ad-hoc `SoftwareComponent` exposing only the primary `apiElements` variant (the `zip` archive and `api` dependencies
+mapped to Maven `compile` scope). Secondary variants (`artifactDirectories`, `buildSolutions`, `mpsModule_*`) are
+skipped from publication.
 
 ```kotlin
 publications {
@@ -63,16 +66,22 @@ publications {
 
 ## Gradle properties
 
-- `com.specificlanguages.mps.maxParallelMakeTasks` – positive integer (`>= 1`) capping concurrent make tasks across the
-  entire Gradle build (further limited by Gradle's `--max-workers`). Set in root `gradle.properties`,
-  `~/.gradle/gradle.properties`, or via `-Pcom.specificlanguages.mps.maxParallelMakeTasks=<n>`.
-  - **Default:** `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (falls back to `1` if physical memory cannot
-    be queried).
-  - **Errors:** fails configuration if the value is not a positive integer.
-- `com.specificlanguages.mps-platform-cache.cacheRoot` – directory where
-  [mps-platform-cache](../../subprojects/mps-platform-cache/README.md) extracts MPS and JBR distributions. Leading `~`
-  expands to the user's home directory.
-  - **Default:** `build/mps-platform-cache` under the Gradle settings directory.
+### `com.specificlanguages.mps.maxParallelMakeTasks`
+
+Positive integer (`>= 1`) capping concurrent make tasks across the entire Gradle build (further limited by Gradle's
+`--max-workers`). Set in root `gradle.properties`, `~/.gradle/gradle.properties`, or via
+`-Pcom.specificlanguages.mps.maxParallelMakeTasks=<n>`.
+
+- **Default:** `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (falls back to `1` if physical memory cannot be
+  queried).
+- **Errors:** fails configuration if the value is not a positive integer.
+
+### `com.specificlanguages.mps-platform-cache.cacheRoot`
+
+Directory where [mps-platform-cache](../../subprojects/mps-platform-cache/README.md) extracts MPS and JBR distributions.
+Leading `~` expands to the user's home directory.
+
+- **Default:** `build/mps-platform-cache` under the Gradle settings directory.
 
 **Learn:** [Caching MPS and JBR distributions](../learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions),
 [Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers).

@@ -63,7 +63,7 @@ build that does **not** apply [`com.specificlanguages.mps`](../reference/extensi
 for artifact type `zip` explicitly so Gradle can choose between the zip and `artifactDirectories`:
 
 ```kotlin
-val myConfig by configurations.creating
+val myConfig = configurations.create("myConfig")
 
 dependencies {
     myConfig(project(":my-mps-library")) {

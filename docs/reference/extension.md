@@ -86,7 +86,8 @@ interface MpsExtension {
     `.mps/` (leaving `layout.projectDirectory` if none exists);
   - `buildSolutionDescriptor` – the descriptor file passed in;
   - `antBuildScript` – the script location declared by the MPS build project (`fileName`, defaulting to `build.xml`,
-    inside `scriptsDir` if set, otherwise `internalBaseDirectory`);
+    under `internalBaseDirectory` relative to the build solution directory, or under
+    `internalBaseDirectory`/`scriptsDir` when `scriptsDir` is set);
   - `artifactsDirectory` – `build/artifacts/<BuildProject.name>`.
 
   Wires `dependsOn` edges between MPS builds of the same Gradle project matching `BuildProjectDependency` targets
@@ -104,9 +105,10 @@ interface MpsExtension {
   and makes `generateBuildScripts` cacheable in the make worker. Locks `builds` against further additions. If any
   `.deps.json` file is missing, configuration still succeeds so `updateModuleDeps` can run while lifecycle and make
   tasks fail at execution time.
-  - **Errors:** fails configuration if called more than once, if a build is added afterwards, or if the MPS project
-    layout violates any requirement: duplicate listed modules, overlapping output directories or source/output overlap,
-    missing `antBuildScript`, or no MPS build project matching an MPS build's `antBuildScript`.
+  - **Errors:** fails configuration if called more than once, if an MPS build is added afterwards, or if the MPS project
+    layout violates any requirement: duplicate listed modules, a listed module descriptor missing on disk, a module
+    cycle spanning two MPS builds, overlapping output directories or source/output overlap, missing `antBuildScript`, or
+    no MPS build project matching an MPS build's `antBuildScript`.
 - `makeModulesSeparately(configure)` (`@Incubating`) – same as `makeModulesSeparately()`, with a
   [`MakeModulesSeparatelyOptions`](#makemodulesseparatelyoptions) configuration block (for example to declare
   `extraOutputs`).
@@ -150,9 +152,9 @@ interface ExtraOutputs {
 
 - `language(moduleReference, configure)` – declares extra output directories via
   [`ExtraOutputDirectories`](#extraoutputdirectories) for every made own module (including build solutions) whose models
-  import the language directly, import an own devkit that exports it (directly or through extended own devkits), or
-  engage it on generation. External devkits are not expanded at configuration time; use `devkit(...)` to match modules
-  that import an external devkit. Unmatched rules are ignored.
+  import the language directly, import an own devkit that exports it (directly or through extended own devkits) or
+  requires it via an associated generation plan, or engage it on generation. External devkits are not expanded at
+  configuration time; use `devkit(...)` to match modules that import an external devkit. Unmatched rules are ignored.
 - `devkit(moduleReference, configure)` – declares extra output directories for every made own module (including build
   solutions) whose models import the devkit directly or import an own devkit that extends it (directly or through
   extended own devkits). External devkits are not expanded at configuration time. Unmatched rules are ignored.

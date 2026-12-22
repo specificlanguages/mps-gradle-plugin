@@ -55,6 +55,8 @@ abstract class RunAnt : DefaultTask() {
 - `preserveWorkingDirectory` – whether to preserve `workingDirectory` before running. Defaults to `false` for the
   default working directory (deleted and recreated before each run) and `true` when `workingDirectory` is set to another
   path.
+- `build()` – prepares `workingDirectory`, writes `ant.properties` into the task's temporary directory, and forks Ant
+  with `targets`.
 
 Properties are written into `ant.properties` in the task's temporary directory and passed via `-propertyfile` in
 increasing precedence: `artifactsDirectories`, then `pathProperties`, then `valueProperties`.
@@ -153,13 +155,14 @@ abstract class MakeBuildSolutions : MakeTask() {
 
 - `useExecuteGenerators` – when `true` (the default without
   [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension)), generates Ant build scripts with
-  `execute-generators` without requiring `.deps.json` files and without task state tracking. When `false`, runs in the
-  cacheable make worker.
+  `execute-generators` without task state tracking (requiring no `.deps.json` files unless
+  [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) is used). When `false`, runs in the cacheable
+  make worker.
 - `buildSolutionDescriptorsByProject` – build solution descriptors grouped by MPS project directory, used in
   `execute-generators` mode.
 - `generateBackendClasspath` – `execute-generators` backend classpath (populated from the `executeGenerators`
   configuration in `execute-generators` mode).
-- `environment` – environment variables passed to `execute-generators`.
+- `environment` – environment variables passed to `execute-generators`. Defaults to the current process environment.
 - `missingDepsFiles` – missing `<descriptor>.deps.json` files detected during configuration; when non-empty, `make()`
   fails immediately directing the user to run `updateModuleDeps`.
 - `listedModuleDescriptors` – descriptors of listed modules read by MPS when generating Ant build scripts. Set by the
@@ -211,11 +214,12 @@ abstract class MakeGeneratorOptions {
 }
 ```
 
-- `strict` – whether the generator runs in strict mode.
+- `strict` – whether the generator runs in strict mode. Defaults to `true`.
 - `parallelThreads` – number of generator threads (parallel generation is active when `> 1` and `strict` is `true`).
-- `inplace` – whether transformations run in place.
-- `hideWarnings` – whether warnings about children in a wrong role are hidden.
-- `createStaticRefs` – whether static references are created instead of dynamic references.
+  Defaults to `8`.
+- `inplace` – whether transformations run in place. Defaults to `false`.
+- `hideWarnings` – whether warnings about children in a wrong role are hidden. Defaults to `false`.
+- `createStaticRefs` – whether static references are created instead of dynamic references. Defaults to `true`.
 
 **Learn:** [Make tasks and module cycles](../learn/06-making-modules-separately.md#make-tasks-and-module-cycles).
 
@@ -225,7 +229,7 @@ abstract class MakeGeneratorOptions {
 own APIs in `EnvironmentKind.MPS`. Used for the `updateModuleDeps` and `checkModuleDeps` tasks.
 
 ```kotlin
-@UntrackedTask(because = "Extracts or verifies checked-in .deps.json files in the source tree")
+@DisableCachingByDefault(because = "Modifies or checks checked-in source-tree .deps.json files")
 @Incubating
 abstract class ExtractModuleDeps : DefaultTask() {
     abstract val mpsProjectDirectories: ListProperty<File>
@@ -244,12 +248,17 @@ abstract class ExtractModuleDeps : DefaultTask() {
 ```
 
 - `mpsProjectDirectories` – MPS project directories to open and extract. Defaults to the MPS project directories of
-  `mps.builds` and build solutions passed to `buildsFromBuildSolutions(...)` (or the Gradle project directory if it
-  contains `.mps/`).
+  `mps.builds` and build solutions passed to [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) (or
+  the Gradle project directory if it contains `.mps/`). Project library entries declared in each MPS project's
+  `.mps/libraries.xml` are also loaded alongside `artifactRoots`.
 - `checkOnly` – `false` for `updateModuleDeps` (writes updated `.deps.json` files), `true` for `checkModuleDeps` (fails
   with a diff if any `.deps.json` file is missing or out of date).
 - `mpsHome`, `artifactRoots`, `pathVariables`, `workerClasspath`, `javaLauncher`, `maxHeapSize`, `workerDirectory` –
   worker configuration matching [`MakeTask`](#maketask) (default `workerDirectory` is `build/tmp/mpsModuleDepsWorker`).
+- `run()` – opens each directory in `mpsProjectDirectories` inside an `EnvironmentKind.MPS` worker (using a fresh
+  classloader per invocation) and either writes changed `.deps.json` files (`checkOnly = false`) or fails with a
+  line-level diff if any file is missing or differs from disk (`checkOnly = true`). Fails if `mpsProjectDirectories` is
+  empty.
 
 **Learn:**
 [Checked-in module dependency files](../learn/06-making-modules-separately.md#checked-in-module-dependency-files-depsjson).
@@ -262,8 +271,8 @@ abstract class ExtractModuleDeps : DefaultTask() {
 | ---------------------- | ------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup`                | Lifecycle                                   | `build setup`  | Runs `resolveMpsLibraries`, every `resolve<Name>` task, and `:setup` of direct Gradle project dependencies.                                                                                                                                                                               |
 | `resolveMpsLibraries`  | `Sync`                                      | `build setup`  | Downloads and extracts external libraries into `mps.externalLibrariesDirectory`.                                                                                                                                                                                                          |
-| `updateModuleDeps`     | [`ExtractModuleDeps`](#extractmoduledeps)   | `build setup`  | Extracts and writes checked-in `<descriptor>.deps.json` files for the Gradle project's MPS projects.                                                                                                                                                                                      |
-| `checkModuleDeps`      | [`ExtractModuleDeps`](#extractmoduledeps)   | `verification` | Verifies that checked-in `<descriptor>.deps.json` files match the MPS projects, failing with a diff on drift. Runs after `updateModuleDeps` when both are scheduled.                                                                                                                      |
+| `updateModuleDeps`     | [`ExtractModuleDeps`](#extractmoduledeps)   | `build setup`  | Depends on `setup`. Extracts and writes checked-in `<descriptor>.deps.json` files for the Gradle project's MPS projects.                                                                                                                                                                  |
+| `checkModuleDeps`      | [`ExtractModuleDeps`](#extractmoduledeps)   | `verification` | Depends on `setup` and runs after `updateModuleDeps` when both are scheduled. Verifies that checked-in `<descriptor>.deps.json` files match the MPS projects, failing with a diff on drift.                                                                                               |
 | `generateBuildScripts` | [`MakeBuildSolutions`](#makebuildsolutions) | `build`        | Generates Ant build scripts from the build solutions (via `execute-generators` by default, or in a cacheable make worker when making modules separately).                                                                                                                                 |
 | `generate`             | Lifecycle                                   | `build`        | Depends on `generateBuildScripts` and `generate<Name>` of every MPS build.                                                                                                                                                                                                                |
 | `zip`                  | `Zip`                                       | `build`        | Packages artifacts directories of all published [`MainBuild`](builds.md#mainbuild) entries into a zip archive.                                                                                                                                                                            |
@@ -278,7 +287,7 @@ abstract class ExtractModuleDeps : DefaultTask() {
 - `resolve<Name>` (`Sync`, group `build setup`) – one per [`BundledDependency`](builds.md#bundleddependency) in
   `mps.bundledDependencies`. Syncs resolved artifacts into `destinationDir` with versions stripped.
 - `generate<Name>` (lifecycle, group `build`) – one per [`MpsBuild`](builds.md#mpsbuild). Depends on `antGenerate<Name>`
-  by default, or on `generateBuildScripts` and the build's `make_*` tasks when making modules separately.
+  by default, or on `generateBuildScripts` and the MPS build's `make_*` tasks when making modules separately.
 - `antGenerate<Name>` ([`RunAnt`](#runant)) – one per [`MpsBuild`](builds.md#mpsbuild). Runs the Ant `generate` target.
 - `assemble<Name>` ([`RunAnt`](#runant), group `build`) – one per [`MainBuild`](builds.md#mainbuild). Runs Ant `clean`
   and `assemble`.
