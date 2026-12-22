@@ -9,17 +9,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class ModuleDepsJsonTest {
     @Test
-    void roundTripsSolutionWithBuildProjectsAndMacros() {
+    void roundTripsSolutionWithBuildProjectsInputsTestReportsAndUnknownConcepts() {
         BuildProjectDeps buildProject = new BuildProjectDeps(
                 new NodeReference("r:11111111-1111-1111-1111-111111111111", "42"),
                 "com.example.build",
                 "../../build.xml",
-                false,
+                true,
+                true,
                 List.of(new NodeReference("r:22222222-2222-2222-2222-222222222222", "7")),
                 new BuildGeneratorOptionsDeps(true, 4, false, true, false),
                 "17",
@@ -29,7 +31,25 @@ class ModuleDepsJsonTest {
                         "com.example.lang",
                         ListedModuleKind.LANGUAGE,
                         new PathSpec.MacroRelative("ext", "languages/lang/lang.mpl"),
-                        List.of(new ModuleId("gen-2"), new ModuleId("gen-1")))));
+                        List.of(new ModuleId("gen-2"), new ModuleId("gen-1")))),
+                List.of(
+                        new BuildInputDeps.Fileset(
+                                new PathSpec.Relative("../../icons"),
+                                List.of("**/*.svg", "**/*.png"),
+                                List.of("**/*.tmp")),
+                        new BuildInputDeps.SingleFile(new PathSpec.Relative("../../LICENSE")),
+                        new BuildInputDeps.SingleFile(new PathSpec.MacroRelative("ext", "lib/a.jar"))),
+                List.of(
+                        new BuildTestReportDeps(
+                                new PathSpec.Relative("../../build/reports"),
+                                BuildTestReportDeps.OpenTestReportMode.LEGACY),
+                        new BuildTestReportDeps(
+                                new PathSpec.MacroRelative("ext", "reports"),
+                                BuildTestReportDeps.OpenTestReportMode.DYNAMIC),
+                        new BuildTestReportDeps(
+                                new PathSpec.Relative("../.."),
+                                BuildTestReportDeps.OpenTestReportMode.OPENTEST)),
+                List.of("com.example.custom.structure.ZPlugin", "com.example.custom.structure.APlugin"));
 
         SolutionDeps solution = new SolutionDeps(
                 "com.example.build",
@@ -51,6 +71,56 @@ class ModuleDepsJsonTest {
         assertEquals(file, parsed);
         assertEquals(json, ModuleDepsJson.write(parsed));
         assertTrue(json.endsWith("\n"));
+    }
+
+    @Test
+    void resolvesBuildInputsAndTestReportsWithMacrosAndExternallyTrackedMacros(@TempDir Path dir) {
+        Path buildSolDir = dir.resolve("solutions/build");
+        BuildProjectDeps bp = new BuildProjectDeps(
+                new NodeReference("r:1", "1"),
+                "my.tests",
+                "../../tests.xml",
+                true,
+                false,
+                List.of(),
+                null,
+                null,
+                Map.of("ext", new PathSpec.Relative("../../ext-default")),
+                List.of(),
+                List.of(
+                        new BuildInputDeps.SingleFile(new PathSpec.Relative("../../LICENSE")),
+                        new BuildInputDeps.SingleFile(new PathSpec.MacroRelative("mps_home", "lib/mps.jar")),
+                        new BuildInputDeps.Fileset(
+                                new PathSpec.MacroRelative("ext", "res"), List.of("*.png"), List.of("*.tmp"))),
+                List.of(
+                        new BuildTestReportDeps(
+                                new PathSpec.Relative("../../build/reports"),
+                                BuildTestReportDeps.OpenTestReportMode.LEGACY),
+                        new BuildTestReportDeps(
+                                new PathSpec.Relative("../../build/open"),
+                                BuildTestReportDeps.OpenTestReportMode.OPENTEST),
+                        new BuildTestReportDeps(
+                                new PathSpec.MacroRelative("ext", "dyn"),
+                                BuildTestReportDeps.OpenTestReportMode.DYNAMIC)),
+                List.of());
+
+        assertThrows(ModuleDepsFormatException.class, () -> bp.resolveBuildInputs(buildSolDir, Map.of(), Set.of()));
+        assertEquals(
+                List.of(
+                        new ResolvedBuildInput.SingleFile(dir.resolve("LICENSE")),
+                        new ResolvedBuildInput.Fileset(
+                                dir.resolve("ext-default/res"), List.of("*.png"), List.of("*.tmp"))),
+                bp.resolveBuildInputs(buildSolDir, Map.of(), Set.of("mps_home")));
+
+        assertEquals(
+                List.of(
+                        dir.resolve("build/open/open-test-report.xml"),
+                        dir.resolve("build/reports/TEST-junit-jupiter-my.tests.xml"),
+                        dir.resolve("build/reports/TEST-junit-vintage-my.tests.xml"),
+                        dir.resolve("ext-default/dyn/TEST-junit-jupiter-my.tests.xml"),
+                        dir.resolve("ext-default/dyn/TEST-junit-vintage-my.tests.xml"),
+                        dir.resolve("ext-default/dyn/open-test-report.xml")),
+                bp.resolveTestReportFiles(buildSolDir, Map.of()));
     }
 
     @Test
@@ -130,6 +200,37 @@ class ModuleDepsJsonTest {
                         """, "bad.deps.json"));
         assertTrue(ex.getMessage().contains("unsupported schemaVersion 99"));
         assertTrue(ex.getMessage().contains("updateModuleDeps"));
+    }
+
+    @Test
+    void rejectsBuildInputWithBothFileAndDirAndResolvesPathSpecSubpaths() {
+        String invalidJson = """
+                {
+                  "schemaVersion": 1,
+                  "modules": [
+                    {
+                      "kind": "solution",
+                      "id": "sol-1",
+                      "name": "b",
+                      "buildProjects": [
+                        {
+                          "nodeRef": "r:1/1",
+                          "name": "bp",
+                          "antBuildScript": "build.xml",
+                          "buildInputs": [{"file": "a", "dir": "b"}]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """;
+        ModuleDepsFormatException ex = assertThrows(
+                ModuleDepsFormatException.class, () -> ModuleDepsJson.read(invalidJson, "both.deps.json"));
+        assertTrue(ex.getMessage().contains("must not have both 'file' and 'dir'"));
+
+        assertEquals(new PathSpec.Relative("../a/b"), new PathSpec.Relative("../a").resolve("b"));
+        assertEquals(new PathSpec.MacroRelative("ext", "a/b"), new PathSpec.MacroRelative("ext", "a").resolve("b"));
+        assertEquals(new PathSpec.Relative("../a"), new PathSpec.Relative("../a").resolve(""));
     }
 
     @Test

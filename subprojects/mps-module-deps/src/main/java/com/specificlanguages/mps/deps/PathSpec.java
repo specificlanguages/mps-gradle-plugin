@@ -16,6 +16,9 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
      */
     @Nullable Path resolveOrNull(Path baseDirectory, Map<String, Path> pathVariables);
 
+    /** Returns a new {@link PathSpec} obtained by resolving {@code subpath} against this path. */
+    PathSpec resolve(String subpath);
+
     /** A path relative to the owning base directory (using {@code /} separators). */
     record Relative(String path) implements PathSpec {
         public Relative {
@@ -26,6 +29,12 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
         @Override
         public Path resolveOrNull(Path baseDirectory, Map<String, Path> pathVariables) {
             return path.isEmpty() ? baseDirectory.normalize() : baseDirectory.resolve(path).normalize();
+        }
+
+        @Override
+        public PathSpec resolve(String subpath) {
+            Objects.requireNonNull(subpath, "subpath");
+            return subpath.isEmpty() ? this : new Relative(joinNormalized(path, subpath));
         }
 
         @Override
@@ -58,6 +67,12 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
         }
 
         @Override
+        public PathSpec resolve(String subpath) {
+            Objects.requireNonNull(subpath, "subpath");
+            return subpath.isEmpty() ? this : new MacroRelative(macro, joinNormalized(path, subpath));
+        }
+
+        @Override
         public int compareTo(PathSpec other) {
             if (other instanceof MacroRelative m) {
                 int cmp = macro.compareTo(m.macro);
@@ -67,7 +82,19 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
         }
     }
 
+    /** Normalizes {@code path} to forward-slash separators, mapping {@code "."} to {@code ""}. */
+    public static String normalizeRelative(Path path) {
+        String normalized = normalizeSeparators(path.normalize().toString());
+        return ".".equals(normalized) ? "" : normalized;
+    }
+
     private static String normalizeSeparators(String raw) {
         return raw.replace('\\', '/');
+    }
+
+    private static String joinNormalized(String base, String subpath) {
+        String cleanSubpath = normalizeSeparators(subpath);
+        Path combined = base.isEmpty() ? Path.of(cleanSubpath) : Path.of(base).resolve(cleanSubpath);
+        return normalizeRelative(combined);
     }
 }

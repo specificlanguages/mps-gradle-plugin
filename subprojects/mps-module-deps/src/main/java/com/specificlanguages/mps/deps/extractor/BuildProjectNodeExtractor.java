@@ -35,9 +35,9 @@ import org.jspecify.annotations.Nullable;
  */
 final class BuildProjectNodeExtractor {
     private static final UUID LANG_CORE = UUID.fromString("ceab5195-25ea-4f22-9b92-103b95ca8c0c");
-    private static final UUID LANG_BUILD = UUID.fromString("798100da-4f0a-421a-b991-71f8c50ce5d2");
-    private static final UUID LANG_BUILD_MPS = UUID.fromString("0cf935df-4699-4e9c-a132-fa109541cba3");
-    private static final UUID LANG_BUILD_MPS_TESTS = UUID.fromString("3600cb0a-44dd-4a5b-9968-22924406419e");
+    static final UUID LANG_BUILD = UUID.fromString("798100da-4f0a-421a-b991-71f8c50ce5d2");
+    static final UUID LANG_BUILD_MPS = UUID.fromString("0cf935df-4699-4e9c-a132-fa109541cba3");
+    static final UUID LANG_BUILD_MPS_TESTS = UUID.fromString("3600cb0a-44dd-4a5b-9968-22924406419e");
 
     private static final SProperty INAMED_NAME = prop(LANG_CORE, 1169194658468L, 1169194664001L, "name");
 
@@ -57,6 +57,17 @@ final class BuildProjectNodeExtractor {
             child(LANG_BUILD, 5617550519002745363L, 5617550519002745378L, "macros");
     private static final SContainmentLink BUILD_PROJECT_DEPENDENCIES =
             child(LANG_BUILD, 5617550519002745363L, 5617550519002745381L, "dependencies");
+    private static final SContainmentLink BUILD_PROJECT_LAYOUT =
+            child(LANG_BUILD, 5617550519002745363L, 5617550519002745372L, "layout");
+    private static final SContainmentLink BUILD_PROJECT_ASPECTS =
+            child(LANG_BUILD, 5617550519002745363L, 3542413272732620719L, "aspects");
+
+    private static final SConcept BUILD_JAVA_PLUGIN =
+            concept(LANG_BUILD, 6647099934206700647L, "jetbrains.mps.build.structure.BuildJavaPlugin");
+    private static final SConcept BUILD_MPS_PLUGIN =
+            concept(LANG_BUILD_MPS, 868032131020265945L, "jetbrains.mps.build.mps.structure.BuildMPSPlugin");
+    private static final SProperty BUILD_MPS_PLUGIN_USE_MAKE_TASK =
+            prop(LANG_BUILD_MPS, 868032131020265945L, 4571516170012626612L, "useMakeTask");
 
     private static final SConcept BUILD_PROJECT_DEPENDENCY =
             concept(LANG_BUILD, 4993211115183325728L, "jetbrains.mps.build.structure.BuildProjectDependency");
@@ -102,6 +113,8 @@ final class BuildProjectNodeExtractor {
             concept(LANG_BUILD_MPS, 3189788309731840248L, "jetbrains.mps.build.mps.structure.BuildMps_Language");
     private static final SConcept BUILD_MPS_DEVKIT =
             concept(LANG_BUILD_MPS, 322010710375794190L, "jetbrains.mps.build.mps.structure.BuildMps_DevKit");
+    private static final SConcept BUILD_MPS_GENERATOR =
+            concept(LANG_BUILD_MPS, 5507251971038816436L, "jetbrains.mps.build.mps.structure.BuildMps_Generator");
 
     private static final SConcept BUILD_MPS_GENERATOR_OPTIONS =
             concept(LANG_BUILD_MPS, 4297162197620964123L, "jetbrains.mps.build.mps.structure.BuildMps_GeneratorOptions");
@@ -179,11 +192,34 @@ final class BuildProjectNodeExtractor {
             String fileNameProp = property(project, BUILD_PROJECT_FILE_NAME);
             String fileName = fileNameProp == null || fileNameProp.isEmpty() ? "build.xml" : fileNameProp;
             Path scriptsRelative = resolveScriptsDirectory(firstChild(project, BUILD_PROJECT_SCRIPTS_DIR));
-            String antBuildScript = normalizeRelative(scriptsRelative.resolve(fileName));
+            String antBuildScript = PathSpec.normalizeRelative(scriptsRelative.resolve(fileName));
             List<NodeReference> dependencies = readDependencies();
             Map<String, PathSpec> macros = readFolderMacros();
+
+            BuildProjectDetailsExtractor detailsExtractor =
+                    new BuildProjectDetailsExtractor(baseRelative, this::decodeRequiredStandardPath);
+
+            for (SNode macro : children(project, BUILD_PROJECT_MACROS)) {
+                if (!BUILD_FOLDER_MACRO.equals(macro.getConcept())) {
+                    detailsExtractor.readNonFolderMacro(macro);
+                }
+            }
+
+            boolean testBuild = false;
+            boolean useMakeTask = false;
+            for (SNode plugin : children(project, BUILD_PROJECT_PLUGINS)) {
+                SAbstractConcept concept = plugin.getConcept();
+                if (BUILD_MODULE_TESTS_PLUGIN.equals(concept)) {
+                    testBuild = true;
+                } else if (BUILD_MPS_PLUGIN.equals(concept)) {
+                    useMakeTask = flag(plugin, BUILD_MPS_PLUGIN_USE_MAKE_TASK);
+                } else if (!BUILD_JAVA_PLUGIN.equals(concept)) {
+                    detailsExtractor.recordUnknownConcept(plugin);
+                }
+            }
+
             List<SNode> parts = children(project, BUILD_PROJECT_PARTS);
-            List<ListedModuleDeps> listedModules = readListedModules(parts);
+            List<ListedModuleDeps> listedModules = readParts(parts, useMakeTask, detailsExtractor);
 
             SNode generatorOptionsNode = firstPart(parts, BUILD_MPS_GENERATOR_OPTIONS);
             BuildGeneratorOptionsDeps generatorOptions =
@@ -192,12 +228,12 @@ final class BuildProjectNodeExtractor {
             SNode javaOptions = firstPart(parts, BUILD_SOURCE_JAVA_OPTIONS);
             String javaLevel = javaOptions == null ? null : property(javaOptions, BUILD_SOURCE_JAVA_OPTIONS_JAVA_LEVEL);
 
-            boolean testBuild = false;
-            for (SNode plugin : children(project, BUILD_PROJECT_PLUGINS)) {
-                if (BUILD_MODULE_TESTS_PLUGIN.equals(plugin.getConcept())) {
-                    testBuild = true;
-                    break;
-                }
+            SNode layout = firstChild(project, BUILD_PROJECT_LAYOUT);
+            if (layout != null) {
+                detailsExtractor.readLayoutNode(layout);
+            }
+            for (SNode aspect : children(project, BUILD_PROJECT_ASPECTS)) {
+                detailsExtractor.readAspect(aspect);
             }
 
             return new BuildProjectDeps(
@@ -205,11 +241,15 @@ final class BuildProjectNodeExtractor {
                     name,
                     antBuildScript,
                     testBuild,
+                    useMakeTask,
                     dependencies,
                     generatorOptions,
                     javaLevel,
                     macros,
-                    listedModules);
+                    listedModules,
+                    detailsExtractor.buildInputs(),
+                    detailsExtractor.testReports(),
+                    detailsExtractor.unknownConcepts());
         }
 
         private List<NodeReference> readDependencies() {
@@ -251,57 +291,106 @@ final class BuildProjectNodeExtractor {
             return rel.isEmpty() ? baseRelative : baseRelative.resolve(rel);
         }
 
-        private List<ListedModuleDeps> readListedModules(List<SNode> parts) {
+        private List<ListedModuleDeps> readParts(
+                List<SNode> parts, boolean useMakeTask, BuildProjectDetailsExtractor detailsExtractor) {
             List<ListedModuleDeps> result = new ArrayList<>();
             for (SNode part : parts) {
-                List<SNode> moduleNodes =
-                        BUILD_MPS_GROUP.equals(part.getConcept()) ? children(part, BUILD_MPS_GROUP_MODULES) : List.of(part);
-                for (SNode node : moduleNodes) {
-                    ListedModuleKind kind = moduleKind(node.getConcept());
-                    if (kind == null) {
-                        continue;
+                SAbstractConcept concept = part.getConcept();
+                if (BUILD_MPS_GROUP.equals(concept)) {
+                    for (SNode member : children(part, BUILD_MPS_GROUP_MODULES)) {
+                        if (!tryReadModuleNode(member, useMakeTask, result, detailsExtractor)) {
+                            detailsExtractor.recordUnknownConcept(member);
+                        }
                     }
-                    String moduleName = Objects.requireNonNullElse(property(node, INAMED_NAME), node.getNodeId().toString());
-                    SNode pathNode = firstChild(node, BUILD_MPS_ABSTRACT_MODULE_PATH);
-                    if (pathNode == null) {
-                        throw new ModuleDepsFormatException(
-                                modelName + ": module " + moduleName + " of build project " + name + " has no path");
-                    }
-                    List<ModuleId> generators = new ArrayList<>();
-                    for (SNode generator : children(node, BUILD_MPS_LANGUAGE_GENERATOR)) {
-                        generators.add(id(generator, "generator of module " + moduleName));
-                    }
-                    result.add(new ListedModuleDeps(
-                            id(node, "module " + moduleName),
-                            moduleName,
-                            kind,
-                            pathSpecOf(pathNode, "module " + moduleName),
-                            generators));
+                } else if (tryReadModuleNode(part, useMakeTask, result, detailsExtractor)) {
+                    // Handled as a listed module or standalone generator.
+                } else if (!BUILD_MPS_GENERATOR_OPTIONS.equals(concept) && !BUILD_SOURCE_JAVA_OPTIONS.equals(concept)) {
+                    detailsExtractor.readNonModulePart(part);
                 }
             }
             return result;
         }
 
+        private boolean tryReadModuleNode(
+                SNode node,
+                boolean useMakeTask,
+                List<ListedModuleDeps> listedModules,
+                BuildProjectDetailsExtractor detailsExtractor) {
+            SAbstractConcept concept = node.getConcept();
+            if (BUILD_MPS_GENERATOR.equals(concept)) {
+                SNode descriptorPath = firstChild(node, BUILD_MPS_ABSTRACT_MODULE_PATH);
+                if (descriptorPath != null) {
+                    detailsExtractor.addPathAsSingleFile(descriptorPath);
+                }
+                detailsExtractor.readModuleContents(node, useMakeTask);
+                return true;
+            }
+            ListedModuleKind kind = moduleKind(concept);
+            if (kind == null) {
+                return false;
+            }
+            String moduleName = Objects.requireNonNullElse(property(node, INAMED_NAME), node.getNodeId().toString());
+            SNode pathNode = firstChild(node, BUILD_MPS_ABSTRACT_MODULE_PATH);
+            if (pathNode == null) {
+                throw new ModuleDepsFormatException(
+                        modelName + ": module " + moduleName + " of build project " + name + " has no path");
+            }
+            List<ModuleId> generators = new ArrayList<>();
+            for (SNode generator : children(node, BUILD_MPS_LANGUAGE_GENERATOR)) {
+                generators.add(id(generator, "generator of module " + moduleName));
+                detailsExtractor.readModuleContents(generator, useMakeTask);
+            }
+            listedModules.add(new ListedModuleDeps(
+                    id(node, "module " + moduleName),
+                    moduleName,
+                    kind,
+                    pathSpecOf(pathNode, "module " + moduleName),
+                    generators));
+            if (kind != ListedModuleKind.DEVKIT) {
+                detailsExtractor.readModuleContents(node, useMakeTask);
+            }
+            return true;
+        }
+
         private PathSpec pathSpecOf(SNode pathNode, String context) {
+            if (!isStandardPathConcept(pathNode.getConcept())) {
+                throw unsupportedPathException(context, pathNode.getConcept());
+            }
+            PathSpec spec = decodeStandardPath(pathNode);
+            if (spec == null) {
+                throw new ModuleDepsFormatException(modelName + ": " + context
+                        + " refers to a macro that is not a folder macro of build project " + name);
+            }
+            return spec;
+        }
+
+        private PathSpec decodeRequiredStandardPath(SNode pathNode) {
+            PathSpec spec = decodeStandardPath(pathNode);
+            if (spec == null) {
+                throw new ModuleDepsFormatException(modelName + ": path in build project " + name
+                        + " refers to a macro that is not a folder macro of build project " + name);
+            }
+            return spec;
+        }
+
+        private @Nullable PathSpec decodeStandardPath(SNode pathNode) {
             if (BUILD_SOURCE_PROJECT_RELATIVE_PATH.equals(pathNode.getConcept())) {
                 String rel = compositePath(pathNode);
                 Path combined = rel.isEmpty() ? baseRelative : baseRelative.resolve(rel);
-                return new PathSpec.Relative(normalizeRelative(combined));
+                return new PathSpec.Relative(PathSpec.normalizeRelative(combined));
             }
             if (BUILD_SOURCE_MACRO_RELATIVE_PATH.equals(pathNode.getConcept())) {
                 NodeReference macroRef = referenceTarget(pathNode, BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO);
                 if (macroRef == null || !macroRef.modelId().equals(modelId)) {
-                    throw new ModuleDepsFormatException(modelName + ": " + context
-                            + " refers to a macro that is not a folder macro of build project " + name);
+                    return null;
                 }
                 String macroName = macroNamesById.get(macroRef.nodeId());
                 if (macroName == null) {
-                    throw new ModuleDepsFormatException(modelName + ": " + context
-                            + " refers to a macro that is not a folder macro of build project " + name);
+                    return null;
                 }
                 return new PathSpec.MacroRelative(macroName, compositePath(pathNode));
             }
-            throw unsupportedPathException(context, pathNode.getConcept());
+            return null;
         }
 
         private ModuleDepsFormatException unsupportedPathException(String context, SAbstractConcept concept) {
@@ -372,18 +461,17 @@ final class BuildProjectNodeExtractor {
             }
             return String.join("/", segments);
         }
-
-        private static String normalizeRelative(Path path) {
-            String normalized = path.normalize().toString().replace('\\', '/');
-            return ".".equals(normalized) ? "" : normalized;
-        }
     }
 
-    private static @Nullable String property(SNode node, SProperty property) {
+    static boolean isStandardPathConcept(SAbstractConcept concept) {
+        return BUILD_SOURCE_PROJECT_RELATIVE_PATH.equals(concept) || BUILD_SOURCE_MACRO_RELATIVE_PATH.equals(concept);
+    }
+
+    static @Nullable String property(SNode node, SProperty property) {
         return node.getProperty(property);
     }
 
-    private static List<SNode> children(SNode node, SContainmentLink link) {
+    static List<SNode> children(SNode node, SContainmentLink link) {
         List<SNode> result = new ArrayList<>();
         for (SNode child : node.getChildren(link)) {
             result.add(child);
@@ -391,7 +479,7 @@ final class BuildProjectNodeExtractor {
         return result;
     }
 
-    private static @Nullable SNode firstChild(SNode node, SContainmentLink link) {
+    static @Nullable SNode firstChild(SNode node, SContainmentLink link) {
         for (SNode child : node.getChildren(link)) {
             return child;
         }
@@ -411,17 +499,17 @@ final class BuildProjectNodeExtractor {
         return new NodeReference(targetModel.getModelId().toString(), targetNodeId.toString());
     }
 
-    private static SConcept concept(UUID lang, long conceptId, String name) {
+    static SConcept concept(UUID lang, long conceptId, String name) {
         return MetaAdapterFactory.getConcept(
                 lang.getMostSignificantBits(), lang.getLeastSignificantBits(), conceptId, name);
     }
 
-    private static SProperty prop(UUID lang, long conceptId, long propId, String name) {
+    static SProperty prop(UUID lang, long conceptId, long propId, String name) {
         return MetaAdapterFactory.getProperty(
                 lang.getMostSignificantBits(), lang.getLeastSignificantBits(), conceptId, propId, name);
     }
 
-    private static SContainmentLink child(UUID lang, long conceptId, long linkId, String name) {
+    static SContainmentLink child(UUID lang, long conceptId, long linkId, String name) {
         return MetaAdapterFactory.getContainmentLink(
                 lang.getMostSignificantBits(), lang.getLeastSignificantBits(), conceptId, linkId, name);
     }

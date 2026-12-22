@@ -313,6 +313,9 @@ public final class ModuleDepsJson {
         if (bp.testBuild()) {
             obj.add("testBuild", true);
         }
+        if (bp.useMakeTask()) {
+            obj.add("useMakeTask", true);
+        }
         if (!bp.dependencies().isEmpty()) {
             JsonArray deps = new JsonArray();
             for (NodeReference ref : bp.dependencies()) {
@@ -353,6 +356,34 @@ public final class ModuleDepsJson {
             }
             obj.add("listedModules", listed);
         }
+        if (!bp.buildInputs().isEmpty()) {
+            JsonArray inputs = new JsonArray();
+            for (BuildInputDeps input : bp.buildInputs()) {
+                JsonObject inObj = new JsonObject();
+                if (input instanceof BuildInputDeps.SingleFile singleFile) {
+                    inObj.add("file", writePathSpec(singleFile.path()));
+                } else if (input instanceof BuildInputDeps.Fileset fileset) {
+                    inObj.add("dir", writePathSpec(fileset.directory()));
+                    addNonEmptyStrings(inObj, "includes", fileset.includes());
+                    addNonEmptyStrings(inObj, "excludes", fileset.excludes());
+                }
+                inputs.add(inObj);
+            }
+            obj.add("buildInputs", inputs);
+        }
+        if (!bp.testReports().isEmpty()) {
+            JsonArray reports = new JsonArray();
+            for (BuildTestReportDeps report : bp.testReports()) {
+                JsonObject repObj = new JsonObject();
+                repObj.add("reportsDir", writePathSpec(report.reportsDir()));
+                if (report.openTestReport() != BuildTestReportDeps.OpenTestReportMode.LEGACY) {
+                    repObj.add("openTestReport", report.openTestReport().jsonValue());
+                }
+                reports.add(repObj);
+            }
+            obj.add("testReports", reports);
+        }
+        addNonEmptyStrings(obj, "unknownConcepts", bp.unknownConcepts());
         return obj;
     }
 
@@ -382,6 +413,7 @@ public final class ModuleDepsJson {
         String name = requiredString(obj, "name", ctx);
         String antBuildScript = requiredString(obj, "antBuildScript", ctx);
         boolean testBuild = optionalBoolean(obj, "testBuild", false, ctx);
+        boolean useMakeTask = optionalBoolean(obj, "useMakeTask", false, ctx);
         List<NodeReference> dependencies = optionalStrings(obj, "dependencies", ctx).stream()
                 .map(NodeReference::parse)
                 .toList();
@@ -389,16 +421,88 @@ public final class ModuleDepsJson {
         String javaLevel = optionalString(obj, "javaLevel", ctx);
         Map<String, PathSpec> macros = optionalMacros(obj, ctx);
         List<ListedModuleDeps> listedModules = optionalListedModules(obj, ctx);
+        List<BuildInputDeps> buildInputs = optionalBuildInputs(obj, ctx);
+        List<BuildTestReportDeps> testReports = optionalTestReports(obj, ctx);
+        List<String> unknownConcepts = optionalStrings(obj, "unknownConcepts", ctx);
         return new BuildProjectDeps(
                 reference,
                 name,
                 antBuildScript,
                 testBuild,
+                useMakeTask,
                 dependencies,
                 generatorOptions,
                 javaLevel,
                 macros,
-                listedModules);
+                listedModules,
+                buildInputs,
+                testReports,
+                unknownConcepts);
+    }
+
+    private static List<BuildInputDeps> optionalBuildInputs(JsonObject obj, String ctx) {
+        JsonValue value = obj.get("buildInputs");
+        if (value == null || value.isNull()) {
+            return List.of();
+        }
+        if (!value.isArray()) {
+            throw new ModuleDepsFormatException(ctx + ": buildInputs must be an array");
+        }
+        JsonArray array = value.asArray();
+        List<BuildInputDeps> result = new ArrayList<>(array.size());
+        for (int i = 0; i < array.size(); i++) {
+            JsonValue item = array.get(i);
+            String inCtx = ctx + ".buildInputs[" + i + "]";
+            if (!item.isObject()) {
+                throw new ModuleDepsFormatException(inCtx + " must be an object");
+            }
+            JsonObject inObj = item.asObject();
+            JsonValue fileVal = inObj.get("file");
+            JsonValue dirVal = inObj.get("dir");
+            boolean hasFile = fileVal != null && !fileVal.isNull();
+            boolean hasDir = dirVal != null && !dirVal.isNull();
+            if (hasFile && hasDir) {
+                throw new ModuleDepsFormatException(inCtx + " must not have both 'file' and 'dir'");
+            }
+            if (hasFile) {
+                result.add(new BuildInputDeps.SingleFile(readPathSpec(fileVal, inCtx + ".file")));
+            } else if (hasDir) {
+                result.add(new BuildInputDeps.Fileset(
+                        readPathSpec(dirVal, inCtx + ".dir"),
+                        optionalStrings(inObj, "includes", inCtx),
+                        optionalStrings(inObj, "excludes", inCtx)));
+            } else {
+                throw new ModuleDepsFormatException(inCtx + " must have either 'file' or 'dir'");
+            }
+        }
+        return result;
+    }
+
+    private static List<BuildTestReportDeps> optionalTestReports(JsonObject obj, String ctx) {
+        JsonValue value = obj.get("testReports");
+        if (value == null || value.isNull()) {
+            return List.of();
+        }
+        if (!value.isArray()) {
+            throw new ModuleDepsFormatException(ctx + ": testReports must be an array");
+        }
+        JsonArray array = value.asArray();
+        List<BuildTestReportDeps> result = new ArrayList<>(array.size());
+        for (int i = 0; i < array.size(); i++) {
+            JsonValue item = array.get(i);
+            String repCtx = ctx + ".testReports[" + i + "]";
+            if (!item.isObject()) {
+                throw new ModuleDepsFormatException(repCtx + " must be an object");
+            }
+            JsonObject repObj = item.asObject();
+            PathSpec reportsDir = readPathSpec(requiredValue(repObj, "reportsDir", repCtx), repCtx + ".reportsDir");
+            String modeRaw = optionalString(repObj, "openTestReport", repCtx);
+            BuildTestReportDeps.OpenTestReportMode mode = modeRaw == null
+                    ? BuildTestReportDeps.OpenTestReportMode.LEGACY
+                    : BuildTestReportDeps.OpenTestReportMode.fromJsonValue(modeRaw);
+            result.add(new BuildTestReportDeps(reportsDir, mode));
+        }
+        return result;
     }
 
     private static @Nullable BuildGeneratorOptionsDeps optionalGeneratorOptions(JsonObject obj, String ctx) {
@@ -523,12 +627,16 @@ public final class ModuleDepsJson {
     }
 
     private static void addNonEmptyIds(JsonObject obj, String key, List<ModuleId> ids) {
-        if (ids.isEmpty()) {
+        addNonEmptyStrings(obj, key, ids.stream().map(ModuleId::value).toList());
+    }
+
+    private static void addNonEmptyStrings(JsonObject obj, String key, List<String> strings) {
+        if (strings.isEmpty()) {
             return;
         }
         JsonArray arr = new JsonArray();
-        for (ModuleId id : ids) {
-            arr.add(id.value());
+        for (String value : strings) {
+            arr.add(value);
         }
         obj.add(key, arr);
     }
