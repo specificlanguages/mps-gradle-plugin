@@ -84,9 +84,13 @@ Listing every MPS build, its Ant build script, its artifacts directory, and its 
 information that already lives in your build solutions and forces you to keep `build.gradle.kts` in sync whenever you
 add, rename, or rewire an MPS build project.
 
-[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) (experimental) reads the MPS build
-models of the given build solution descriptors at configuration time and populates
-[`MpsExtension.builds`](../reference/extension.md#mpsextension) automatically:
+[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) (experimental) reads the checked-in
+`<descriptor>.deps.json` files of the given build solution descriptors at configuration time and populates
+[`MpsExtension.builds`](../reference/extension.md#mpsextension) automatically.
+
+Before adding `buildsFromBuildSolutions(...)` (and any `builds.named(...)` or task references for the derived builds),
+run `./gradlew updateModuleDeps` to generate and check in the `.deps.json` files for your MPS projects — if a build
+solution's `.deps.json` file does not exist yet, `buildsFromBuildSolutions(...)` derives no builds from it.
 
 ```kotlin
 import com.specificlanguages.mps.MainBuild

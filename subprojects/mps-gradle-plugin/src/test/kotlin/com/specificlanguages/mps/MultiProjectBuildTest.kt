@@ -224,6 +224,15 @@ class MultiProjectBuildTest {
                         .trimIndent(),
                 )
         )
+        val exporterLangDeps = File("${exporterLangDescriptor.path}.deps.json")
+        exporterLangDeps.writeText(
+            exporterLangDeps
+                .readText()
+                .replace(
+                    """"f3f42ddf-d692-4c29-90fb-7360196f01ab"""",
+                    """"c1111111-1111-1111-1111-111111111111", "f3f42ddf-d692-4c29-90fb-7360196f01ab"""",
+                )
+        )
 
         val result =
             runner(rootDir, ":mps-to-json-exporter:make_com.specificlanguages.model2json.generator").buildAndFail()

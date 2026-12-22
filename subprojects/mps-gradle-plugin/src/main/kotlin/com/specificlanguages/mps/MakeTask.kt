@@ -1,17 +1,22 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.MakeWorkerSpec
 import com.specificlanguages.mps.internal.make.make
+import com.specificlanguages.mps.internal.make.makeWorkerSpec
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.internal.worker.protocol.MakeRequest
-import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity
+import de.itemis.mps.gradle.launcher.MpsBackendLauncher
 import java.io.File
 import javax.inject.Inject
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.Incubating
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFile
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
@@ -29,6 +34,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.jvm.toolchain.JavaLauncher
+import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 import org.gradle.workers.WorkerExecutor
 
@@ -41,10 +47,9 @@ import org.gradle.workers.WorkerExecutor
  *
  * Only [javaLauncher], [maxHeapSize] and [workerDirectory] are meant to be configured by the Gradle build; the plugin
  * gives them conventions. The other properties describe what the task makes and loads, and the plugin sets those that
- * apply to the task: the `make_<module>` tasks get theirs when they are registered, and `generateBuildScripts` gets
- * [modulesToLoad], [moduleIds] and [outputDirectories] in every Gradle project and its other properties only in Gradle
- * projects that call `makeModulesSeparately()`. Gradle builds are not meant to create tasks of these types or to
- * subclass them.
+ * apply to the task: the `make_<module>` tasks get theirs when they are registered, and `generateBuildScripts` gets its
+ * make-worker properties in Gradle projects that call `makeModulesSeparately()`. Gradle builds are not meant to create
+ * tasks of these types or to subclass them.
  *
  * File inputs are fingerprinted by their paths relative to their roots, so that outputs can be taken from the build
  * cache in a checkout at another location.
@@ -173,13 +178,10 @@ abstract class MakeTask : DefaultTask() {
         fileSystemOperations.delete { delete(outputDirectories) }
 
         val spec =
-            MakeWorkerSpec(
-                identity =
-                    WorkerIdentity(
-                        /* mpsHome = */ mpsHome.get().asFile.absolutePath,
-                        /* artifactRoots = */ artifactRoots.files.map { it.absolutePath }.sorted(),
-                        /* pathVariables = */ pathVariables.get().mapValues { it.value.absolutePath },
-                    ),
+            makeWorkerSpec(
+                mpsHome = mpsHome.get().asFile,
+                artifactRoots = artifactRoots.files,
+                pathVariables = pathVariables.get(),
                 workerClasspath = workerClasspath.files,
                 javaLauncher = javaLauncher,
                 maxHeapSize = maxHeapSize.get(),
@@ -201,28 +203,120 @@ abstract class MakeTask : DefaultTask() {
  * The build solution make task, `generateBuildScripts`: makes the build solutions, which generates the Ant build
  * scripts of their MPS build projects.
  *
- * This type is experimental, like making modules separately (`mps.makeModulesSeparately()`): its properties may change
- * in minor releases.
- *
- * Its Ant build scripts and source inputs are declared only in projects that call `makeModulesSeparately()`, because
- * declaring the Ant build scripts means reading the build models; elsewhere the task doesn't track its state, but still
- * deletes the [outputDirectories] of the build solutions before it runs.
+ * When `mps.makeModulesSeparately()` is called, this task runs in the cacheable make worker using checked-in
+ * `<descriptor>.deps.json` files. Otherwise, it falls back to running the `execute-generators` build backend against
+ * each MPS project in `EnvironmentKind.MPS` without requiring `.deps.json` files.
  */
 @CacheableTask
 @Incubating
 abstract class MakeBuildSolutions : MakeTask() {
+    @get:Inject protected abstract val execOperations: ExecOperations
+
     /**
      * Descriptors of the listed modules of the MPS build projects, which MPS reads when it generates the Ant build
-     * scripts. Set by the plugin.
+     * scripts. Set by the plugin when `makeModulesSeparately()` is called.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val listedModuleDescriptors: ConfigurableFileCollection
 
-    /** The Ant build scripts that the task writes. Set by the plugin. */
+    /** The Ant build scripts that the task writes. Set by the plugin when `makeModulesSeparately()` is called. */
     @get:OutputFiles abstract val antBuildScripts: ConfigurableFileCollection
 
-    @TaskAction fun make() = make(GeneratorOptions.DEFAULTS, javaLevel = null)
+    /**
+     * Whether to use the `execute-generators` backend (non-opted-in Gradle projects) instead of the make worker
+     * (opted-in Gradle projects). Set by the plugin.
+     */
+    @get:Internal abstract val useExecuteGenerators: Property<Boolean>
+
+    /**
+     * Maps each MPS project directory to its build solution descriptors for `execute-generators`. Set by the plugin.
+     */
+    @get:Internal abstract val buildSolutionDescriptorsByProject: MapProperty<Directory, List<RegularFile>>
+
+    /** Classpath of the `execute-generators` backend (non-opted-in Gradle projects). Set by the plugin. */
+    @get:Classpath abstract val generateBackendClasspath: ConfigurableFileCollection
+
+    /** Environment variables for the forked `execute-generators` JVM. */
+    @get:Internal abstract val environment: MapProperty<String, String>
+
+    /** Missing `.deps.json` files recorded during configuration. Set by the plugin. */
+    @get:Internal abstract val missingDepsFiles: ListProperty<File>
+
+    @TaskAction
+    fun make() {
+        val missing = missingDepsFiles.get()
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Missing module deps file(s):\n" +
+                    missing.joinToString("\n") { "  $it" } +
+                    "\nRun './gradlew updateModuleDeps' to generate them."
+            )
+        }
+        if (useExecuteGenerators.get()) {
+            makeWithExecuteGenerators()
+            return
+        }
+        make(GeneratorOptions.DEFAULTS, javaLevel = null)
+    }
+
+    private fun makeWithExecuteGenerators() {
+        val byProject = buildSolutionDescriptorsByProject.get()
+        if (byProject.isEmpty()) {
+            didWork = false
+            return
+        }
+        temporaryDir.deleteRecursively()
+        val mpsHomeDir = mpsHome.get().asFile
+        for ((projectDirectory, buildSolutionDescriptors) in byProject) {
+            val moduleNames = buildSolutionDescriptors.map { readSolutionName(it.asFile) }.distinct()
+            if (moduleNames.isEmpty()) continue
+            execOperations.javaexec {
+                maxHeapSize = this@MakeBuildSolutions.maxHeapSize.get()
+                args("--project=${projectDirectory.asFile}", "--environment=MPS")
+                for (moduleName in moduleNames) {
+                    args("--module=${Regex.escape(moduleName)}")
+                }
+                for ((name, value) in pathVariables.get()) {
+                    args("--macro=$name::$value")
+                }
+
+                classpath(objects.fileTree().from(mpsHomeDir).include("lib/**/*.jar"))
+                classpath(generateBackendClasspath)
+                @Suppress("USELESS_CAST")
+                environment = this@MakeBuildSolutions.environment.get() as Map<String, *>
+                mainClass.set("de.itemis.mps.gradle.generate.MainKt")
+
+                MpsBackendLauncher(objects)
+                    .builder()
+                    .withJavaLauncher(javaLauncher)
+                    .withMpsHome(mpsHomeDir)
+                    .withTemporaryDirectory(temporaryDir)
+                    .configure(this)
+            }
+        }
+    }
+}
+
+private fun readSolutionName(descriptor: File): String {
+    if (!descriptor.isFile) {
+        throw GradleException("Build solution descriptor $descriptor does not exist.")
+    }
+    val factory =
+        DocumentBuilderFactory.newInstance().apply {
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+    val root = factory.newDocumentBuilder().parse(descriptor).documentElement
+    val name = root.getAttribute("name")
+    val error =
+        when {
+            root.tagName != "solution" -> "$descriptor is not a solution descriptor (root element <${root.tagName}>)."
+            name.isBlank() -> "Solution descriptor $descriptor has no name attribute."
+            else -> null
+        }
+    if (error != null) throw GradleException(error)
+    return name
 }
 
 /**

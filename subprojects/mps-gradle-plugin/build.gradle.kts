@@ -28,7 +28,7 @@ dependencies {
     implementation(project(":mps-platform-cache"))
     implementation(project(":jbr-toolchain"))
     implementation(libs.mps.launcher)
-    bundled(project(":mps-model-parser"))
+    bundled(project(":mps-module-deps"))
     bundled(project(":mps-product-info-parser"))
 
     // mbeddr plugin is an optional dependency, used only when the user opts in by applying it.
@@ -43,6 +43,7 @@ dependencies {
         )
     )
     "workerCompileOnly"(libs.mps.project.loader) { isTransitive = false }
+    "workerCompileOnly"(project(":mps-module-deps"))
     "workerCompileOnly"(protocol.output)
     compileOnly(protocol.output)
 
@@ -85,6 +86,7 @@ val generateWorkerProperties by
     tasks.registering(WriteProperties::class) {
         destinationFile = workerPropertiesDirectory.map { it.file("com/specificlanguages/mps/worker.properties") }
         property("projectLoader", libs.mps.project.loader.map { "${it.module}:${it.version}" })
+        property("executeGenerators", libs.mps.execute.generators.map { "${it.module}:${it.version}" })
     }
 
 sourceSets.main {

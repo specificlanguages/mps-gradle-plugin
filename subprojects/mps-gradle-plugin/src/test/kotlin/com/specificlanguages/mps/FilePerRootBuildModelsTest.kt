@@ -15,7 +15,7 @@ import org.junit.jupiter.api.io.TempDir
 class FilePerRootBuildModelsTest {
 
     @Test
-    fun `derives MPS builds from file-per-root build models and invalidates Configuration Cache on header or root changes`(
+    fun `derives MPS builds from file-per-root build solution deps and invalidates Configuration Cache on deps changes`(
         @TempDir projectDir: File
     ) {
         projectDir.resolve(".mps").mkdirs()
@@ -23,26 +23,26 @@ class FilePerRootBuildModelsTest {
         writeSolutionDescriptor(buildSol, "build")
         val modelDir = buildSol.parentFile.resolve("models/build").apply { mkdirs() }
         val modelId = "r:77770000-0000-0000-0000-000000000001"
-        filePerRootBuildModelXml(
-                modelName = "build",
-                modelId = modelId,
-                mpsBuildProjects =
-                    listOf(
-                        BuildModelXml.MpsBuildProject(
-                            id = "pMain",
-                            name = "main.build",
-                            antBuildScript = "main.xml",
-                        ),
-                        BuildModelXml.MpsBuildProject(
-                            id = "pTests",
-                            name = "tests.build",
-                            antBuildScript = "tests.xml",
-                            moduleTestsPlugin = true,
-                            dependencies = listOf(BuildModelXml.Dependency.SameModel("pMain")),
-                        ),
-                    ),
+        val initialProjects =
+            listOf(
+                BuildModelXml.MpsBuildProject(
+                    id = "pMain",
+                    name = "main.build",
+                    antBuildScript = "main.xml",
+                ),
+                BuildModelXml.MpsBuildProject(
+                    id = "pTests",
+                    name = "tests.build",
+                    antBuildScript = "tests.xml",
+                    moduleTestsPlugin = true,
+                    dependencies = listOf(BuildModelXml.Dependency.SameModel("pMain")),
+                ),
             )
-            .forEach { (name, content) -> modelDir.resolve(name).writeText(content) }
+        writeSolutionDeps(buildSol, "build", modelId = modelId, projects = initialProjects)
+        filePerRootBuildModelXml(modelName = "build", modelId = modelId, mpsBuildProjects = initialProjects).forEach {
+            (name, content) ->
+            modelDir.resolve(name).writeText(content)
+        }
 
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "fpr-cc-test"""")
         projectDir
@@ -55,7 +55,10 @@ class FilePerRootBuildModelsTest {
                     `java-base`
                     id("com.specificlanguages.mps")
                 }
-                dependencies { mpsMakeWorker(files()) }
+                dependencies {
+                    mpsMakeWorker(files())
+                    executeGenerators(files())
+                }
                 mps {
                     mpsHome = layout.projectDirectory.dir("fake-mps")
                     javaLauncher = javaToolchains.launcherFor { }
@@ -85,37 +88,25 @@ class FilePerRootBuildModelsTest {
         runner(projectDir, *args).build()
         assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
 
+        // Editing raw .model / .mpsr files does not invalidate CC; updating build.msd.deps.json does.
         modelDir.resolve(".model").appendText("\n")
-        val afterHeaderEdit = runner(projectDir, *args).build()
-        assertThat(afterHeaderEdit.output, containsString(".model' has changed"))
-        assertThat(afterHeaderEdit.output, not(containsString("Reusing configuration cache.")))
+        assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
 
-        modelDir.resolve("main.build.mpsr").appendText("\n")
-        val afterRootEdit = runner(projectDir, *args).build()
-        assertThat(afterRootEdit.output, containsString("main.build.mpsr' has changed"))
-        assertThat(afterRootEdit.output, not(containsString("Reusing configuration cache.")))
+        val extraProject = BuildModelXml.MpsBuildProject(id = "pExtra", name = "extra")
+        writeSolutionDeps(buildSol, "build", modelId = modelId, projects = initialProjects + extraProject)
+        val afterProjectAdded = runner(projectDir, *args).build()
+        assertThat(afterProjectAdded.output, containsString("build.msd.deps.json' has changed"))
+        assertThat(afterProjectAdded.output, not(containsString("Reusing configuration cache.")))
+        assertThat(afterProjectAdded.output.lines(), hasItem(":generateExtra SKIPPED"))
 
-        val extraRoot = modelDir.resolve("extra.mpsr")
-        extraRoot.writeText(
-            filePerRootBuildModelXml(
-                    modelName = "build",
-                    modelId = modelId,
-                    mpsBuildProjects = listOf(BuildModelXml.MpsBuildProject(id = "pExtra", name = "extra")),
-                )
-                .getValue("extra.mpsr")
-        )
-        val afterRootAdded = runner(projectDir, *args).build()
-        assertThat(afterRootAdded.output, not(containsString("Reusing configuration cache.")))
-        assertThat(afterRootAdded.output.lines(), hasItem(":generateExtra SKIPPED"))
-
-        extraRoot.delete()
-        val afterRootDeleted = runner(projectDir, *args).build()
-        assertThat(afterRootDeleted.output, not(containsString("Reusing configuration cache.")))
-        assertThat(afterRootDeleted.output.lines(), not(hasItem(":generateExtra SKIPPED")))
+        writeSolutionDeps(buildSol, "build", modelId = modelId, projects = initialProjects)
+        val afterProjectRemoved = runner(projectDir, *args).build()
+        assertThat(afterProjectRemoved.output, not(containsString("Reusing configuration cache.")))
+        assertThat(afterProjectRemoved.output.lines(), not(hasItem(":generateExtra SKIPPED")))
     }
 
     @Test
-    fun `non-opted-in Gradle project with file-per-root build model builds and resolves from downstream Gradle project`(
+    fun `non-opted-in Gradle project with file-per-root build model builds without deps files`(
         @TempDir projectDir: File
     ) {
         projectDir.resolve("settings.gradle.kts").writeText("""include("a", "b")""")
@@ -143,6 +134,7 @@ class FilePerRootBuildModelsTest {
 
                 plugins { id("com.specificlanguages.mps") }
 
+                dependencies { executeGenerators(files()) }
                 mps.mpsHome = layout.projectDirectory.dir("fake-mps")
 
                 mps.builds {
@@ -165,36 +157,16 @@ class FilePerRootBuildModelsTest {
 
                 plugins { id("com.specificlanguages.mps") }
 
-                mps.mpsHome = layout.projectDirectory.dir("fake-mps")
-
                 dependencies {
                     api(project(":b"))
+                    executeGenerators(files())
                 }
+                mps.mpsHome = layout.projectDirectory.dir("fake-mps")
 
                 mps.builds {
                     create<MainBuild>("main") {
                         buildSolutionDescriptor = file("a.msd")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
-                    }
-                }
-
-                tasks.register("resolveExported") {
-                    val exported = configurations["exportedMpsLibraries"].incoming.files
-                    val buildSolutions =
-                        configurations["mpsLibraries"].incoming.artifactView {
-                            componentFilter { it is ProjectComponentIdentifier }
-                            attributes.attribute(
-                                Attribute.of("com.specificlanguages.mps.contents", String::class.java),
-                                "build-solutions",
-                            )
-                        }.files
-                    val root = rootDir
-                    doLast {
-                        println("exported=" + exported.files.map { it.name }.sorted())
-                        println(
-                            "buildSolutions=" +
-                                buildSolutions.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted()
-                        )
                     }
                 }
                 """
@@ -207,10 +179,6 @@ class FilePerRootBuildModelsTest {
         val consumerBuildScriptsDryRun =
             runner(projectDir, ":a:generateBuildScripts", "--dry-run").build().output.lines()
         assertThat(consumerBuildScriptsDryRun, hasItem(":a:generateBuildScripts SKIPPED"))
-
-        val resolved = runner(projectDir, ":a:resolveExported", "-x", ":b:zip").build().output.lines()
-        assertThat(resolved, hasItem(containsString("exported=")))
-        assertThat(resolved, hasItem("buildSolutions=[b/b.msd, b/models]"))
     }
 
     private fun runner(projectDir: File, vararg arguments: String): GradleRunner =

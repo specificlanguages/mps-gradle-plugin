@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "language",
+      "id": "f3f42ddf-d692-4c29-90fb-7360196f01ab",
+      "name": "com.specificlanguages.json",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "classes_gen",
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "usedLanguages": [
+        "134c38d4-e3af-4d9e-b069-1c7df0a4005d",
+        "13744753-c81f-424a-9c1b-cf8943bf4e86",
+        "18bc6592-03a6-4e29-a83a-7ff23bde13ba",
+        "3ad5badc-1d9c-461c-b7b1-fa2fcd0a0ae7",
+        "3f4bc5f5-c6c1-4a28-8b10-c83066ffa4a1",
+        "5dae8159-ab99-46bb-a40d-0cee30ee7018",
+        "7866978e-a0f0-4cc7-81bc-4d213d9375e1",
+        "7a5dda62-9140-4668-ab76-d5ed1746f2b2",
+        "ad93155d-79b2-4759-b10c-55123e763903",
+        "aee9cad2-acd4-4608-aef2-0004f6a1cdbd",
+        "af65afd8-f0dd-4942-87d9-63a55f2a9db1",
+        "b3551702-269c-4f05-ba61-58060cef4292",
+        "b83431fe-5c8f-40bc-8a36-65e25f4dd253",
+        "c72da2b9-7cce-4447-8389-f407dc1158b7",
+        "e51810c5-7308-4642-bcb6-469e61b5dd18",
+        "ea3159bf-f48e-4720-bde2-86dba75f0d34"
+      ],
+      "importedDevKits": [
+        "00000000-0000-4000-0000-1de82b3a4936",
+        "00000000-0000-4000-0000-5604ebd4f22c",
+        "78434eb8-b0e5-444b-850d-e7c4ad2da9ab",
+        "fa73d85a-ac7f-447b-846c-fcdc41caa600",
+        "fbc25dd2-5da4-483a-8b19-70928e1b62d7"
+      ]
+    }
+  ]
+}

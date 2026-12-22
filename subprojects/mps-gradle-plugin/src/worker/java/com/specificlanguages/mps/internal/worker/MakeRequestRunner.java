@@ -20,6 +20,7 @@ import jetbrains.mps.messages.IMessage;
 import jetbrains.mps.messages.MessageKind;
 import jetbrains.mps.progress.EmptyProgressMonitor;
 import jetbrains.mps.project.AbstractModule;
+import jetbrains.mps.project.DevKit;
 import jetbrains.mps.project.Project;
 import jetbrains.mps.project.structure.modules.DevkitDescriptor;
 import jetbrains.mps.project.structure.modules.GeneratorDescriptor;
@@ -28,6 +29,8 @@ import jetbrains.mps.project.structure.modules.ModuleDescriptor;
 import jetbrains.mps.smodel.Language;
 import jetbrains.mps.smodel.MPSModuleRepository;
 import jetbrains.mps.smodel.ModelAccessHelper;
+import jetbrains.mps.smodel.SModelInternal;
+import jetbrains.mps.smodel.SModelStereotype;
 import jetbrains.mps.smodel.adapter.ids.SLanguageId;
 import jetbrains.mps.smodel.language.LanguageRegistry;
 import jetbrains.mps.smodel.resources.ModelsToResources;
@@ -39,6 +42,7 @@ import jetbrains.mps.vfs.IFileSystem;
 import jetbrains.mps.vfs.VFSManager;
 import org.jetbrains.mps.openapi.language.SLanguage;
 import org.jetbrains.mps.openapi.model.SModel;
+import org.jetbrains.mps.openapi.model.SModelReference;
 import org.jetbrains.mps.openapi.module.SDependency;
 import org.jetbrains.mps.openapi.module.SModule;
 import org.jetbrains.mps.openapi.module.SModuleId;
@@ -99,6 +103,11 @@ final class MakeRequestRunner {
         String missingRuntime = modelAccess.runReadAction(() -> findLanguageWithoutRuntime(modules));
         if (missingRuntime != null) {
             errors.add(missingRuntime);
+            return;
+        }
+        String missingDevKitOrPlan = modelAccess.runReadAction(() -> findMissingDevKitOrGenPlan(modules));
+        if (missingDevKitOrPlan != null) {
+            errors.add(missingDevKitOrPlan);
             return;
         }
 
@@ -278,6 +287,39 @@ final class MakeRequestRunner {
                 }
                 return "Module " + module.getModuleName() + " uses language " + language.getQualifiedName()
                         + ", which has no runtime: it is not compiled or not loaded for this task.";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds a devkit imported by a model to make that is not loaded in the repository, or whose associated generation
+     * plan model is not loaded. MPS's {@code GenPlanExtractor} otherwise silently skips an unloaded devkit and falls
+     * back to the default generation plan. Must run in a read action.
+     */
+    private @Nullable String findMissingDevKitOrGenPlan(List<SModule> modules) {
+        MPSModuleRepository repository = component(env, MPSModuleRepository.class);
+        for (SModule module : modules) {
+            for (SModel model : module.getModels()) {
+                if (SModelStereotype.isStubModel(model) || SModelStereotype.isDescriptorModel(model)) continue;
+                if (!(model instanceof SModelInternal internal)) continue;
+                for (SModuleReference devkitRef : internal.importedDevkits()) {
+                    SModule resolved = devkitRef.resolve(repository);
+                    if (resolved == null) {
+                        return "Module " + module.getModuleName() + " (model " + model.getName().getValue()
+                                + ") imports devkit " + devkitRef + ", which is not loaded for this task. "
+                                + "Run './gradlew updateModuleDeps' if module deps files are out of date.";
+                    }
+                    if (resolved instanceof DevKit devkit && devkit.getModuleDescriptor() != null) {
+                        SModelReference planRef = devkit.getModuleDescriptor().getAssociatedGenPlan();
+                        if (planRef != null && planRef.resolve(repository) == null) {
+                            return "Devkit " + devkit.getModuleName() + " (imported by " + module.getModuleName()
+                                    + ") references generation plan model " + planRef
+                                    + ", which is not loaded for this task. "
+                                    + "Run './gradlew updateModuleDeps' if module deps files are out of date.";
+                        }
+                    }
+                }
             }
         }
         return null;

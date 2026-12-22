@@ -8,17 +8,16 @@ import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configurePublication
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
-import com.specificlanguages.mps.internal.make.ModuleReader
-import com.specificlanguages.mps.internal.make.MpsBuildProjects
+import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.configureMakeTasks
 import com.specificlanguages.mps.internal.make.gradleFileReader
-import com.specificlanguages.mps.internal.make.gradleModelLanguageImportsReader
 import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
 import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
+import java.io.File
 import java.util.concurrent.Callable
 import javax.inject.Inject
 import org.gradle.api.DomainObjectCollection
@@ -32,10 +31,7 @@ import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.component.SoftwareComponentFactory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemOperations
-import org.gradle.api.file.ProjectLayout
-import org.gradle.api.logging.Logger
 import org.gradle.api.plugins.BasePlugin
-import org.gradle.api.plugins.ExtensionContainer
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskContainer
@@ -60,43 +56,34 @@ constructor(
             pluginManager.apply(JbrToolchainPlugin::class.java)
 
             val mpsConfiguration = registerMpsConfiguration(configurations)
-
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
-
             val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
-            val fileReader = gradleFileReader(providers, objects)
-            val moduleReader = ModuleReader(fileReader, gradleModelLanguageImportsReader(providers))
-            val mpsBuildProjects = MpsBuildProjects(fileReader, moduleReader)
+            val moduleDepsReader = ModuleDepsReader(gradleFileReader(providers, objects))
+            val discoveredMpsProjects = linkedSetOf<File>()
             val mpsBuilds = createMpsBuildsContainer(objects, tasks)
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             val mps =
                 registerMpsExtension(
-                    extensions,
-                    layout,
                     mpsConfiguration,
                     mpsPlatformCache,
                     mpsBuilds,
                     bundledDependencies,
                     makeModulesSeparatelyOptIn,
-                    mpsBuildProjects,
-                    logger,
+                    moduleDepsReader,
+                    discoveredMpsProjects,
                 )
 
             val libraries = registerMpsLibraries(mps)
-
             configureTaskDefaults(tasks, providers, mps)
-
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
             val makeTaskPlan =
                 projectMakeTaskPlan(
                     mpsBuilds,
                     mps.pathVariables,
                     providers,
-                    moduleReader,
-                    mpsBuildProjects,
+                    moduleDepsReader,
                     makeModulesSeparatelyOptIn,
                 )
-
             configureMbeddrIntegration(project, mps)
 
             val generateBuildScriptsTask =
@@ -106,6 +93,8 @@ constructor(
                     makeModulesSeparatelyOptIn,
                     libraries,
                     mpsDistribution(mps, mpsConfiguration, mpsPlatformCache),
+                    moduleDepsReader,
+                    discoveredMpsProjects,
                 )
             registerCleanMpsGeneratedTask(mpsBuilds, makeModulesSeparatelyOptIn, makeTaskPlan, fileSystemOperations)
             configurePublication(
@@ -116,7 +105,7 @@ constructor(
                 bundledDependencies,
                 softwareComponentFactory,
             )
-            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask)
+            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask, moduleDepsReader)
         }
     }
 
@@ -124,6 +113,7 @@ constructor(
         tasks: TaskContainer,
         mpsBuilds: DomainObjectCollection<MpsBuild>,
         generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+        moduleDepsReader: ModuleDepsReader,
     ) {
         tasks.register("generate") {
             group = LifecycleBasePlugin.BUILD_GROUP
@@ -134,7 +124,16 @@ constructor(
         }
 
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
-            dependsOn(Callable { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) })
+            dependsOn(
+                Callable {
+                    val assembleTasks = mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask)
+                    if (moduleDepsReader.missingDepsFiles.isNotEmpty()) {
+                        assembleTasks + generateBuildScriptsTask
+                    } else {
+                        assembleTasks
+                    }
+                }
+            )
         }
 
         val test =
@@ -142,7 +141,16 @@ constructor(
                 group = LifecycleBasePlugin.VERIFICATION_GROUP
                 description = "Runs 'check' tasks of all MPS test builds."
 
-                dependsOn(Callable { mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask) })
+                dependsOn(
+                    Callable {
+                        val testTasks = mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask)
+                        if (moduleDepsReader.missingDepsFiles.isNotEmpty()) {
+                            testTasks + generateBuildScriptsTask
+                        } else {
+                            testTasks
+                        }
+                    }
+                )
             }
 
         tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn(test) }
@@ -156,10 +164,6 @@ constructor(
             isCanBeConsumed = false
         }
 
-    /**
-     * The files that identify the MPS distribution in `mps.mpsHome`: the archive that the platform cache extracted it
-     * from, or the `lib`, `plugins` and `languages` directories of an MPS home that the build sets.
-     */
     private fun Project.mpsDistribution(
         mps: MpsExtension,
         mpsConfiguration: Provider<out Configuration>,
@@ -176,16 +180,14 @@ constructor(
             }
         )
 
-    private fun registerMpsExtension(
-        extensions: ExtensionContainer,
-        layout: ProjectLayout,
+    private fun Project.registerMpsExtension(
         mpsConfiguration: Provider<out Configuration>,
         mpsPlatformCache: MpsPlatformCache,
         mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
         bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
         makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
-        mpsBuildProjects: MpsBuildProjects,
-        logger: Logger,
+        moduleDepsReader: ModuleDepsReader,
+        discoveredMpsProjects: MutableSet<File>,
     ): MpsExtension =
         extensions
             .create(
@@ -196,7 +198,8 @@ constructor(
                 bundledDependencies,
                 makeModulesSeparatelyOptIn,
                 layout,
-                mpsBuildProjects,
+                moduleDepsReader,
+                discoveredMpsProjects,
                 logger,
             )
             .apply {
@@ -207,11 +210,6 @@ constructor(
                     mpsHome.dir("lib/ant/lib").map {
                         it.asFileTree.matching {
                             include("*.jar")
-                            // ant-mps.jar contains MpsLoadTask which depends on JDOM which is not found among the Ant
-                            // libraries. If the jar is left on the classpath, Ant loads MpsLoadTask from its own
-                            // classloader
-                            // and does not use the classpath specified in the <taskdef> in the build script, leading to
-                            // a NoClassDefFoundError.
                             exclude("ant-mps.jar")
                         }
                     }

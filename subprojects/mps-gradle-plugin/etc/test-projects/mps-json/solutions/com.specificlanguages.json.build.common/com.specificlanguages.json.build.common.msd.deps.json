@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "solution",
+      "id": "d647aee6-ce95-490c-93dc-d75fe0d8098f",
+      "name": "com.specificlanguages.json.build.common",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "classes_gen",
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "usedLanguages": [
+        "798100da-4f0a-421a-b991-71f8c50ce5d2"
+      ],
+      "buildProjects": [
+        {
+          "nodeRef": "r:5bc7c361-633b-48bc-9e4e-dc36f6958a9f/6173423757117760126",
+          "name": "com.specificlanguages.json.common",
+          "antBuildScript": "../../build-common.xml"
+        }
+      ]
+    }
+  ]
+}

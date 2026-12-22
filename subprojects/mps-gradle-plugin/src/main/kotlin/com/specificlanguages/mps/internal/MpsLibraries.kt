@@ -2,7 +2,7 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MpsExtension
-import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.deps.ModuleId
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import org.gradle.api.NamedDomainObjectProvider

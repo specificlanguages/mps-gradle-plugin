@@ -1,12 +1,10 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.modelparser.Generator
-import com.specificlanguages.mps.modelparser.ModuleDescriptor
-import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.deps.GeneratorDeps
+import com.specificlanguages.mps.deps.ModuleDeps
+import com.specificlanguages.mps.deps.ModuleId
 import java.io.File
-import org.gradle.api.GradleException
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -111,7 +109,7 @@ class ModuleGraphTest {
         val reached = reader().reachableGraph(generator, descriptors)
         assertEquals(
             ids("lang", "lang-generator", "shared-target", "only-target", "shared-design", "only-design"),
-            reached.modules.map { it.id() }.toSet(),
+            reached.modules.map { it.id }.toSet(),
         )
     }
 
@@ -123,8 +121,8 @@ class ModuleGraphTest {
                 "user",
                 scopedDependencies =
                     mapOf(
-                        ModuleDescriptor.SCOPE_DEFAULT to listOf("explicit-default"),
-                        ModuleDescriptor.SCOPE_EXTENDS to listOf("extended"),
+                        ModuleDeps.SCOPE_DEFAULT to listOf("explicit-default"),
+                        "extend" to listOf("extended"),
                         "custom" to listOf("custom"),
                     ),
             )
@@ -386,7 +384,7 @@ class ModuleGraphTest {
     fun `leaves out descriptors that do not exist`() {
         val missing = dir.resolve("missing/missing.msd")
 
-        assertEquals(emptyList<ModuleDescriptor>(), reader().modules(listOf(missing)))
+        assertEquals(emptyList<LoadedModule>(), reader().modules(listOf(missing)))
     }
 
     @Test
@@ -448,59 +446,6 @@ class ModuleGraphTest {
                 ),
             MakeOrder(graph).reachableFrom(ids("1")),
         )
-    }
-
-    @Test
-    fun `the languages of models in the file-per-root persistence count`() {
-        val user = modules.solution("user", "1")
-        dir.resolve("user/models/user.main/.model").apply {
-            parentFile.mkdirs()
-            writeText(
-                """
-                <model ref="r:user.main(user.main)" content="header">
-                  <persistence version="9" />
-                  <attribute name="content" value="header" />
-                  <languages><devkit ref="kit(kit)" /></languages>
-                </model>
-                """
-                    .trimIndent()
-            )
-        }
-        val kit = modules.devkit("kit", "kit")
-        val graph = graph(user, kit)
-
-        assertEquals(listOf(kit), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
-    }
-
-    @Test
-    fun `a file-per-root model directly at a model root counts`() {
-        val user = modules.solution("user", "1")
-        dir.resolve("user/models/.model").apply {
-            parentFile.mkdirs()
-            writeText(
-                """
-                <model ref="r:user.main(user.main)" content="header">
-                  <persistence version="9" />
-                  <languages><devkit ref="kit(kit)" /></languages>
-                </model>
-                """
-                    .trimIndent()
-            )
-        }
-        val kit = modules.devkit("kit", "kit")
-        val graph = graph(user, kit)
-
-        assertEquals(listOf(kit), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
-    }
-
-    @Test
-    fun `binary models fail`() {
-        val user = modules.solution("user", "1")
-        val binary = dir.resolve("user/models/user.main.mpb")
-        binary.parentFile.mkdirs()
-        binary.writeText("")
-        val failure = assertThrows(GradleException::class.java) { graph(user) }
-        assertEquals("$binary is a model in binary persistence, which is not supported.", failure.message)
     }
 
     @Test
@@ -652,18 +597,18 @@ class ModuleGraphTest {
         assertEquals(emptyList<ModuleId>(), graph.usedDevKitsOf(ModuleId("missing")))
     }
 
-    /** A graph of the modules [descriptors] with the languages and devkits that their models use. */
+    /** A graph of the modules [descriptors] read from their sibling `.deps.json` files. */
     private fun graph(vararg descriptors: File): ModuleGraph {
         val reader = reader()
         return reader.graph(reader.modules(descriptors.toList()))
     }
 
-    private fun reader() = ModuleReader(readFromDisk, readModelLanguageImportsFromDisk)
+    private fun reader() = ModuleDepsReader(readFromDisk)
 
     private fun ModuleClosure.files() = files
 
     /** The IDs of the generators in the closure. */
-    private fun ModuleClosure.generators() = modules.filterIsInstance<Generator>().map { it.id() }
+    private fun ModuleClosure.generators() = modules.filter { it.deps is GeneratorDeps }.map { it.id }
 
     private fun ids(vararg ids: String) = ids.map(::ModuleId).toSet()
 }

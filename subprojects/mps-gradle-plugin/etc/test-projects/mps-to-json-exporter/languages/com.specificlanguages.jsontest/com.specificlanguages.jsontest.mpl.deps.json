@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "language",
+      "id": "c8036489-5139-41f2-af1c-e66872018a1b",
+      "name": "com.specificlanguages.jsontest",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "classes_gen",
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "dependencies": {
+        "default": [
+          "37ca9e63-a2a3-4038-b64b-816e865c36b1"
+        ]
+      },
+      "usedLanguages": [
+        "18bc6592-03a6-4e29-a83a-7ff23bde13ba",
+        "7866978e-a0f0-4cc7-81bc-4d213d9375e1",
+        "7a5dda62-9140-4668-ab76-d5ed1746f2b2",
+        "aee9cad2-acd4-4608-aef2-0004f6a1cdbd",
+        "c72da2b9-7cce-4447-8389-f407dc1158b7",
+        "d7706f63-9be2-479c-a3da-ae92af1e64d5",
+        "f3061a53-9226-4cc5-a443-f952ceaf5816"
+      ],
+      "importedDevKits": [
+        "00000000-0000-4000-0000-1de82b3a4936",
+        "78434eb8-b0e5-444b-850d-e7c4ad2da9ab",
+        "fbc25dd2-5da4-483a-8b19-70928e1b62d7"
+      ]
+    }
+  ]
+}

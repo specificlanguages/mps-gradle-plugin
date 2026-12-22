@@ -686,6 +686,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
     private fun writeBuildScript(dir: File, spec: SubprojectSpec, buildSolution: File, hasHelper: Boolean) {
         val deps = buildList {
             add("mpsMakeWorker(files(\"${FakeMps.workerJar.invariantSeparatorsPath}\"))")
+            if (!spec.optedIn) add("executeGenerators(files())")
             spec.api.forEach { add("api(project(\":$it\"))") }
             spec.embedded.forEach { add("embedded(project(\":$it\"))") }
         }
@@ -719,6 +720,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
             if (spec.optedIn) ""
             else
                 """
+                tasks.named("generateBuildScripts") { setActions(listOf(Action<Task> { didWork = true })) }
                 tasks.named("antGenerateMain") { setActions(emptyList()) }
                 tasks.named("assembleMain") {
                     val out = layout.buildDirectory.dir("artifacts/main")

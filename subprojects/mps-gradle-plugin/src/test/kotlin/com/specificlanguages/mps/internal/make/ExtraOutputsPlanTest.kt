@@ -1,7 +1,7 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.ExtraOutputRules
-import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.deps.ModuleId
 import java.io.File
 import org.gradle.api.GradleException
 import org.hamcrest.MatcherAssert.assertThat

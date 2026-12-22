@@ -2,9 +2,9 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
+import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import com.specificlanguages.mps.internal.make.ModuleVariantPlan
-import com.specificlanguages.mps.modelparser.ModuleId
 import java.io.File
 import java.util.HexFormat
 import java.util.concurrent.ConcurrentHashMap

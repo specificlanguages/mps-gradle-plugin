@@ -7,16 +7,18 @@ import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MakeTask
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.MpsExtension
+import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.isModuleDescriptor
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
-import com.specificlanguages.mps.modelparser.ModuleId
+import java.io.File
 import java.util.concurrent.Callable
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
+import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
-import org.gradle.api.Task
+import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.FileCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
@@ -29,13 +31,8 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
 
 /**
- * Registers the make tasks of the Gradle project: `generateBuildScripts`, which makes the build solutions of the MPS
- * builds and so generates the Ant build scripts that their Ant tasks run, and, once the Gradle project opts in with
- * [MpsExtension.makeModulesSeparately], the module cycle make tasks of the MPS builds, which `generate<Name>` then
- * depends on instead of `antGenerate<Name>`. The make tasks and their files come from [plan]. Every make task loads the
- * external [libraries] and uses the MPS of [mps], which [mpsDistribution] identifies.
- *
- * Returns the provider of the `generateBuildScripts` task.
+ * Registers the make tasks (`generateBuildScripts` and, when opted in, `make_<module>` tasks) and the module deps tasks
+ * (`updateModuleDeps` and `checkModuleDeps`).
  */
 internal fun Project.configureMakeTasks(
     plan: Provider<MakeTaskPlan>,
@@ -43,10 +40,24 @@ internal fun Project.configureMakeTasks(
     optIn: MakeModulesSeparatelyOptIn,
     libraries: MpsLibraries,
     mpsDistribution: FileCollection,
+    moduleDepsReader: ModuleDepsReader,
+    discoveredMpsProjects: Set<File>,
 ): TaskProvider<MakeBuildSolutions> {
-    configureMakeTaskDefaults(mps, libraries)
+    val workerConfiguration = registerWorkerConfiguration()
+    val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
+    configureMakeTaskDefaults(mps, libraries, workerConfiguration)
+    registerModuleDepsTasks(mps, libraries, workerConfiguration, discoveredMpsProjects)
     val externalViews = ExternalModuleViews(libraries)
-    val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mps.builds, optIn, libraries, plan, externalViews)
+    val generateBuildScriptsTask =
+        registerGenerateBuildScriptsTask(
+            mps.builds,
+            optIn,
+            libraries,
+            plan,
+            workerConfiguration,
+            executeGeneratorsConfiguration,
+            moduleDepsReader,
+        )
     configureModuleCycleMakeTasks(
         mps.builds,
         optIn,
@@ -55,11 +66,10 @@ internal fun Project.configureMakeTasks(
         generateBuildScriptsTask,
         mps.bundledDependencies,
         externalViews,
+        moduleDepsReader,
     )
     optIn.whenRequested {
         generateBuildScriptsTask.configure {
-            // Loaded as source modules from opted-in Gradle project dependencies, so their models are inputs too;
-            // non-opted-in Gradle project dependencies are loaded from their packaged artifacts directories instead.
             dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
         }
         tasks.withType(MakeTask::class.java).configureEach {
@@ -70,24 +80,31 @@ internal fun Project.configureMakeTasks(
     return generateBuildScriptsTask
 }
 
-private fun Project.configureMakeTaskDefaults(mps: MpsExtension, libraries: MpsLibraries) {
-    val mpsMakeWorkerConfiguration =
-        configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
-            isCanBeConsumed = false
-            isTransitive = false
+private fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Configuration> =
+    configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
+        isCanBeConsumed = false
+        isTransitive = false
 
-            defaultDependencies {
-                add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY))
-            }
-        }
+        defaultDependencies { add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY)) }
+    }
 
+private fun Project.registerExecuteGeneratorsConfiguration(): NamedDomainObjectProvider<Configuration> =
+    configurations.register(ConfigurationNames.EXECUTE_GENERATORS) {
+        isCanBeConsumed = false
+
+        defaultDependencies { add(project.dependencies.create(DEFAULT_EXECUTE_GENERATORS_DEPENDENCY)) }
+    }
+
+private fun Project.configureMakeTaskDefaults(
+    mps: MpsExtension,
+    libraries: MpsLibraries,
+    mpsMakeWorkerConfiguration: NamedDomainObjectProvider<Configuration>,
+) {
     val makeWorkerSlot = registerMakeWorkerSlot(project)
     tasks.withType(MakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
         usesService(makeWorkerSlot)
         mpsHome.set(mps.mpsHome)
-        // The external libraries directory is one artifact root, which the make worker searches recursively for
-        // modules.
         artifactRoots.from(libraries.externalLibrariesDirectory)
         pathVariables.set(mps.pathVariables)
         workerClasspath.from(workerCodeLocation(), mpsMakeWorkerConfiguration)
@@ -103,40 +120,57 @@ private fun Project.registerGenerateBuildScriptsTask(
     optIn: MakeModulesSeparatelyOptIn,
     libraries: MpsLibraries,
     plan: Provider<MakeTaskPlan>,
-    externalViews: ExternalModuleViews,
+    workerConfiguration: NamedDomainObjectProvider<Configuration>,
+    executeGeneratorsConfiguration: NamedDomainObjectProvider<Configuration>,
+    moduleDepsReader: ModuleDepsReader,
 ): TaskProvider<MakeBuildSolutions> {
     val generateBuildScriptsTask =
         tasks.register("generateBuildScripts", MakeBuildSolutions::class.java) {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
 
-            val otherProjects =
-                providers
-                    .provider {
-                        if (optIn.requested) libraries.optedInGradleProjectDependencyBuildSolutions
-                        else libraries.gradleProjectDependencyBuildSolutions
-                    }
-                    .flatMap { it }
-            dependsOn(libraries.setupTask, otherProjects)
+            dependsOn(libraries.setupTask)
+            useExecuteGenerators.convention(providers.provider { !optIn.requested })
+            generateBackendClasspath.from(
+                providers.provider { if (optIn.requested) emptyList<Any>() else listOf(executeGeneratorsConfiguration) }
+            )
+            workerClasspath.setFrom(
+                providers.provider {
+                    if (optIn.requested) listOf(workerCodeLocation(), workerConfiguration) else emptyList()
+                }
+            )
+            environment.putAll(providers.environmentVariablesPrefixedBy(""))
+            buildSolutionDescriptorsByProject.putAll(
+                providers.provider {
+                    mpsBuilds.groupBy({ it.mpsProjectDirectory.get() }, { it.buildSolutionDescriptor.get() })
+                }
+            )
+            missingDepsFiles.convention(
+                providers.provider {
+                    val planMissing = if (optIn.requested) plan.get().missingDepsFiles else emptyList()
+                    (moduleDepsReader.missingDepsFiles + planMissing).distinct()
+                }
+            )
+            outputs.upToDateWhen { missingDepsFiles.get().isEmpty() }
 
-            val buildSolutionPlan = plan.map { it.buildSolutionPlan }
-            val files = buildSolutionPlan.map { it.files }
-            moduleIds.set(buildSolutionPlan.map { it.moduleIds.map { id -> id.value() } })
-            modulesToLoad.from(
-                files.map { it.modulesToLoad },
-                otherProjects.zip(files) { other, buildSolutionFiles ->
-                    if (buildSolutionFiles.modulesToLoad.isEmpty()) emptyList() else other.filter(::isModuleDescriptor)
-                },
-                buildSolutionPlan.map { buildSolution ->
-                    if (optIn.requested) emptyList<Any>()
-                    else
-                        objects.fileCollection().from(buildSolution.externalModuleIds.map(externalViews::descriptorsOf))
-                },
+            // Opted-in properties stay empty in non-opted-in Gradle projects so they never read .deps.json files.
+            moduleIds.set(
+                providers.provider {
+                    if (optIn.requested) plan.get().buildSolutionPlan.moduleIds.map { it.value() } else emptyList()
+                }
+            )
+            externalModuleIds.convention(emptyList())
+            modulesToLoad.from(optedInModulesToLoad(optIn, plan, libraries))
+            outputDirectories.from(
+                providers.provider {
+                    if (optIn.requested) plan.get().buildSolutionPlan.files.outputDirectories else emptyList()
+                }
             )
             if (!optIn.requested) {
-                doNotTrackState("The Ant build scripts are declared only after mps.makeModulesSeparately()")
+                doNotTrackState(
+                    "Using execute-generators; Ant build scripts are tracked only after mps.makeModulesSeparately()"
+                )
             }
-            outputDirectories.from(files.map { it.outputDirectories })
         }
 
     mpsBuilds.configureEach {
@@ -146,11 +180,28 @@ private fun Project.registerGenerateBuildScriptsTask(
     return generateBuildScriptsTask
 }
 
-/**
- * Registers the module cycle make tasks of the MPS builds once the Gradle project opts in with
- * [MpsExtension.makeModulesSeparately], declares the Ant build scripts and source inputs of `generateBuildScripts`, and
- * makes `generate<Name>` depend on the make tasks instead of on `antGenerate<Name>`.
- */
+private fun Project.optedInModulesToLoad(
+    optIn: MakeModulesSeparatelyOptIn,
+    plan: Provider<MakeTaskPlan>,
+    libraries: MpsLibraries,
+): Provider<List<Any>> = providers.provider {
+    if (!optIn.requested) {
+        emptyList()
+    } else {
+        val files = plan.get().buildSolutionPlan.files
+        if (files.modulesToLoad.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(
+                files.modulesToLoad,
+                libraries.optedInGradleProjectDependencyBuildSolutions.map { other ->
+                    other.filter(::isModuleDescriptor)
+                },
+            )
+        }
+    }
+}
+
 private fun Project.configureModuleCycleMakeTasks(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     optIn: MakeModulesSeparatelyOptIn,
@@ -159,6 +210,7 @@ private fun Project.configureModuleCycleMakeTasks(
     generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
     bundledDependencies: Collection<BundledDependency>,
     externalViews: ExternalModuleViews,
+    moduleDepsReader: ModuleDepsReader,
 ) {
     var makeTasksByBuild = emptyMap<String, List<TaskProvider<MakeModuleCycle>>>()
     mpsBuilds.whenObjectAdded {
@@ -167,16 +219,25 @@ private fun Project.configureModuleCycleMakeTasks(
         }
     }
     optIn.whenRequested {
-        makeTasksByBuild =
-            registerMakeTasks(
-                tasks,
-                objects,
-                libraries,
-                plan.get(),
-                generateBuildScriptsTask,
-                bundledDependencies,
-                externalViews,
-            )
+        val resolvedPlan = plan.get()
+        val missing = (moduleDepsReader.missingDepsFiles + resolvedPlan.missingDepsFiles).distinct()
+        if (missing.isEmpty()) {
+            makeTasksByBuild =
+                registerMakeTasks(
+                    tasks,
+                    objects,
+                    libraries,
+                    resolvedPlan,
+                    generateBuildScriptsTask,
+                    bundledDependencies,
+                    externalViews,
+                )
+        } else {
+            generateBuildScriptsTask.configure {
+                useExecuteGenerators.set(false)
+                missingDepsFiles.set(missing)
+            }
+        }
     }
 
     mpsBuilds.configureEach {
@@ -185,7 +246,6 @@ private fun Project.configureModuleCycleMakeTasks(
             dependsOn(
                 Callable {
                     if (optIn.requested) {
-                        // The build solutions are made by generateBuildScripts.
                         makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask
                     } else {
                         listOf(build.antGenerateTask)
@@ -196,12 +256,6 @@ private fun Project.configureModuleCycleMakeTasks(
     }
 }
 
-/**
- * Registers one [MakeModuleCycle] for each module cycle make task of [plan] and returns them by build name, and
- * declares the Ant build scripts and source inputs of [generateBuildScriptsTask], the build solution make task of
- * [plan]. A make task runs after the tasks that resolve the [bundledDependencies] whose destination is in the directory
- * of a module that it makes or loads.
- */
 private fun registerMakeTasks(
     tasks: TaskContainer,
     objects: ObjectFactory,
@@ -216,6 +270,8 @@ private fun registerMakeTasks(
     val buildSolutionPlan = plan.buildSolutionPlan
     val buildSolutionFiles = buildSolutionPlan.files
     generateBuildScriptsTask.configure {
+        useExecuteGenerators.set(false)
+        dependsOn(libraries.optedInGradleProjectDependencyBuildSolutions)
         listedModuleDescriptors.from(buildSolutionFiles.listedModuleDescriptors)
         antBuildScripts.from(buildSolutionFiles.antBuildScripts)
         extraOutputPathsByModule.set(buildSolutionPlan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
@@ -223,34 +279,29 @@ private fun registerMakeTasks(
         wireExternalModules(buildSolutionPlan.externalModuleIds, externalViews, nonOptedInArtifacts)
     }
     val registered =
-        plan.moduleCyclePlans.map { plan ->
-            plan to
-                tasks.register(plan.gradleTaskName, MakeModuleCycle::class.java) {
+        plan.moduleCyclePlans.map { cyclePlan ->
+            cyclePlan to
+                tasks.register(cyclePlan.gradleTaskName, MakeModuleCycle::class.java) {
                     group = MODULE_CYCLE_MAKE_TASK_GROUP
-                    description = "Generates and compiles ${plan.moduleNames.joinToString()}."
+                    description = "Generates and compiles ${cyclePlan.moduleNames.joinToString()}."
 
-                    moduleIds.set(plan.moduleIds.map { it.value() })
-                    extraOutputPathsByModule.set(plan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
-                    modulesToLoad.from(plan.files.modulesToLoad)
-                    outputDirectories.from(plan.files.outputDirectories)
-                    declareInputs(plan.files, sources)
-                    wireExternalModules(plan.externalModuleIds, externalViews, nonOptedInArtifacts)
-                    generatorOptions.set(plan.generatorOptions)
-                    javaLevel.set(plan.javaLevel)
+                    moduleIds.set(cyclePlan.moduleIds.map { it.value() })
+                    extraOutputPathsByModule.set(cyclePlan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
+                    modulesToLoad.from(cyclePlan.files.modulesToLoad)
+                    outputDirectories.from(cyclePlan.files.outputDirectories)
+                    declareInputs(cyclePlan.files, sources)
+                    wireExternalModules(cyclePlan.externalModuleIds, externalViews, nonOptedInArtifacts)
+                    generatorOptions.set(cyclePlan.generatorOptions)
+                    javaLevel.set(cyclePlan.javaLevel)
 
-                    dependsOn(plan.predecessors)
-                    if (plan.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
-                    dependsOn(Callable { plan.bundledDependencyTasks(bundledDependencies) })
+                    dependsOn(cyclePlan.predecessors)
+                    if (cyclePlan.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
+                    dependsOn(Callable { cyclePlan.bundledDependencyTasks(bundledDependencies) })
                 }
         }
     return registered.groupBy({ it.first.mpsBuildName }, { it.second })
 }
 
-/**
- * Wires external modules in the generation closure of a make task: sets [MakeTask.externalModuleIds], loads opted-in
- * Gradle project dependency modules through [externalViews], and adds [nonOptedInArtifacts] to [MakeTask.artifactRoots]
- * when [externalIds] is non-empty.
- */
 private fun MakeTask.wireExternalModules(
     externalIds: List<ModuleId>,
     externalViews: ExternalModuleViews,
@@ -265,7 +316,6 @@ private fun MakeTask.wireExternalModules(
     }
 }
 
-/** Cached per-module artifact views of external modules, split into descriptors and everything else. */
 private class ExternalModuleViews(private val libraries: MpsLibraries) {
     private val descriptors = mutableMapOf<ModuleId, Provider<FileCollection>>()
     private val outputs = mutableMapOf<ModuleId, Provider<FileCollection>>()
@@ -283,14 +333,12 @@ private class ExternalModuleViews(private val libraries: MpsLibraries) {
         }
 }
 
-/** Declares the source inputs of [files] and the outputs of the modules that the make task loads. */
 private fun MakeTask.declareInputs(files: MakeTaskFiles, sources: SourceFileCollections) {
     moduleSources.from(files.moduleSources.map(sources::of))
     dependencySources.from(files.dependencySources.map(sources::of))
     dependencyOutputs.from(files.dependencyOutputs)
 }
 
-/** File collections of [ModuleSourceFiles], one per module, so that make tasks that use the same module share it. */
 private class SourceFileCollections(private val objects: ObjectFactory) {
     private val byModule = mutableMapOf<ModuleId, FileCollection>()
 
@@ -309,12 +357,6 @@ private class SourceFileCollections(private val objects: ObjectFactory) {
 /** Caps concurrent make tasks across the Gradle build to the resolved worker parallelism limit. */
 internal abstract class MakeWorkerSlot : BuildService<BuildServiceParameters.None>
 
-/**
- * Registers the build service that caps concurrent make tasks across the Gradle build. Tasks declare their use of it
- * with [usesService][Task.usesService] only: a project whose plugin classes come from another class loader than those
- * of the project that registered the service gets a provider of a service whose class differs from its own
- * [MakeWorkerSlot].
- */
 internal fun registerMakeWorkerSlot(project: Project): Provider<out BuildService<*>> {
     val resolved = resolveMaxParallelMakeTasks(project)
     return project.gradle.sharedServices.registerIfAbsent("mpsMakeWorkerSlot", MakeWorkerSlot::class.java) {

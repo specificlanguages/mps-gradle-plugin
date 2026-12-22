@@ -22,31 +22,55 @@ mps {
 tested with MPS 2025.1.6 and targets MPS 2026.1 and later. Call `makeModulesSeparately()` once, after all entries in
 [`MpsExtension.builds`](../reference/extension.md#mpsextension) are registered.
 
+## Checked-in module dependency files (`.deps.json`)
+
+To plan make tasks and track inputs accurately without downloading or starting MPS at configuration time, the plugin
+reads checked-in `<descriptor>.deps.json` files placed next to each module descriptor (`.mpl`, `.msd`, `.devkit`).
+
+Generate or refresh these files with `updateModuleDeps` (type
+[`ExtractModuleDeps`](../reference/tasks.md#extractmoduledeps)) and check them into Git:
+
+```shell
+./gradlew updateModuleDeps
+```
+
+When setting up a Gradle project for the first time, run `./gradlew updateModuleDeps` and commit the generated
+`.deps.json` files **before** switching `build.gradle.kts` to
+[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) or `makeModulesSeparately()` (so
+derived builds exist before any `builds.named(...)` or task customizations run).
+
+`updateModuleDeps` opens the Gradle project's MPS projects in a lightweight `EnvironmentKind.MPS` worker and uses MPS's
+own APIs to extract each module's descriptor dependencies, model language/devkit/engaged imports, devkit
+`<generation-plan>` dependencies (including included plans), facet output directories, and MPS build projects. Verify in
+CI that checked-in `.deps.json` files stay in sync with your MPS sources using:
+
+```shell
+./gradlew checkModuleDeps
+```
+
+If `.deps.json` files are missing (for example on a fresh opt-in), Gradle configuration still succeeds so
+`updateModuleDeps` can run, while lifecycle and make tasks fail at execution time pointing to the missing files.
+
 ## Requirements
 
-To plan make tasks and track inputs accurately without starting MPS at configuration time, the plugin parses build
-models, module descriptors, and model headers directly. Making modules separately therefore enforces a stricter MPS
-project layout than Ant.
+Making modules separately enforces a stricter MPS project layout than Ant. Configuration fails unless:
 
-Configuration fails unless:
-
-- models use `.mps` XML persistence (version 9) or file-per-root persistence, never binary persistence (`.mpb`);
 - each MPS build's `antBuildScript` matches an MPS build project in its build solution;
-- model roots are of type `default` or an MPS stub type (`java_classes`, `jdk`, `kotlin_common`, `java_source_stubs`);
 - each listed module is listed by one MPS build project only;
 - no two made modules write outputs into overlapping directories, and no model root or Java library overlaps an output
   directory.
 
-A listed module does not need to be a project module (listed in `.mps/modules.xml`).
+A listed module does not need to be a project module (listed in `.mps/modules.xml`), though `updateModuleDeps` extracts
+modules from the configured MPS projects (`ExtractModuleDeps.mpsProjectDirectories`).
 
 ## Make tasks and module cycles
 
 Generating modules in the wrong order breaks compilation, while re-reading every model body on every build would break
 Gradle's configuration cache.
 
-When `makeModulesSeparately()` runs at configuration time, the plugin reads the MPS build project of each MPS build, the
-module descriptors, and only the `<languages>` headers of every model (inside a Gradle `ValueSource`, so editing a model
-invalidates the configuration cache only if its used or engaged languages or imported devkits change).
+When `makeModulesSeparately()` runs at configuration time, the plugin reads the checked-in `<descriptor>.deps.json`
+files of the build solutions and their listed modules (so editing a model invalidates Gradle's configuration cache only
+when its `.deps.json` changes).
 
 From that graph, the plugin registers:
 
@@ -82,8 +106,9 @@ How a make task loads modules from a Gradle project dependency depends on whethe
   artifacts directories (built by its `assemble<Name>` tasks).
 
 Modules of external libraries are loaded from the external libraries directory. At execution time, every make task
-verifies that all required external module module IDs are present in the repository and fails naming any missing module.
-Gradle included builds (composite builds) are not supported for per-module variants in this version.
+verifies that all required external module IDs and directly imported devkits (along with their associated generation
+plan models) are present in the repository and fails naming any missing module or devkit. Gradle included builds
+(composite builds) are not supported for per-module variants in this version.
 
 ## Build caching and relocatability
 
@@ -192,8 +217,8 @@ mps {
 
 Passing `-PmakeModulesSeparately=false` returns the generate step of every MPS build to Ant (`generate<Name>` →
 `antGenerate<Name>`), omits per-module make tasks and per-module cross-project variants, and runs `generateBuildScripts`
-uncached. Note that `generateBuildScripts` still runs inside the make worker and reads module descriptors and model
-headers to find the modules needed to generate the Ant build scripts; `assemble<Name>` and `check<Name>` continue
-running through Ant as usual.
+uncached via `execute-generators`. If `buildsFromBuildSolutions(...)` is used, it still reads the build solution
+`.deps.json` files; manual `builds { ... }` declarations without `makeModulesSeparately()` require no `.deps.json` files
+at all. `assemble<Name>` and `check<Name>` continue running through Ant as usual.
 
 **Next:** [7. Publishing](07-publishing.md) covers layout prerequisites, Maven publication, and non-plugin consumers.

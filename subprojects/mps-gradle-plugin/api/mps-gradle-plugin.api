@@ -17,6 +17,22 @@ public abstract interface class com/specificlanguages/mps/ExtraOutputs {
 	public abstract fun module (Ljava/lang/String;Lorg/gradle/api/Action;)V
 }
 
+public abstract class com/specificlanguages/mps/ExtractModuleDeps : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getArtifactRoots ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getCheckOnly ()Lorg/gradle/api/provider/Property;
+	public abstract fun getJavaLauncher ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxHeapSize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMpsHome ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getMpsProjectDirectories ()Lorg/gradle/api/provider/ListProperty;
+	protected abstract fun getObjects ()Lorg/gradle/api/model/ObjectFactory;
+	public abstract fun getPathVariables ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getWorkerClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getWorkerDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	protected abstract fun getWorkerExecutor ()Lorg/gradle/workers/WorkerExecutor;
+	public final fun run ()V
+}
+
 public abstract class com/specificlanguages/mps/MainBuild : com/specificlanguages/mps/MpsBuild {
 	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun getAssembleTask ()Lorg/gradle/api/tasks/TaskProvider;
@@ -26,7 +42,13 @@ public abstract class com/specificlanguages/mps/MainBuild : com/specificlanguage
 public abstract class com/specificlanguages/mps/MakeBuildSolutions : com/specificlanguages/mps/MakeTask {
 	public fun <init> ()V
 	public abstract fun getAntBuildScripts ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getBuildSolutionDescriptorsByProject ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getEnvironment ()Lorg/gradle/api/provider/MapProperty;
+	protected abstract fun getExecOperations ()Lorg/gradle/process/ExecOperations;
+	public abstract fun getGenerateBackendClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getListedModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getMissingDepsFiles ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getUseExecuteGenerators ()Lorg/gradle/api/provider/Property;
 	public final fun make ()V
 }
 

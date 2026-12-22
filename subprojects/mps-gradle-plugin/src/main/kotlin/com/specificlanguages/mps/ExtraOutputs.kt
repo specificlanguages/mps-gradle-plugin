@@ -1,6 +1,6 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.deps.ModuleId
 import java.util.Locale
 import javax.inject.Inject
 import org.gradle.api.Action

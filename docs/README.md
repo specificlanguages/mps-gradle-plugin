@@ -22,8 +22,8 @@ Read in order to build a complete mental model:
    deriving builds from build solutions (experimental).
 4. [Dependencies](learn/04-dependencies.md) – modules in MPS, external libraries, bundled dependencies, Gradle project
    dependencies, and embedded dependencies.
-5. [The build lifecycle](learn/05-build-lifecycle.md) – `setup`, `generateBuildScripts` in the make worker,
-   generate/assemble/check tasks, path variables, and [`RunAnt`](reference/tasks.md#runant).
+5. [The build lifecycle](learn/05-build-lifecycle.md) – `setup`, `generateBuildScripts`, generate/assemble/check tasks,
+   path variables, and [`RunAnt`](reference/tasks.md#runant).
 6. [Making modules separately (experimental)](learn/06-making-modules-separately.md) – speeding up incremental and CI
    builds with cacheable, parallel per-module make tasks, cross-project per-module variants, extra outputs, and falling
    back to an Ant generate step.
@@ -59,7 +59,8 @@ Hand-written reference covering every public type, task, configuration, and Grad
 - [Tasks](reference/tasks.md) – [`RunAnt`](reference/tasks.md#runant), [`MakeTask`](reference/tasks.md#maketask),
   [`MakeBuildSolutions`](reference/tasks.md#makebuildsolutions),
   [`MakeModuleCycle`](reference/tasks.md#makemodulecycle),
-  [`MakeGeneratorOptions`](reference/tasks.md#makegeneratoroptions), registered tasks, and the task dependency graph.
+  [`MakeGeneratorOptions`](reference/tasks.md#makegeneratoroptions),
+  [`ExtractModuleDeps`](reference/tasks.md#extractmoduledeps), registered tasks, and the task dependency graph.
 - [Configurations, component, and Gradle properties](reference/configurations-and-properties.md) – configurations,
   `components["mps"]`, and Gradle properties.
 

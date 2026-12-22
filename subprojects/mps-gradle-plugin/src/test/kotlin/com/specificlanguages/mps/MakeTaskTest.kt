@@ -146,8 +146,36 @@ class MakeTaskTest {
             """
                     .trimIndent()
             )
+        val buildDepsFile = com.specificlanguages.mps.deps.ModuleDepsFile.depsFileFor(buildSolution.toPath())
+        val existingBuildSol =
+            com.specificlanguages.mps.deps.ModuleDepsJson.read(buildDepsFile).modules().single()
+                as com.specificlanguages.mps.deps.SolutionDeps
+        com.specificlanguages.mps.deps.ModuleDepsJson.write(
+            buildDepsFile,
+            com.specificlanguages.mps.deps.ModuleDepsFile.v1(
+                listOf(
+                    com.specificlanguages.mps.deps.SolutionDeps(
+                        existingBuildSol.name(),
+                        existingBuildSol.id(),
+                        existingBuildSol.made(),
+                        existingBuildSol.sources(),
+                        existingBuildSol.outputRoot(),
+                        existingBuildSol.outputs(),
+                        mapOf(
+                            com.specificlanguages.mps.deps.ModuleDeps.SCOPE_DEFAULT to
+                                listOf(com.specificlanguages.mps.deps.ModuleId(a.toString()))
+                        ),
+                        listOf(com.specificlanguages.mps.deps.ModuleId(l.toString())),
+                        existingBuildSol.importedDevKits(),
+                        existingBuildSol.engagedLanguages(),
+                        existingBuildSol.buildProjects(),
+                    )
+                )
+            ),
+        )
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
+        mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
         val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
@@ -222,6 +250,7 @@ class MakeTaskTest {
                 ZipFile(jar).use { inner -> inner.entries().asSequence().map { it.name }.toList() }
             }
         assertThat(languageJarEntries, hasItem("com/specificlanguages/json/editor/JsonArray_Editor.class"))
+        assertThat(languageJarEntries, not(hasItem(endsWith(".deps.json"))))
     }
 
     @Test
@@ -235,9 +264,9 @@ class MakeTaskTest {
         val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as MakeModuleCycle
         assertEquals(
             listOf(
+                language.resolve("classes_gen"),
                 language.resolve("source_gen"),
                 language.resolve("source_gen.caches"),
-                language.resolve("classes_gen"),
             ),
             makeTask.outputDirectories.files.toList(),
         )
@@ -266,9 +295,9 @@ class MakeTaskTest {
         )
         assertEquals(
             listOf(
+                buildSolution.resolve("classes_gen"),
                 buildSolution.resolve("source_gen"),
                 buildSolution.resolve("source_gen.caches"),
-                buildSolution.resolve("classes_gen"),
             ),
             generateBuildScripts.outputDirectories.files.toList(),
         )
@@ -351,6 +380,30 @@ class MakeTaskTest {
         // Mark extLib compile="ext" to confirm unmade published modules still get variants without outputs.
         val extDescriptor = workDir.resolve("solutions/extLib/extLib.msd")
         extDescriptor.writeText(extDescriptor.readText().replace("compile=\"mps\"", "compile=\"ext\""))
+        val extDepsFile = com.specificlanguages.mps.deps.ModuleDepsFile.depsFileFor(extDescriptor.toPath())
+        val existingExt =
+            com.specificlanguages.mps.deps.ModuleDepsJson.read(extDepsFile).modules().single()
+                as com.specificlanguages.mps.deps.SolutionDeps
+        com.specificlanguages.mps.deps.ModuleDepsJson.write(
+            extDepsFile,
+            com.specificlanguages.mps.deps.ModuleDepsFile.v1(
+                listOf(
+                    com.specificlanguages.mps.deps.SolutionDeps(
+                        existingExt.name(),
+                        existingExt.id(),
+                        false,
+                        existingExt.sources(),
+                        existingExt.outputRoot(),
+                        emptyList(),
+                        existingExt.dependencies(),
+                        existingExt.usedLanguages(),
+                        existingExt.importedDevKits(),
+                        existingExt.engagedLanguages(),
+                        existingExt.buildProjects(),
+                    )
+                )
+            ),
+        )
 
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)

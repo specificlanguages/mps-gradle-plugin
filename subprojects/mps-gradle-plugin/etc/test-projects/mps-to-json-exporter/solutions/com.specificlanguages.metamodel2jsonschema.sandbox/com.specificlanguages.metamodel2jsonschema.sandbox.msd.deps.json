@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "solution",
+      "id": "5a359244-562e-4ae8-9b5e-3383c22a3100",
+      "name": "com.specificlanguages.metamodel2jsonschema.sandbox",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "dependencies": {
+        "default": [
+          "1a98fe9b-4e07-467b-b9a4-0ac2718239fd",
+          "c8036489-5139-41f2-af1c-e66872018a1b",
+          "f3061a53-9226-4cc5-a443-f952ceaf5816",
+          "f81274ef-51e9-4fbc-9bcc-505d21a35248"
+        ]
+      },
+      "usedLanguages": [
+        "37ca9e63-a2a3-4038-b64b-816e865c36b1",
+        "7866978e-a0f0-4cc7-81bc-4d213d9375e1",
+        "c72bb5ed-7d2b-4e68-8d06-5f02045d0bcc",
+        "c8036489-5139-41f2-af1c-e66872018a1b"
+      ],
+      "engagedLanguages": [
+        "f3f42ddf-d692-4c29-90fb-7360196f01ab"
+      ]
+    }
+  ]
+}

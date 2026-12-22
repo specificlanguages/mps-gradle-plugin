@@ -7,11 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
-This major release unifies plugin configuration under a single `mps` extension (`MpsExtension`), moves
-`generateBuildScripts` into a long-lived MPS make worker, streamlines multi-project and transitive dependency handling
-(including the new `embedded` configuration), and adds experimental support for deriving MPS builds from build solutions
-(`mps.buildsFromBuildSolutions(...)`) and replacing the monolithic Ant generate step with cacheable, parallel per-module
-make tasks (`mps.makeModulesSeparately()`).
+This major release unifies plugin configuration under a single `mps` extension (`MpsExtension`), streamlines
+multi-project and transitive dependency handling (including the new `embedded` configuration), and adds experimental
+support for checked-in `<descriptor>.deps.json` module dependency files (`updateModuleDeps`, `checkModuleDeps`),
+deriving MPS builds from build solutions (`mps.buildsFromBuildSolutions(...)`), and replacing the monolithic Ant
+generate step with cacheable, parallel per-module make tasks (`mps.makeModulesSeparately()`), including devkit
+generation plans.
 
 For step-by-step upgrade instructions and a full before/after checklist, see
 [Migrate from 2.x to 3.0](../../docs/guides/migrate-from-2-to-3.md).
@@ -29,18 +30,22 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   directory paths as task inputs.
 - `generate`: lifecycle task depending on `generateBuildScripts` and `generate<Name>` of every MPS build (published and
   unpublished main builds, and test builds).
-- `mps.buildsFromBuildSolutions(...)` (experimental): reads MPS build models of the given build solution descriptors and
-  populates `mps.builds` with `MainBuild` and `TestBuild` entries, conventions (`mpsProjectDirectory`, `antBuildScript`,
-  `artifactsDirectory`), and `dependsOn` edges between MPS builds of the same Gradle project, leaving `mps.builds` open
-  for overrides and manual builds. See
+- `updateModuleDeps` and `checkModuleDeps` (`ExtractModuleDeps`, experimental): extract and verify checked-in per-module
+  `<descriptor>.deps.json` files using MPS's own APIs in `EnvironmentKind.MPS`, including devkit `<generation-plan>`
+  dependencies (plan modules, required languages, and required generators).
+- `mps.buildsFromBuildSolutions(...)` (experimental): reads checked-in `<descriptor>.deps.json` files of the given build
+  solution descriptors and populates `mps.builds` with `MainBuild` and `TestBuild` entries, conventions
+  (`mpsProjectDirectory`, `antBuildScript`, `artifactsDirectory`), and `dependsOn` edges between MPS builds of the same
+  Gradle project, leaving `mps.builds` open for overrides and manual builds. See
   [Deriving MPS builds from build solutions](../../docs/learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions).
-- `mps.makeModulesSeparately()` (experimental): replaces the Ant generate step of main and test builds with cacheable
-  per-module and per-cycle make tasks (`make_<module>`, `make_<module>_cycle`) in MPS make order (with separate tasks
-  for generators) and makes `generateBuildScripts` cacheable. Opted-in Gradle projects expose per-module variants (with
-  transitive forwarding across `api` and `embedded` Gradle project dependencies) so downstream make tasks load only
-  needed upstream modules without assembling upstream MPS builds, falling back to artifacts directories for
-  Ant-generated Gradle project dependencies. Make tasks verify required external module IDs at execution time. See
-  [Making modules separately](../../docs/learn/06-making-modules-separately.md).
+- `mps.makeModulesSeparately()` (experimental): reads checked-in `<descriptor>.deps.json` files to replace the Ant
+  generate step of main and test builds with cacheable per-module and per-cycle make tasks (`make_<module>`,
+  `make_<module>_cycle`) in MPS make order (with separate tasks for generators) and makes `generateBuildScripts`
+  cacheable in a long-lived MPS make worker. Opted-in Gradle projects expose per-module variants (with transitive
+  forwarding across `api` and `embedded` Gradle project dependencies) so downstream make tasks load only needed upstream
+  modules without assembling upstream MPS builds, falling back to artifacts directories for Ant-generated Gradle project
+  dependencies. Make tasks verify required external module IDs and directly imported devkit generation plans at
+  execution time. See [Making modules separately](../../docs/learn/06-making-modules-separately.md).
 - `mps.makeModulesSeparately { extraOutputs { ... } }` (`MakeModulesSeparatelyOptions`, `ExtraOutputs`,
   `ExtraOutputDirectories`, experimental) and `MakeTask.extraOutputPathsByModule`: declare extra output directories by
   language, devkit, or module for make tasks to delete before running, cache, forward across Gradle project
@@ -61,11 +66,11 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   `mps.bundledDependencies`, and renaming `mpsDefaults.mpsLibrariesDirectory` to `mps.externalLibrariesDirectory`.
 - **Breaking:** Renamed `MpsBuild.buildFile` to `antBuildScript` and `MpsBuild.buildArtifactsDirectory` to
   `artifactsDirectory`.
-- **Breaking:** `generateBuildScripts` makes build solutions in a long-lived MPS make worker instead of starting
-  `execute-generators` per MPS project. Build solutions of Gradle project dependencies are loaded from source without
-  building upstream projects first, and only the modules needed to generate the build solutions are loaded. Removed
-  `GenerateBuildScripts` and `executeGenerators`; added `mpsMakeWorker` to resolve `project-loader`. See
-  [Generating Ant build scripts](../../docs/learn/05-build-lifecycle.md#generating-ant-build-scripts).
+- **Breaking:** Replaced `GenerateBuildScripts` with `MakeBuildSolutions` (subclass of `MakeTask`). By default it
+  continues to run `execute-generators` (using the `executeGenerators` configuration) as in 2.x without requiring
+  `.deps.json` files; when `mps.makeModulesSeparately()` is enabled, it runs in the cacheable MPS make worker (using the
+  `mpsMakeWorker` configuration for `project-loader`), loading only the modules needed to generate the build solutions.
+  See [Generating Ant build scripts](../../docs/learn/05-build-lifecycle.md#generating-ant-build-scripts).
 - **Breaking:** `generate<Name>` is now a lifecycle task (`MpsBuild.generateTask` is `TaskProvider<Task>`). The Ant
   `generate` target runs in `antGenerate<Name>`, which `generate<Name>` depends on unless the Gradle project makes
   modules separately.

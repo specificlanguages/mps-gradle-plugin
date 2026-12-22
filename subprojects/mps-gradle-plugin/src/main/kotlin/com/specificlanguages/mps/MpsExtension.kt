@@ -1,6 +1,6 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.MpsBuildProjects
+import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.populateMpsBuildsFromBuildSolutions
 import java.io.File
 import javax.inject.Inject
@@ -51,9 +51,9 @@ interface MpsExtension {
     fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>)
 
     /**
-     * Reads the MPS build models of each given build solution descriptor (resolved as by `Project.files`) and populates
-     * [builds] with one [MpsBuild] per MPS build project root under its verbatim name: [TestBuild] when the MPS build
-     * project applies `jetbrains.mps.build.mps.tests`, otherwise [MainBuild].
+     * Reads checked-in `<descriptor>.deps.json` files of each given build solution descriptor (resolved as by
+     * `Project.files`) and populates [builds] with one [MpsBuild] per MPS build project root under its verbatim name:
+     * [TestBuild] when the MPS build project applies `jetbrains.mps.build.mps.tests`, otherwise [MainBuild].
      *
      * Must be called while [builds] is empty and before [makeModulesSeparately]. Leaves [builds] open so the derived
      * entries can be adjusted or additional builds created afterwards.
@@ -73,7 +73,7 @@ interface MpsExtension {
      * of the MPS build and on `generateBuildScripts`, which makes the build solutions.
      *
      * Call it after all [MpsBuild]s of the Gradle project have been created; afterwards no further MPS builds can be
-     * created. It reads the build models and module descriptors of the MPS builds when it is called.
+     * created. It reads checked-in `<descriptor>.deps.json` files of the MPS builds when it is called.
      */
     @Incubating fun makeModulesSeparately()
 
@@ -83,7 +83,7 @@ interface MpsExtension {
      * [MakeModulesSeparatelyOptions.extraOutputs] in [configure].
      *
      * Call it after all [MpsBuild]s of the Gradle project have been created; afterwards no further MPS builds can be
-     * created. It reads the build models and module descriptors of the MPS builds when it is called.
+     * created. It reads checked-in `<descriptor>.deps.json` files of the MPS builds when it is called.
      */
     @Incubating fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>)
 }
@@ -110,7 +110,8 @@ constructor(
     override val bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
     private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
     private val layout: ProjectLayout,
-    private val mpsBuildProjects: MpsBuildProjects,
+    private val moduleDepsReader: ModuleDepsReader,
+    private val discoveredMpsProjects: MutableSet<File>,
     private val logger: Logger,
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
@@ -123,7 +124,8 @@ constructor(
             makeModulesSeparatelyOptIn,
             descriptors,
             layout,
-            mpsBuildProjects,
+            moduleDepsReader,
+            discoveredMpsProjects,
             logger,
         )
 

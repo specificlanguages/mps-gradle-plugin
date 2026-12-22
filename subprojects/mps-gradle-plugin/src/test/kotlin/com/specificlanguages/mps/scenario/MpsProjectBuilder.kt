@@ -1,5 +1,17 @@
 package com.specificlanguages.mps.scenario
 
+import com.specificlanguages.mps.deps.BuildGeneratorOptionsDeps
+import com.specificlanguages.mps.deps.BuildProjectDeps
+import com.specificlanguages.mps.deps.LanguageDeps
+import com.specificlanguages.mps.deps.ListedModuleDeps
+import com.specificlanguages.mps.deps.ListedModuleKind
+import com.specificlanguages.mps.deps.ModuleDeps
+import com.specificlanguages.mps.deps.ModuleDepsFile
+import com.specificlanguages.mps.deps.ModuleDepsJson
+import com.specificlanguages.mps.deps.ModuleId
+import com.specificlanguages.mps.deps.NodeReference
+import com.specificlanguages.mps.deps.PathSpec
+import com.specificlanguages.mps.deps.SolutionDeps
 import java.io.File
 import java.util.UUID
 
@@ -78,14 +90,24 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
     override fun writeTo(projectDir: File, buildCache: File) {
         for (module in modules) {
             for (dependency in module.dependsOn) moduleDirectory(dependency)
-            projectDir.resolve(module.descriptor).write(descriptor(module))
+            val descFile = projectDir.resolve(module.descriptor)
+            descFile.write(descriptor(module))
+            ModuleDepsJson.write(
+                ModuleDepsFile.depsFileFor(descFile.toPath()),
+                ModuleDepsFile.v1(listOf(moduleDeps(module))),
+            )
             projectDir
                 .resolve("${module.directory}/models/${module.name}.m1.mps")
                 .write(modelXml("${module.name}.m1", module.usedLanguages))
         }
         val buildSolution = Module(BUILD_SOLUTION, Module.Kind.SOLUTION, emptyList())
         check(buildSolution.descriptor == BUILD_SOLUTION_DESCRIPTOR)
-        projectDir.resolve(buildSolution.descriptor).write(descriptor(buildSolution))
+        val buildDescFile = projectDir.resolve(buildSolution.descriptor)
+        buildDescFile.write(descriptor(buildSolution))
+        ModuleDepsJson.write(
+            ModuleDepsFile.depsFileFor(buildDescFile.toPath()),
+            ModuleDepsFile.v1(listOf(buildSolutionDeps(buildSolution))),
+        )
         projectDir.resolve("${buildSolution.directory}/models/$BUILD_SOLUTION.mps").write(buildModel())
         val projectModules = if (listsOnlyBuildSolution) listOf(buildSolution) else modules + buildSolution
         projectDir.resolve(".mps/modules.xml").write(moduleList(projectModules))
@@ -214,6 +236,103 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
             |</project>
             |"""
             .trimMargin()
+    }
+
+    private fun moduleDeps(module: Module): ModuleDeps {
+        val depIds = module.dependsOn.map { name -> ModuleId(modules.single { it.name == name }.uuid.toString()) }
+        val depsMap = if (depIds.isEmpty()) emptyMap() else mapOf(ModuleDeps.SCOPE_DEFAULT to depIds)
+        val usedLangIds =
+            module.usedLanguages.map { langName -> ModuleId(modules.single { it.name == langName }.uuid.toString()) }
+        val outputs = buildList {
+            add(PathSpec.Relative("source_gen"))
+            add(PathSpec.Relative("source_gen.caches"))
+            add(PathSpec.Relative("classes_gen"))
+            if (module.mpsBuildProject == MpsBuildProject.TESTS) {
+                add(PathSpec.Relative("test_gen"))
+                add(PathSpec.Relative("test_gen.caches"))
+            }
+        }
+        return when (module.kind) {
+            Module.Kind.SOLUTION ->
+                SolutionDeps(
+                    module.name,
+                    ModuleId(module.uuid.toString()),
+                    true,
+                    listOf(PathSpec.Relative("models")),
+                    PathSpec.Relative("source_gen"),
+                    outputs,
+                    depsMap,
+                    usedLangIds,
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                )
+            Module.Kind.LANGUAGE ->
+                LanguageDeps(
+                    module.name,
+                    ModuleId(module.uuid.toString()),
+                    true,
+                    listOf(PathSpec.Relative("models")),
+                    PathSpec.Relative("source_gen"),
+                    outputs,
+                    depsMap,
+                    usedLangIds,
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                )
+        }
+    }
+
+    private fun buildSolutionDeps(buildSolution: Module): SolutionDeps {
+        val modelId = "r:${UUID.nameUUIDFromBytes(BUILD_SOLUTION.toByteArray())}"
+        val buildProjects =
+            MpsBuildProject.entries.mapIndexed { idx, bp ->
+                val tests = bp == MpsBuildProject.TESTS
+                BuildProjectDeps(
+                    NodeReference(modelId, "bp-$idx"),
+                    bp.buildName,
+                    "../../${bp.antBuildScript}",
+                    tests,
+                    emptyList(),
+                    if (tests) BuildGeneratorOptionsDeps(true, TESTS_PARALLEL_THREADS, false, false, false) else null,
+                    TESTS_JAVA_LEVEL.takeIf { tests },
+                    emptyMap(),
+                    modules
+                        .filter { it.mpsBuildProject == bp }
+                        .map { module ->
+                            val kind =
+                                if (module.kind == Module.Kind.LANGUAGE) ListedModuleKind.LANGUAGE
+                                else ListedModuleKind.SOLUTION
+                            ListedModuleDeps(
+                                ModuleId(module.uuid.toString()),
+                                module.name,
+                                kind,
+                                PathSpec.Relative("../../${module.descriptor}"),
+                                emptyList(),
+                            )
+                        },
+                )
+            }
+        return SolutionDeps(
+            buildSolution.name,
+            ModuleId(buildSolution.uuid.toString()),
+            true,
+            listOf(PathSpec.Relative("models")),
+            PathSpec.Relative("source_gen"),
+            listOf(
+                PathSpec.Relative("source_gen"),
+                PathSpec.Relative("source_gen.caches"),
+                PathSpec.Relative("classes_gen"),
+            ),
+            emptyMap(),
+            emptyList(),
+            emptyList(),
+            emptyList(),
+            buildProjects,
+        )
     }
 
     /** The build model with the MPS build projects of [MpsBuildProject], which list the modules that belong to them. */

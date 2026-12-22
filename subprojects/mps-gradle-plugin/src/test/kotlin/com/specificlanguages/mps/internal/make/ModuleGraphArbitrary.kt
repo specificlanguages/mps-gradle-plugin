@@ -1,18 +1,17 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.modelparser.DevKit
-import com.specificlanguages.mps.modelparser.Generator
-import com.specificlanguages.mps.modelparser.Language
-import com.specificlanguages.mps.modelparser.ModelLanguageImports
-import com.specificlanguages.mps.modelparser.ModelModule
-import com.specificlanguages.mps.modelparser.ModuleDescriptor
-import com.specificlanguages.mps.modelparser.ModuleId
-import com.specificlanguages.mps.modelparser.Solution
+import com.specificlanguages.mps.deps.DevKitDeps
+import com.specificlanguages.mps.deps.GenerationPlanDeps
+import com.specificlanguages.mps.deps.GeneratorDeps
+import com.specificlanguages.mps.deps.LanguageDeps
+import com.specificlanguages.mps.deps.ModelModuleDeps
+import com.specificlanguages.mps.deps.ModuleDeps
+import com.specificlanguages.mps.deps.ModuleId
+import com.specificlanguages.mps.deps.SolutionDeps
 import io.kotest.property.Arb
 import io.kotest.property.Shrinker
 import io.kotest.property.arbitrary.arbitrary
 import java.nio.file.Path
-import java.util.TreeSet
 import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -35,7 +34,7 @@ private const val MAX_EDGE_COUNT = 3
 private const val DENSE_GRAPH_CHANCE = 0.35
 private const val SPARSE_EDGE_CHANCE = 0.25
 private const val DENSE_EDGE_CHANCE = 0.55
-private const val EXPLICIT_NONE_IMPORT_CHANCE = 0.15
+private const val GENPLAN_CHANCE = 0.25
 private const val EXTENDS_SCOPE_FACTOR = 0.6
 private const val CUSTOM_SCOPE_FACTOR = 0.35
 private const val OVERLAP_TARGET_CHANCE = 0.35
@@ -46,47 +45,42 @@ private val TWO_TIER_PREFIXES = listOf("a-", "b-")
 private val THREE_TIER_PREFIXES = listOf("a-", "b-", "c-")
 
 private val CUSTOM_SCOPES = listOf("custom", "extra-scope")
-private val NON_RUNTIME_SCOPES = setOf(ModuleDescriptor.SCOPE_DESIGN, ModuleDescriptor.SCOPE_GENERATE_INTO)
+private val NON_RUNTIME_SCOPES = setOf(ModuleDeps.SCOPE_DESIGN, ModuleDeps.SCOPE_GENERATE_INTO)
 
 private val SYNTHETIC_ROOT: Path = Path.of("/synthetic-mps").toAbsolutePath().normalize()
 
 /**
- * Generated inputs for a [ModuleGraph]: a valid set of **own modules** and their [ModelLanguageImports], together with
- * a helper to build the graph and a compact representation for Kotest counterexample reports.
+ * Generated inputs for a [ModuleGraph]: a valid set of **own modules** ([LoadedModule]s carrying their model imports
+ * and optional devkit generation plans), together with a helper to build the graph and a compact representation for
+ * Kotest counterexample reports.
  *
  * Every instance respects real MPS descriptor invariants:
  * - Each module has a unique **module ID**; external IDs are disjoint from own module IDs.
- * - A [Language] and its nested [Generator]s share the same `.mpl` descriptor file, and `language.generators()` matches
- *   the generators whose `sourceLanguage()` is that language.
- * - Every [ModelModule]'s `dependencies` is keyed by non-blank scope strings (`default`, `design`, `generate-into`,
+ * - A [LanguageDeps] and its nested [GeneratorDeps] share the same `.mpl` descriptor file, and `language.generators()`
+ *   matches the generators whose `sourceLanguage()` is that language.
+ * - Every [ModelModuleDeps]'s `dependencies` is keyed by non-blank scope strings (`default`, `design`, `generate-into`,
  *   `extends`, and occasional unknown custom scopes), and the same target **module ID** may appear under multiple
  *   scopes.
- * - [DevKit]s have no declared dependencies and no models (hence no [ModelLanguageImports]).
+ * - [DevKitDeps] have no declared dependencies and no models, and may optionally carry a [GenerationPlanDeps].
  */
 internal data class GeneratedModuleGraph(
-    val modules: List<ModuleDescriptor>,
-    val imports: Map<ModuleId, ModelLanguageImports>,
+    val modules: List<LoadedModule>,
     val externalIds: ExternalIdPool,
 ) {
-    fun toGraph(moduleOrder: List<ModuleDescriptor> = modules): ModuleGraph = ModuleGraph(moduleOrder, imports)
+    fun toGraph(moduleOrder: List<LoadedModule> = modules): ModuleGraph = ModuleGraph(moduleOrder)
 
-    fun moduleById(id: ModuleId): ModuleDescriptor = modules.first { it.id() == id }
+    fun moduleById(id: ModuleId): LoadedModule = modules.first { it.id == id }
 
     override fun toString(): String = buildString {
         append("GeneratedModuleGraph(modules=${modules.size}) {\n")
         for (module in modules) {
-            val label =
-                when (module) {
-                    is Language -> "language"
-                    is Generator -> "generator"
-                    is Solution -> "solution"
-                    is DevKit -> "devkit"
-                }
-            append("  $label ${module.id()}")
-            if (module is Generator) {
-                append(" [of ${module.sourceLanguage()}]")
+            val deps = module.deps
+            val label = deps.kind()
+            append("  $label ${module.id}")
+            if (deps is GeneratorDeps) {
+                append(" [of ${deps.sourceLanguage()}]")
             }
-            val details = moduleDetails(module)
+            val details = moduleDetails(deps)
             if (details.isNotEmpty()) {
                 append(": ")
                 append(details.joinToString(", "))
@@ -96,32 +90,35 @@ internal data class GeneratedModuleGraph(
         append('}')
     }
 
-    private fun moduleDetails(module: ModuleDescriptor): List<String> = buildList {
-        when (module) {
-            is ModelModule -> {
-                for ((scope, targets) in module.dependencies()) {
+    private fun moduleDetails(deps: ModuleDeps): List<String> = buildList {
+        when (deps) {
+            is ModelModuleDeps -> {
+                for ((scope, targets) in deps.dependencies()) {
                     addIfNotEmpty("deps[$scope]", targets)
                 }
-                when (module) {
-                    is Language -> {
-                        addIfNotEmpty("extends", module.extendedLanguages())
-                        addIfNotEmpty("runtimes", module.runtimes())
-                        addIfNotEmpty("generators", module.generators())
+                when (deps) {
+                    is LanguageDeps -> {
+                        addIfNotEmpty("extends", deps.extendedLanguages())
+                        addIfNotEmpty("runtimes", deps.runtimes())
+                        addIfNotEmpty("generators", deps.generators())
                     }
-                    is Generator -> addIfNotEmpty("extTemplates", module.externalTemplateGenerators())
-                    is Solution -> {}
+                    is GeneratorDeps -> addIfNotEmpty("extTemplates", deps.externalTemplateGenerators())
+                    is SolutionDeps -> {}
+                }
+                addIfNotEmpty("uses", deps.usedLanguages())
+                addIfNotEmpty("devKits", deps.importedDevKits())
+                addIfNotEmpty("engages", deps.engagedLanguages())
+            }
+            is DevKitDeps -> {
+                addIfNotEmpty("expLangs", deps.exportedLanguages())
+                addIfNotEmpty("expSols", deps.exportedSolutions())
+                addIfNotEmpty("extKits", deps.extendedDevKits())
+                deps.generationPlan()?.let { plan ->
+                    addIfNotEmpty("planMods", plan.planModules())
+                    addIfNotEmpty("planLangs", plan.requiredLanguages())
+                    addIfNotEmpty("planGens", plan.requiredGenerators())
                 }
             }
-            is DevKit -> {
-                addIfNotEmpty("expLangs", module.exportedLanguages())
-                addIfNotEmpty("expSols", module.exportedSolutions())
-                addIfNotEmpty("extKits", module.extendedDevKits())
-            }
-        }
-        imports[module.id()]?.let { modelImports ->
-            addIfNotEmpty("uses", modelImports.languages())
-            addIfNotEmpty("devKits", modelImports.devKits())
-            addIfNotEmpty("engages", modelImports.engagedLanguages())
         }
     }
 
@@ -144,19 +141,19 @@ internal data class ExternalIdPool(
 /** A generated [ModuleGraph] paired with a selection of root own modules. */
 internal data class GraphWithRoots(
     val graphData: GeneratedModuleGraph,
-    val roots: List<ModuleDescriptor>,
+    val roots: List<LoadedModule>,
 ) {
-    override fun toString(): String = "GraphWithRoots(roots=${roots.map { it.id() }})\n$graphData"
+    override fun toString(): String = "GraphWithRoots(roots=${roots.map { it.id }})\n$graphData"
 }
 
 /** A generated [ModuleGraph] paired with two independent root selections, for monotonicity and additivity checks. */
 internal data class GraphWithTwoRootSets(
     val graphData: GeneratedModuleGraph,
-    val firstRoots: List<ModuleDescriptor>,
-    val secondRoots: List<ModuleDescriptor>,
+    val firstRoots: List<LoadedModule>,
+    val secondRoots: List<LoadedModule>,
 ) {
     override fun toString(): String =
-        "GraphWithTwoRootSets(first=${firstRoots.map { it.id() }}, second=${secondRoots.map { it.id() }})\n$graphData"
+        "GraphWithTwoRootSets(first=${firstRoots.map { it.id }}, second=${secondRoots.map { it.id }})\n$graphData"
 }
 
 /**
@@ -164,35 +161,32 @@ internal data class GraphWithTwoRootSets(
  * most upstream, `tierCount - 1` = most downstream) with no references from upstream tiers into downstream tiers,
  * paired with root modules in the downstream tier (`tierCount - 1`).
  *
- * Each [Language] and its nested [Generator]s share a `.mpl` descriptor file and therefore always belong to the same
- * tier.
+ * Each [LanguageDeps] and its nested [GeneratorDeps] share a `.mpl` descriptor file and therefore always belong to the
+ * same tier.
  */
 internal data class PartitionedModuleGraph(
     val graphData: GeneratedModuleGraph,
     val tiers: Map<ModuleId, Int>,
     val tierCount: Int,
-    val roots: List<ModuleDescriptor>,
+    val roots: List<LoadedModule>,
 ) {
     fun combinedGraph(): ModuleGraph = graphData.toGraph()
 
     fun tierIds(tier: Int): Set<ModuleId> = tiers.filterValues { it == tier }.keys
 
-    fun tierModules(tier: Int): List<ModuleDescriptor> = graphData.modules.filter { tiers.getValue(it.id()) == tier }
+    fun tierModules(tier: Int): List<LoadedModule> = graphData.modules.filter { tiers.getValue(it.id) == tier }
 
-    fun tierGraph(tier: Int): ModuleGraph {
-        val ids = tierIds(tier)
-        return ModuleGraph(tierModules(tier), graphData.imports.filterKeys { it in ids })
-    }
+    fun tierGraph(tier: Int): ModuleGraph = ModuleGraph(tierModules(tier))
 
     fun subGraphUpTo(maxTier: Int): ModuleGraph {
         val ids = tiers.filterValues { it <= maxTier }.keys
-        return ModuleGraph(graphData.modules.filter { it.id() in ids }, graphData.imports.filterKeys { it in ids })
+        return ModuleGraph(graphData.modules.filter { it.id in ids })
     }
 
     override fun toString(): String = buildString {
-        append("PartitionedModuleGraph(tierCount=$tierCount, roots=${roots.map { it.id() }}) {\n")
+        append("PartitionedModuleGraph(tierCount=$tierCount, roots=${roots.map { it.id }}) {\n")
         for (tier in 0 until tierCount) {
-            append("  tier[$tier]=${tierModules(tier).map { it.id() }}\n")
+            append("  tier[$tier]=${tierModules(tier).map { it.id }}\n")
         }
         append("}\n")
         append(graphData)
@@ -201,9 +195,9 @@ internal data class PartitionedModuleGraph(
 
 /**
  * Kotest [Arb] generating random valid [GeneratedModuleGraph] instances covering solutions, languages (with 0–2 nested
- * generators sharing the `.mpl` file), devkits, external module IDs, scoped dependencies (`default`, `design`,
- * `generate-into`, `extends`, and occasional unknown custom scopes, including overlapping targets across scopes),
- * cycles, and [ModelLanguageImports].
+ * generators sharing the `.mpl` file), devkits (including optional generation plans), external module IDs, scoped
+ * dependencies (`default`, `design`, `generate-into`, `extends`, and occasional unknown custom scopes, including
+ * overlapping targets across scopes), cycles, and model imports.
  */
 internal fun arbModuleGraph(): Arb<GeneratedModuleGraph> =
     arbitrary(edgecases = moduleGraphEdgeCases(), shrinker = ModuleGraphShrinker) { rs ->
@@ -227,7 +221,7 @@ internal fun arbGraphWithTwoRootSets(): Arb<GraphWithTwoRootSets> =
 /**
  * Kotest [Arb] generating a random [PartitionedModuleGraph] split into upstream **Gradle project** `A` (tier 0) and
  * downstream **Gradle project** `B` (tier 1), with roots in `B`. When [solutionBoundaryOnly] is true, cross-project
- * references from `B` into `A` target only [Solution]s (while `A` itself still contains all module kinds).
+ * references from `B` into `A` target only solutions (while `A` itself still contains all module kinds).
  */
 internal fun arbTwoProjectSplit(solutionBoundaryOnly: Boolean = false): Arb<PartitionedModuleGraph> =
     arbitrary(edgecases = twoProjectEdgeCases(solutionBoundaryOnly), shrinker = PartitionedModuleGraphShrinker) { rs ->
@@ -264,7 +258,7 @@ internal fun arbThreeProjectChain(): Arb<PartitionedModuleGraph> =
  * Returns all declared dependencies of [module] under runtime scopes (every scope outside `design` and `generate-into`,
  * including `default`, `extends`, and unknown custom scopes).
  */
-internal fun runtimeDependenciesOf(module: ModelModule): List<ModuleId> = buildList {
+internal fun runtimeDependenciesOf(module: ModelModuleDeps): List<ModuleId> = buildList {
     for ((scope, ids) in module.dependencies()) {
         if (scope !in NON_RUNTIME_SCOPES) {
             addAll(ids)
@@ -275,28 +269,33 @@ internal fun runtimeDependenciesOf(module: ModelModule): List<ModuleId> = buildL
 /**
  * Direct module needs of [module] outside its `<dependencies>` entries: extended languages, a generator's source
  * language, source-language runtimes, and external template generators, a devkit's exported solutions and extended
- * devkits, and the devkits imported by [module]'s models.
+ * devkits, the devkits imported directly by [module]'s models, and the plan-owning modules of generation plans on those
+ * directly imported own devkits.
  */
 internal fun directNeedsOf(
-    module: ModuleDescriptor,
-    data: GeneratedModuleGraph,
+    module: LoadedModule,
     graph: ModuleGraph,
 ): List<ModuleId> = buildList {
-    when (module) {
-        is Language -> addAll(module.extendedLanguages())
-        is Generator -> {
-            val srcLang = module.sourceLanguage()
+    when (val deps = module.deps) {
+        is LanguageDeps -> addAll(deps.extendedLanguages())
+        is GeneratorDeps -> {
+            val srcLang = deps.sourceLanguage()
             add(srcLang)
-            (graph.module(srcLang) as? Language)?.let { addAll(it.runtimes()) }
-            addAll(module.externalTemplateGenerators())
+            (graph.module(srcLang)?.deps as? LanguageDeps)?.let { addAll(it.runtimes()) }
+            addAll(deps.externalTemplateGenerators())
         }
-        is Solution -> {}
-        is DevKit -> {
-            addAll(module.exportedSolutions())
-            addAll(module.extendedDevKits())
+        is SolutionDeps -> {}
+        is DevKitDeps -> {
+            addAll(deps.exportedSolutions())
+            addAll(deps.extendedDevKits())
         }
     }
-    addAll(data.imports[module.id()]?.devKits().orEmpty())
+    if (module.deps is ModelModuleDeps) {
+        for (dkId in module.deps.importedDevKits()) {
+            add(dkId)
+            (graph.module(dkId)?.deps as? DevKitDeps)?.generationPlan()?.let { addAll(it.planModules()) }
+        }
+    }
 }
 
 /** Builds a scope-keyed dependency map, omitting scopes with no targets. */
@@ -306,108 +305,197 @@ internal fun scopedDependencies(vararg entries: Pair<String, List<ModuleId>>): M
     }
 }
 
-/** Returns a copy of this [ModelModule] with [targets] appended to the dependencies of [scope]. */
-internal fun ModelModule.withAddedDependencies(scope: String, targets: List<ModuleId>): ModelModule {
-    if (targets.isEmpty()) return this
-    val updated = LinkedHashMap(dependencies())
-    updated[scope] = dependencies(scope) + targets
+/** Returns a copy of this [LoadedModule] with [targets] appended to the dependencies of [scope]. */
+internal fun LoadedModule.withAddedDependencies(scope: String, targets: List<ModuleId>): LoadedModule {
+    val deps = this.deps as? ModelModuleDeps
+    if (targets.isEmpty() || deps == null) return this
+    val updated = LinkedHashMap(deps.dependencies())
+    updated[scope] = deps.dependencies(scope) + targets
     return withDependencies(updated)
 }
 
-/** Returns a copy of this [ModelModule] with its scoped dependencies replaced. */
-internal fun ModelModule.withDependencies(dependencies: Map<String, List<ModuleId>>): ModelModule =
-    when (this) {
-        is Solution ->
-            Solution(
-                name(),
-                id(),
-                file(),
-                dependencies.filterValues { it.isNotEmpty() },
-                javaFacet(),
-                testsFacet(),
-                plainTextFacet(),
-                documentationFacet(),
-                modelRootDirectories(),
-                defaultModelRootDirectories(),
-                outputRoot(),
+/** Returns a copy of this [LoadedModule] with its scoped dependencies replaced. */
+internal fun LoadedModule.withDependencies(dependencies: Map<String, List<ModuleId>>): LoadedModule =
+    when (val d = deps) {
+        is SolutionDeps ->
+            copy(
+                deps =
+                    SolutionDeps(
+                        d.name(),
+                        d.id(),
+                        d.made(),
+                        d.sources(),
+                        d.outputRoot(),
+                        d.outputs(),
+                        dependencies.filterValues { it.isNotEmpty() },
+                        d.usedLanguages(),
+                        d.importedDevKits(),
+                        d.engagedLanguages(),
+                        d.buildProjects(),
+                    )
             )
-        is Language -> withEdges(dependencies = dependencies)
-        is Generator -> withEdges(dependencies = dependencies)
+        is LanguageDeps -> withLanguageEdges(dependencies = dependencies)
+        is GeneratorDeps -> withGeneratorEdges(dependencies = dependencies)
+        is DevKitDeps -> this
     }
 
-/** Returns a copy of this [Language] with selected descriptor edge fields replaced. */
-internal fun Language.withEdges(
-    dependencies: Map<String, List<ModuleId>> = dependencies(),
-    extendedLanguages: List<ModuleId> = extendedLanguages(),
-    runtimes: List<ModuleId> = runtimes(),
-    generators: List<ModuleId> = generators(),
-): Language =
-    Language(
-        name(),
-        id(),
-        file(),
-        dependencies.filterValues { it.isNotEmpty() },
-        extendedLanguages,
-        runtimes,
-        generators,
-        javaFacet(),
-        testsFacet(),
-        plainTextFacet(),
-        documentationFacet(),
-        modelRootDirectories(),
-        defaultModelRootDirectories(),
-        outputRoot(),
+/** Returns a copy of this [LoadedModule] with its model imports replaced. */
+internal fun LoadedModule.withImports(
+    usedLanguages: List<ModuleId> = (deps as? ModelModuleDeps)?.usedLanguages().orEmpty(),
+    importedDevKits: List<ModuleId> = (deps as? ModelModuleDeps)?.importedDevKits().orEmpty(),
+    engagedLanguages: List<ModuleId> = (deps as? ModelModuleDeps)?.engagedLanguages().orEmpty(),
+): LoadedModule =
+    when (val d = deps) {
+        is SolutionDeps ->
+            copy(
+                deps =
+                    SolutionDeps(
+                        d.name(),
+                        d.id(),
+                        d.made(),
+                        d.sources(),
+                        d.outputRoot(),
+                        d.outputs(),
+                        d.dependencies(),
+                        usedLanguages,
+                        importedDevKits,
+                        engagedLanguages,
+                        d.buildProjects(),
+                    )
+            )
+        is LanguageDeps ->
+            copy(
+                deps =
+                    LanguageDeps(
+                        d.name(),
+                        d.id(),
+                        d.made(),
+                        d.sources(),
+                        d.outputRoot(),
+                        d.outputs(),
+                        d.dependencies(),
+                        usedLanguages,
+                        importedDevKits,
+                        engagedLanguages,
+                        d.extendedLanguages(),
+                        d.runtimes(),
+                        d.generators(),
+                    )
+            )
+        is GeneratorDeps ->
+            copy(
+                deps =
+                    GeneratorDeps(
+                        d.name(),
+                        d.id(),
+                        d.sourceLanguage(),
+                        d.made(),
+                        d.sources(),
+                        d.outputRoot(),
+                        d.outputs(),
+                        d.dependencies(),
+                        usedLanguages,
+                        importedDevKits,
+                        engagedLanguages,
+                        d.externalTemplateGenerators(),
+                    )
+            )
+        is DevKitDeps -> this
+    }
+
+/** Returns a copy of this language [LoadedModule] with selected edge fields replaced. */
+internal fun LoadedModule.withLanguageEdges(
+    dependencies: Map<String, List<ModuleId>> = (deps as LanguageDeps).dependencies(),
+    extendedLanguages: List<ModuleId> = (deps as LanguageDeps).extendedLanguages(),
+    runtimes: List<ModuleId> = (deps as LanguageDeps).runtimes(),
+    generators: List<ModuleId> = (deps as LanguageDeps).generators(),
+): LoadedModule {
+    val d = deps as LanguageDeps
+    return copy(
+        deps =
+            LanguageDeps(
+                d.name(),
+                d.id(),
+                d.made(),
+                d.sources(),
+                d.outputRoot(),
+                d.outputs(),
+                dependencies.filterValues { it.isNotEmpty() },
+                d.usedLanguages(),
+                d.importedDevKits(),
+                d.engagedLanguages(),
+                extendedLanguages,
+                runtimes,
+                generators,
+            )
     )
+}
 
-/** Returns a copy of this [Generator] with selected descriptor edge fields replaced. */
-internal fun Generator.withEdges(
-    dependencies: Map<String, List<ModuleId>> = dependencies(),
-    externalTemplateGenerators: List<ModuleId> = externalTemplateGenerators(),
-): Generator =
-    Generator(
-        name(),
-        id(),
-        file(),
-        sourceLanguage(),
-        dependencies.filterValues { it.isNotEmpty() },
-        externalTemplateGenerators,
-        javaFacet(),
-        testsFacet(),
-        plainTextFacet(),
-        documentationFacet(),
-        modelRootDirectories(),
-        defaultModelRootDirectories(),
-        outputRoot(),
+/** Returns a copy of this generator [LoadedModule] with selected edge fields replaced. */
+internal fun LoadedModule.withGeneratorEdges(
+    dependencies: Map<String, List<ModuleId>> = (deps as GeneratorDeps).dependencies(),
+    externalTemplateGenerators: List<ModuleId> = (deps as GeneratorDeps).externalTemplateGenerators(),
+): LoadedModule {
+    val d = deps as GeneratorDeps
+    return copy(
+        deps =
+            GeneratorDeps(
+                d.name(),
+                d.id(),
+                d.sourceLanguage(),
+                d.made(),
+                d.sources(),
+                d.outputRoot(),
+                d.outputs(),
+                dependencies.filterValues { it.isNotEmpty() },
+                d.usedLanguages(),
+                d.importedDevKits(),
+                d.engagedLanguages(),
+                externalTemplateGenerators,
+            )
     )
+}
 
-/** Returns a copy of this [DevKit] with selected descriptor edge fields replaced. */
-internal fun DevKit.withEdges(
-    exportedLanguages: List<ModuleId> = exportedLanguages(),
-    exportedSolutions: List<ModuleId> = exportedSolutions(),
-    extendedDevKits: List<ModuleId> = extendedDevKits(),
-): DevKit = DevKit(name(), id(), file(), exportedLanguages, exportedSolutions, extendedDevKits)
+/** Returns a copy of this devkit [LoadedModule] with selected edge fields replaced. */
+internal fun LoadedModule.withDevKitEdges(
+    exportedLanguages: List<ModuleId> = (deps as DevKitDeps).exportedLanguages(),
+    exportedSolutions: List<ModuleId> = (deps as DevKitDeps).exportedSolutions(),
+    extendedDevKits: List<ModuleId> = (deps as DevKitDeps).extendedDevKits(),
+    generationPlan: GenerationPlanDeps? = (deps as DevKitDeps).generationPlan(),
+): LoadedModule {
+    val d = deps as DevKitDeps
+    return copy(
+        deps = DevKitDeps(d.name(), d.id(), exportedLanguages, exportedSolutions, extendedDevKits, generationPlan)
+    )
+}
 
-/** Creates a synthetic [Solution] with minimal facets and paths suitable for [ModuleGraph] queries. */
+/** Creates a synthetic solution [LoadedModule] with minimal paths suitable for [ModuleGraph] queries. */
 internal fun syntheticSolution(
     id: ModuleId,
     file: Path = syntheticSolutionFile(id),
     dependencies: Map<String, List<ModuleId>> = emptyMap(),
-): Solution =
-    Solution(
-        id.value(),
-        id,
+    usedLanguages: List<ModuleId> = emptyList(),
+    importedDevKits: List<ModuleId> = emptyList(),
+    engagedLanguages: List<ModuleId> = emptyList(),
+): LoadedModule =
+    LoadedModule(
         file,
-        dependencies.filterValues { it.isNotEmpty() },
-        null,
-        null,
-        null,
-        null,
-        emptyList(),
-        emptyList(),
-        null,
+        SolutionDeps(
+            id.value(),
+            id,
+            true,
+            emptyList(),
+            null,
+            emptyList(),
+            dependencies.filterValues { it.isNotEmpty() },
+            usedLanguages,
+            importedDevKits,
+            engagedLanguages,
+            emptyList(),
+        ),
     )
 
-/** Creates a synthetic [Language] with minimal facets and paths suitable for [ModuleGraph] queries. */
+/** Creates a synthetic language [LoadedModule] with minimal paths suitable for [ModuleGraph] queries. */
 internal fun syntheticLanguage(
     id: ModuleId,
     dependencies: Map<String, List<ModuleId>> = emptyMap(),
@@ -415,27 +503,32 @@ internal fun syntheticLanguage(
     runtimes: List<ModuleId> = emptyList(),
     generators: List<ModuleId> = emptyList(),
     file: Path = syntheticLanguageFile(id),
-): Language =
-    Language(
-        id.value(),
-        id,
+    usedLanguages: List<ModuleId> = emptyList(),
+    importedDevKits: List<ModuleId> = emptyList(),
+    engagedLanguages: List<ModuleId> = emptyList(),
+): LoadedModule =
+    LoadedModule(
         file,
-        dependencies.filterValues { it.isNotEmpty() },
-        extendedLanguages,
-        runtimes,
-        generators,
-        null,
-        null,
-        null,
-        null,
-        emptyList(),
-        emptyList(),
-        null,
+        LanguageDeps(
+            id.value(),
+            id,
+            true,
+            emptyList(),
+            null,
+            emptyList(),
+            dependencies.filterValues { it.isNotEmpty() },
+            usedLanguages,
+            importedDevKits,
+            engagedLanguages,
+            extendedLanguages,
+            runtimes,
+            generators,
+        ),
     )
 
 /**
- * Creates a synthetic [Generator] with minimal facets and paths suitable for [ModuleGraph] queries. By default, shares
- * the `.mpl` descriptor file of [sourceLanguage].
+ * Creates a synthetic generator [LoadedModule] with minimal paths suitable for [ModuleGraph] queries. By default,
+ * shares the `.mpl` descriptor file of [sourceLanguage].
  */
 internal fun syntheticGenerator(
     id: ModuleId,
@@ -443,31 +536,41 @@ internal fun syntheticGenerator(
     file: Path = syntheticLanguageFile(sourceLanguage),
     dependencies: Map<String, List<ModuleId>> = emptyMap(),
     externalTemplateGenerators: List<ModuleId> = emptyList(),
-): Generator =
-    Generator(
-        id.value(),
-        id,
+    usedLanguages: List<ModuleId> = emptyList(),
+    importedDevKits: List<ModuleId> = emptyList(),
+    engagedLanguages: List<ModuleId> = emptyList(),
+): LoadedModule =
+    LoadedModule(
         file,
-        sourceLanguage,
-        dependencies.filterValues { it.isNotEmpty() },
-        externalTemplateGenerators,
-        null,
-        null,
-        null,
-        null,
-        emptyList(),
-        emptyList(),
-        null,
+        GeneratorDeps(
+            id.value(),
+            id,
+            sourceLanguage,
+            true,
+            emptyList(),
+            null,
+            emptyList(),
+            dependencies.filterValues { it.isNotEmpty() },
+            usedLanguages,
+            importedDevKits,
+            engagedLanguages,
+            externalTemplateGenerators,
+        ),
     )
 
-/** Creates a synthetic [DevKit] suitable for [ModuleGraph] queries. */
+/** Creates a synthetic devkit [LoadedModule] suitable for [ModuleGraph] queries. */
 internal fun syntheticDevKit(
     id: ModuleId,
     file: Path = syntheticDevKitFile(id),
     exportedLanguages: List<ModuleId> = emptyList(),
     exportedSolutions: List<ModuleId> = emptyList(),
     extendedDevKits: List<ModuleId> = emptyList(),
-): DevKit = DevKit(id.value(), id, file, exportedLanguages, exportedSolutions, extendedDevKits)
+    generationPlan: GenerationPlanDeps? = null,
+): LoadedModule =
+    LoadedModule(
+        file,
+        DevKitDeps(id.value(), id, exportedLanguages, exportedSolutions, extendedDevKits, generationPlan),
+    )
 
 internal fun syntheticSolutionFile(id: ModuleId): Path =
     SYNTHETIC_ROOT.resolve("solutions/${id.value()}/${id.value()}.msd")
@@ -477,12 +580,6 @@ internal fun syntheticLanguageFile(id: ModuleId): Path =
 
 internal fun syntheticDevKitFile(id: ModuleId): Path =
     SYNTHETIC_ROOT.resolve("devkits/${id.value()}/${id.value()}.devkit")
-
-internal fun modelImports(
-    languages: Collection<ModuleId> = emptyList(),
-    devKits: Collection<ModuleId> = emptyList(),
-    engagedLanguages: Collection<ModuleId> = emptyList(),
-): ModelLanguageImports = ModelLanguageImports(TreeSet(languages), TreeSet(devKits), TreeSet(engagedLanguages))
 
 private fun externalPool(): ExternalIdPool =
     ExternalIdPool(
@@ -555,8 +652,7 @@ private fun appendTierModules(
     pools: TargetPools,
     edgeChance: Double,
     random: Random,
-    modules: MutableList<ModuleDescriptor>,
-    imports: MutableMap<ModuleId, ModelLanguageImports>,
+    modules: MutableList<LoadedModule>,
 ) {
     for (solId in ids.solutions) {
         val deps =
@@ -567,8 +663,15 @@ private fun appendTierModules(
                 edgeChance = edgeChance,
                 random = random,
             )
-        modules.add(syntheticSolution(solId, dependencies = deps))
-        putRandomImports(imports, solId, pools.languages, pools.devKits, edgeChance, random)
+        modules.add(
+            syntheticSolution(
+                solId,
+                dependencies = deps,
+                usedLanguages = pickEdges(pools.languages, edgeChance, random),
+                importedDevKits = pickEdges(pools.devKits, edgeChance, random),
+                engagedLanguages = pickEdges(pools.languages, edgeChance, random),
+            )
+        )
     }
 
     for (langId in ids.languages) {
@@ -588,9 +691,11 @@ private fun appendTierModules(
                 extendedLanguages = pickEdges(pools.languages, edgeChance, random),
                 runtimes = pickEdges(pools.runtimes, edgeChance, random),
                 generators = ownGenerators,
+                usedLanguages = pickEdges(pools.languages, edgeChance, random),
+                importedDevKits = pickEdges(pools.devKits, edgeChance, random),
+                engagedLanguages = pickEdges(pools.languages, edgeChance, random),
             )
         )
-        putRandomImports(imports, langId, pools.languages, pools.devKits, edgeChance, random)
 
         for (genId in ownGenerators) {
             val genDeps =
@@ -607,19 +712,35 @@ private fun appendTierModules(
                     sourceLanguage = langId,
                     dependencies = genDeps,
                     externalTemplateGenerators = pickEdges(pools.generators, edgeChance, random),
+                    usedLanguages = pickEdges(pools.languages, edgeChance, random),
+                    importedDevKits = pickEdges(pools.devKits, edgeChance, random),
+                    engagedLanguages = pickEdges(pools.languages, edgeChance, random),
                 )
             )
-            putRandomImports(imports, genId, pools.languages, pools.devKits, edgeChance, random)
         }
     }
 
     for (kitId in ids.devKits) {
+        val generationPlan =
+            if (random.nextDouble() < GENPLAN_CHANCE) {
+                val planModules = pickEdges(pools.solutions, edgeChance, random)
+                val reqLangs = pickEdges(pools.languages, edgeChance, random)
+                val reqGens = pickEdges(pools.generators, edgeChance, random)
+                if (planModules.isNotEmpty() || reqLangs.isNotEmpty() || reqGens.isNotEmpty()) {
+                    GenerationPlanDeps(planModules, reqLangs, reqGens)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
         modules.add(
             syntheticDevKit(
                 id = kitId,
                 exportedLanguages = pickEdges(pools.languages, edgeChance, random),
                 exportedSolutions = pickEdges(pools.solutions, edgeChance, random),
                 extendedDevKits = pickEdges(pools.devKits, edgeChance, random),
+                generationPlan = generationPlan,
             )
         )
     }
@@ -630,10 +751,9 @@ private fun generateModuleGraph(random: Random): GeneratedModuleGraph {
     val ids = allocateTierIds("", MAX_SOLUTIONS, MAX_LANGUAGES, MAX_DEVKITS, random)
     val pools = targetPoolsForTier(ids, emptyList(), external, solutionBoundaryOnly = false)
     val edgeChance = if (random.nextDouble() < DENSE_GRAPH_CHANCE) DENSE_EDGE_CHANCE else SPARSE_EDGE_CHANCE
-    val modules = mutableListOf<ModuleDescriptor>()
-    val imports = linkedMapOf<ModuleId, ModelLanguageImports>()
-    appendTierModules(ids, pools, edgeChance, random, modules, imports)
-    return GeneratedModuleGraph(modules, imports, external)
+    val modules = mutableListOf<LoadedModule>()
+    appendTierModules(ids, pools, edgeChance, random, modules)
+    return GeneratedModuleGraph(modules, external)
 }
 
 private fun generatePartitionedGraph(
@@ -648,8 +768,7 @@ private fun generatePartitionedGraph(
     val external = externalPool()
     val tierIds = prefixes.map { allocateTierIds(it, maxSolutions, maxLanguages, maxDevKits, random) }
     val edgeChance = if (random.nextDouble() < DENSE_GRAPH_CHANCE) DENSE_EDGE_CHANCE else SPARSE_EDGE_CHANCE
-    val modules = mutableListOf<ModuleDescriptor>()
-    val imports = linkedMapOf<ModuleId, ModelLanguageImports>()
+    val modules = mutableListOf<LoadedModule>()
     val tiers = linkedMapOf<ModuleId, Int>()
 
     for (tier in prefixes.indices) {
@@ -662,31 +781,13 @@ private fun generatePartitionedGraph(
                 tierIds.subList(0, tier)
             }
         val pools = targetPoolsForTier(ids, upstreamTiers, external, solutionBoundaryOnly)
-        appendTierModules(ids, pools, edgeChance, random, modules, imports)
+        appendTierModules(ids, pools, edgeChance, random, modules)
     }
 
-    val graphData = GeneratedModuleGraph(modules, imports, external)
+    val graphData = GeneratedModuleGraph(modules, external)
     val downstreamTier = prefixes.lastIndex
-    val downstreamModules = modules.filter { tiers.getValue(it.id()) == downstreamTier }
+    val downstreamModules = modules.filter { tiers.getValue(it.id) == downstreamTier }
     return PartitionedModuleGraph(graphData, tiers, prefixes.size, pickRoots(downstreamModules, random))
-}
-
-private fun putRandomImports(
-    imports: MutableMap<ModuleId, ModelLanguageImports>,
-    id: ModuleId,
-    languageTargets: List<ModuleId>,
-    devKitTargets: List<ModuleId>,
-    edgeChance: Double,
-    random: Random,
-) {
-    val used = pickEdges(languageTargets, edgeChance, random)
-    val kits = pickEdges(devKitTargets, edgeChance, random)
-    val engaged = pickEdges(languageTargets, edgeChance, random)
-    if (used.isNotEmpty() || kits.isNotEmpty() || engaged.isNotEmpty()) {
-        imports[id] = modelImports(used, kits, engaged)
-    } else if (random.nextDouble() < EXPLICIT_NONE_IMPORT_CHANCE) {
-        imports[id] = ModelLanguageImports.NONE
-    }
 }
 
 private fun pickEdges(candidates: List<ModuleId>, chance: Double, random: Random): List<ModuleId> {
@@ -717,10 +818,10 @@ private fun pickScopedDependencies(
         }
 
     return scopedDependencies(
-        ModuleDescriptor.SCOPE_DEFAULT to defaultDeps,
-        ModuleDescriptor.SCOPE_DESIGN to designDeps,
-        ModuleDescriptor.SCOPE_GENERATE_INTO to generateIntoDeps,
-        ModuleDescriptor.SCOPE_EXTENDS to extendsDeps,
+        ModuleDeps.SCOPE_DEFAULT to defaultDeps,
+        ModuleDeps.SCOPE_DESIGN to designDeps,
+        ModuleDeps.SCOPE_GENERATE_INTO to generateIntoDeps,
+        ModuleDeps.SCOPE_EXTEND to extendsDeps,
         customScope to customDeps,
     )
 }
@@ -740,7 +841,7 @@ private fun pickWithOptionalOverlap(
     return picked
 }
 
-private fun pickRoots(modules: List<ModuleDescriptor>, random: Random): List<ModuleDescriptor> {
+private fun pickRoots(modules: List<LoadedModule>, random: Random): List<LoadedModule> {
     if (modules.isEmpty()) return emptyList()
     val count = random.nextInt(0, modules.size + 1)
     return modules.shuffled(random).take(count)
@@ -748,17 +849,21 @@ private fun pickRoots(modules: List<ModuleDescriptor>, random: Random): List<Mod
 
 private fun moduleGraphEdgeCases(): List<GeneratedModuleGraph> {
     val external = externalPool()
-    val emptyGraph = GeneratedModuleGraph(emptyList(), emptyMap(), external)
-    val singleSolution = GeneratedModuleGraph(listOf(syntheticSolution(ModuleId("sol-0"))), emptyMap(), external)
+    val emptyGraph = GeneratedModuleGraph(emptyList(), external)
+    val singleSolution = GeneratedModuleGraph(listOf(syntheticSolution(ModuleId("sol-0"))), external)
     val langId = ModuleId("lang-0")
     val genId = ModuleId("lang-0-gen-0")
     val selfHostingLanguage =
         GeneratedModuleGraph(
             listOf(
-                syntheticLanguage(langId, extendedLanguages = listOf(langId), generators = listOf(genId)),
+                syntheticLanguage(
+                    langId,
+                    extendedLanguages = listOf(langId),
+                    generators = listOf(genId),
+                    usedLanguages = listOf(langId),
+                ),
                 syntheticGenerator(genId, sourceLanguage = langId),
             ),
-            mapOf(langId to modelImports(languages = listOf(langId))),
             external,
         )
     val targetLangId = ModuleId("lang-1")
@@ -772,11 +877,11 @@ private fun moduleGraphEdgeCases(): List<GeneratedModuleGraph> {
                     langId,
                     dependencies =
                         scopedDependencies(
-                            ModuleDescriptor.SCOPE_DEFAULT to listOf(targetLangId, external.solutions.first()),
-                            ModuleDescriptor.SCOPE_EXTENDS to listOf(sol0Id),
+                            ModuleDeps.SCOPE_DEFAULT to listOf(targetLangId, external.solutions.first()),
+                            ModuleDeps.SCOPE_EXTEND to listOf(sol0Id),
                             "custom" to listOf(sol1Id),
-                            ModuleDescriptor.SCOPE_DESIGN to listOf(targetLangId, sol0Id, external.solutions.first()),
-                            ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(targetLangId),
+                            ModuleDeps.SCOPE_DESIGN to listOf(targetLangId, sol0Id, external.solutions.first()),
+                            ModuleDeps.SCOPE_GENERATE_INTO to listOf(targetLangId),
                         ),
                     generators = listOf(genId),
                 ),
@@ -785,16 +890,15 @@ private fun moduleGraphEdgeCases(): List<GeneratedModuleGraph> {
                     sourceLanguage = langId,
                     dependencies =
                         scopedDependencies(
-                            ModuleDescriptor.SCOPE_EXTENDS to listOf(external.generators.first()),
-                            ModuleDescriptor.SCOPE_DESIGN to listOf(external.generators.first()),
+                            ModuleDeps.SCOPE_EXTEND to listOf(external.generators.first()),
+                            ModuleDeps.SCOPE_DESIGN to listOf(external.generators.first()),
                         ),
                 ),
                 syntheticLanguage(targetLangId, runtimes = listOf(targetRtId)),
-                syntheticSolution(sol0Id),
+                syntheticSolution(sol0Id, usedLanguages = listOf(langId)),
                 syntheticSolution(sol1Id),
                 syntheticSolution(targetRtId),
             ),
-            mapOf(sol0Id to modelImports(languages = listOf(langId))),
             external,
         )
     return listOf(emptyGraph, singleSolution, selfHostingLanguage, overlappingScopes)
@@ -815,15 +919,14 @@ private fun graphWithTwoRootSetsEdgeCases(): List<GraphWithTwoRootSets> =
 
 private fun partitionedGraph(
     external: ExternalIdPool,
-    tierModules: List<List<ModuleDescriptor>>,
-    imports: Map<ModuleId, ModelLanguageImports>,
-    roots: List<ModuleDescriptor>,
+    tierModules: List<List<LoadedModule>>,
+    roots: List<LoadedModule>,
 ): PartitionedModuleGraph {
     val tiers = buildMap {
-        tierModules.forEachIndexed { tier, modules -> modules.forEach { put(it.id(), tier) } }
+        tierModules.forEachIndexed { tier, modules -> modules.forEach { put(it.id, tier) } }
     }
     return PartitionedModuleGraph(
-        GeneratedModuleGraph(tierModules.flatten(), imports, external),
+        GeneratedModuleGraph(tierModules.flatten(), external),
         tiers,
         tierModules.size,
         roots,
@@ -832,19 +935,18 @@ private fun partitionedGraph(
 
 private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<PartitionedModuleGraph> {
     val external = externalPool()
-    val empty = partitionedGraph(external, listOf(emptyList(), emptyList()), emptyMap(), emptyList())
+    val empty = partitionedGraph(external, listOf(emptyList(), emptyList()), emptyList())
     val bOnlyRoot = syntheticSolution(ModuleId("b-sol-0"))
-    val emptyUpstream =
-        partitionedGraph(external, listOf(emptyList(), listOf(bOnlyRoot)), emptyMap(), listOf(bOnlyRoot))
+    val emptyUpstream = partitionedGraph(external, listOf(emptyList(), listOf(bOnlyRoot)), listOf(bOnlyRoot))
     val aOnlySol = syntheticSolution(ModuleId("a-sol-0"))
-    val emptyDownstream = partitionedGraph(external, listOf(listOf(aOnlySol), emptyList()), emptyMap(), emptyList())
+    val emptyDownstream = partitionedGraph(external, listOf(listOf(aOnlySol), emptyList()), emptyList())
 
     val aLangId = ModuleId("a-lang-0")
     val aLangGenId = ModuleId("a-lang-0-gen-0")
     val aSol1 =
         syntheticSolution(
             ModuleId("a-sol-1"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(external.solutions.first())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(external.solutions.first())),
         )
     val aSol2 = syntheticSolution(ModuleId("a-sol-2"))
     val aSolRt = syntheticSolution(ModuleId("a-sol-rt"))
@@ -853,18 +955,20 @@ private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<Partitioned
         syntheticDevKit(
             ModuleId("a-kit-0"),
             exportedLanguages = listOf(aLangId),
-            exportedSolutions = listOf(aSol2.id()),
+            exportedSolutions = listOf(aSol2.id),
         )
-    val aLang = syntheticLanguage(aLangId, runtimes = listOf(aSolRt.id()), generators = listOf(aLangGenId))
+    val aLang = syntheticLanguage(aLangId, runtimes = listOf(aSolRt.id), generators = listOf(aLangGenId))
     val aLangGen = syntheticGenerator(aLangGenId, sourceLanguage = aLangId)
     val aSol0 =
         syntheticSolution(
             ModuleId("a-sol-0"),
             dependencies =
                 scopedDependencies(
-                    ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol1.id()),
-                    ModuleDescriptor.SCOPE_DESIGN to listOf(aSolDesign.id()),
+                    ModuleDeps.SCOPE_DEFAULT to listOf(aSol1.id),
+                    ModuleDeps.SCOPE_DESIGN to listOf(aSolDesign.id),
                 ),
+            usedLanguages = listOf(external.languages.first()),
+            importedDevKits = listOf(aKit.id),
         )
     val bLangId = ModuleId("b-lang-0")
     val bLangGenId = ModuleId("b-lang-0-gen-0")
@@ -873,12 +977,13 @@ private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<Partitioned
         syntheticGenerator(
             bLangGenId,
             sourceLanguage = bLangId,
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol0.id())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(aSol0.id)),
         )
     val bSol0 =
         syntheticSolution(
             ModuleId("b-sol-0"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol0.id())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(aSol0.id)),
+            usedLanguages = listOf(bLangId),
         )
     val solutionBoundary =
         partitionedGraph(
@@ -887,46 +992,47 @@ private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<Partitioned
                 listOf(aLang, aLangGen, aKit, aSol0, aSol1, aSol2, aSolRt, aSolDesign),
                 listOf(bLang, bLangGen, bSol0),
             ),
-            mapOf(
-                aSol0.id() to modelImports(languages = listOf(external.languages.first()), devKits = listOf(aKit.id())),
-                bSol0.id() to modelImports(languages = listOf(bLangId)),
-            ),
             listOf(bSol0),
         )
     val baseCases = listOf(empty, emptyUpstream, emptyDownstream, solutionBoundary)
     if (solutionBoundaryOnly) return baseCases
 
     val aBaseRt = syntheticSolution(ModuleId("a-sol-base-rt"))
-    val aBaseLang = syntheticLanguage(ModuleId("a-lang-base"), runtimes = listOf(aBaseRt.id()))
+    val aBaseLang = syntheticLanguage(ModuleId("a-lang-base"), runtimes = listOf(aBaseRt.id))
     val aTargetRt = syntheticSolution(ModuleId("a-sol-target-rt"))
-    val aTargetLang = syntheticLanguage(ModuleId("a-lang-target"), runtimes = listOf(aTargetRt.id()))
+    val aTargetLang = syntheticLanguage(ModuleId("a-lang-target"), runtimes = listOf(aTargetRt.id))
     val aTmplRt = syntheticSolution(ModuleId("a-sol-tmpl-rt"))
-    val aTmplBase = syntheticLanguage(ModuleId("a-lang-tmpl-base"), runtimes = listOf(aTmplRt.id()))
+    val aTmplBase = syntheticLanguage(ModuleId("a-lang-tmpl-base"), runtimes = listOf(aTmplRt.id))
     val aTmplLang =
         syntheticLanguage(
             ModuleId("a-lang-tmpl"),
-            extendedLanguages = listOf(aTmplBase.id()),
+            extendedLanguages = listOf(aTmplBase.id),
             generators = listOf(ModuleId("a-lang-tmpl-gen-0")),
         )
-    val aTmplGen = syntheticGenerator(ModuleId("a-lang-tmpl-gen-0"), sourceLanguage = aTmplLang.id())
+    val aTmplGen = syntheticGenerator(ModuleId("a-lang-tmpl-gen-0"), sourceLanguage = aTmplLang.id)
     val aRichLangId = ModuleId("a-lang-rich")
     val aRichGenId = ModuleId("a-lang-rich-gen-0")
     val aRichLang =
         syntheticLanguage(
             aRichLangId,
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(aTargetLang.id())),
-            extendedLanguages = listOf(aBaseLang.id()),
-            runtimes = listOf(aSolRt.id()),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_GENERATE_INTO to listOf(aTargetLang.id)),
+            extendedLanguages = listOf(aBaseLang.id),
+            runtimes = listOf(aSolRt.id),
             generators = listOf(aRichGenId),
         )
     val aRichGen =
-        syntheticGenerator(aRichGenId, sourceLanguage = aRichLangId, externalTemplateGenerators = listOf(aTmplGen.id()))
+        syntheticGenerator(aRichGenId, sourceLanguage = aRichLangId, externalTemplateGenerators = listOf(aTmplGen.id))
     val bGenIntoLang =
         syntheticLanguage(
             ModuleId("b-lang-into"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(aTargetLang.id())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_GENERATE_INTO to listOf(aTargetLang.id)),
         )
-    val bRichSol = syntheticSolution(ModuleId("b-sol-rich"))
+    val bRichSol =
+        syntheticSolution(
+            ModuleId("b-sol-rich"),
+            usedLanguages = listOf(aRichLangId),
+            engagedLanguages = listOf(bGenIntoLang.id),
+        )
     val languageBoundary =
         partitionedGraph(
             external,
@@ -946,31 +1052,25 @@ private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<Partitioned
                 ),
                 listOf(bGenIntoLang, bRichSol),
             ),
-            mapOf(
-                bRichSol.id() to
-                    modelImports(languages = listOf(aRichLangId), engagedLanguages = listOf(bGenIntoLang.id()))
-            ),
             listOf(bRichSol),
         )
-    val bKit = syntheticDevKit(ModuleId("b-kit-0"), extendedDevKits = listOf(aKit.id()))
-    val bKitUser = syntheticSolution(ModuleId("b-sol-kit"))
+    val bKit = syntheticDevKit(ModuleId("b-kit-0"), extendedDevKits = listOf(aKit.id))
+    val bKitUser = syntheticSolution(ModuleId("b-sol-kit"), importedDevKits = listOf(bKit.id))
     val devKitBoundary =
         partitionedGraph(
             external,
             listOf(listOf(aLang, aLangGen, aSolRt, aSol1, aSol2, aKit), listOf(bKit, bKitUser)),
-            mapOf(bKitUser.id() to modelImports(devKits = listOf(bKit.id()))),
             listOf(bKitUser),
         )
     val bRuntimeLangUser =
         syntheticSolution(
             ModuleId("b-sol-rt-lang"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aLangId)),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(aLangId)),
         )
     val runtimeOnlyLanguageBoundary =
         partitionedGraph(
             external,
             listOf(listOf(aLang, aLangGen, aSolRt), listOf(bRuntimeLangUser)),
-            emptyMap(),
             listOf(bRuntimeLangUser),
         )
     return baseCases + listOf(languageBoundary, devKitBoundary, runtimeOnlyLanguageBoundary)
@@ -978,66 +1078,71 @@ private fun twoProjectEdgeCases(solutionBoundaryOnly: Boolean): List<Partitioned
 
 private fun threeProjectEdgeCases(): List<PartitionedModuleGraph> {
     val external = externalPool()
-    val empty = partitionedGraph(external, listOf(emptyList(), emptyList(), emptyList()), emptyMap(), emptyList())
+    val empty = partitionedGraph(external, listOf(emptyList(), emptyList(), emptyList()), emptyList())
     val aSol =
         syntheticSolution(
             ModuleId("a-sol-0"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(external.solutions.first())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(external.solutions.first())),
         )
     val bSol =
         syntheticSolution(
             ModuleId("b-sol-0"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(aSol.id())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(aSol.id)),
         )
     val cSol =
         syntheticSolution(
             ModuleId("c-sol-0"),
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(bSol.id())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(bSol.id)),
         )
-    val strictSolutionChain =
-        partitionedGraph(external, listOf(listOf(aSol), listOf(bSol), listOf(cSol)), emptyMap(), listOf(cSol))
+    val strictSolutionChain = partitionedGraph(external, listOf(listOf(aSol), listOf(bSol), listOf(cSol)), listOf(cSol))
 
     val aTargetRt = syntheticSolution(ModuleId("a-sol-target-rt"))
-    val aTarget = syntheticLanguage(ModuleId("a-lang-target"), runtimes = listOf(aTargetRt.id()))
+    val aTarget = syntheticLanguage(ModuleId("a-lang-target"), runtimes = listOf(aTargetRt.id))
     val aLangRt = syntheticSolution(ModuleId("a-sol-rt"))
     val aLang =
         syntheticLanguage(
             ModuleId("a-lang-0"),
-            runtimes = listOf(aLangRt.id()),
+            runtimes = listOf(aLangRt.id),
             generators = listOf(ModuleId("a-lang-0-gen-0")),
         )
-    val aLangGen = syntheticGenerator(ModuleId("a-lang-0-gen-0"), sourceLanguage = aLang.id())
+    val aLangGen = syntheticGenerator(ModuleId("a-lang-0-gen-0"), sourceLanguage = aLang.id)
     val aTmplRt = syntheticSolution(ModuleId("a-sol-tmpl-rt"))
     val aTmpl =
         syntheticLanguage(
             ModuleId("a-lang-tmpl"),
-            runtimes = listOf(aTmplRt.id()),
+            runtimes = listOf(aTmplRt.id),
             generators = listOf(ModuleId("a-lang-tmpl-gen-0")),
         )
-    val aTmplGen = syntheticGenerator(ModuleId("a-lang-tmpl-gen-0"), sourceLanguage = aTmpl.id())
+    val aTmplGen = syntheticGenerator(ModuleId("a-lang-tmpl-gen-0"), sourceLanguage = aTmpl.id)
     val aKit =
         syntheticDevKit(
             ModuleId("a-kit-0"),
-            exportedLanguages = listOf(aLang.id()),
-            exportedSolutions = listOf(aSol.id()),
+            exportedLanguages = listOf(aLang.id),
+            exportedSolutions = listOf(aSol.id),
         )
 
-    val bKit = syntheticDevKit(ModuleId("b-kit-0"), extendedDevKits = listOf(aKit.id()))
+    val bKit = syntheticDevKit(ModuleId("b-kit-0"), extendedDevKits = listOf(aKit.id))
     val bLangId = ModuleId("b-lang-0")
     val bLangGenId = ModuleId("b-lang-0-gen-0")
     val bLang =
         syntheticLanguage(
             bLangId,
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_GENERATE_INTO to listOf(aTarget.id())),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_GENERATE_INTO to listOf(aTarget.id)),
             generators = listOf(bLangGenId),
         )
     val bLangGen =
         syntheticGenerator(
             bLangGenId,
             sourceLanguage = bLangId,
-            externalTemplateGenerators = listOf(aTmplGen.id()),
+            externalTemplateGenerators = listOf(aTmplGen.id),
+            importedDevKits = listOf(bKit.id),
         )
-    val cUser = syntheticSolution(ModuleId("c-sol-user"))
+    val cUser =
+        syntheticSolution(
+            ModuleId("c-sol-user"),
+            usedLanguages = listOf(bLangId),
+            importedDevKits = listOf(bKit.id),
+        )
     val strictLanguageChain =
         partitionedGraph(
             external,
@@ -1045,10 +1150,6 @@ private fun threeProjectEdgeCases(): List<PartitionedModuleGraph> {
                 listOf(aSol, aTargetRt, aTarget, aLangRt, aLang, aLangGen, aTmplRt, aTmpl, aTmplGen, aKit),
                 listOf(bKit, bLang, bLangGen),
                 listOf(cUser),
-            ),
-            mapOf(
-                bLangGenId to modelImports(devKits = listOf(bKit.id())),
-                cUser.id() to modelImports(languages = listOf(bLangId), devKits = listOf(bKit.id())),
             ),
             listOf(cUser),
         )
@@ -1058,7 +1159,7 @@ private fun threeProjectEdgeCases(): List<PartitionedModuleGraph> {
 /**
  * Shrinks a [GeneratedModuleGraph] while strictly preserving all MPS invariants: first drops whole top-level modules
  * (dropping a language together with its nested generators), then drops individual generators, then removes individual
- * edges and model imports.
+ * edges, model imports, and devkit generation-plan entries.
  */
 private object ModuleGraphShrinker : Shrinker<GeneratedModuleGraph> {
     override fun shrink(value: GeneratedModuleGraph): List<GeneratedModuleGraph> {
@@ -1067,17 +1168,17 @@ private object ModuleGraphShrinker : Shrinker<GeneratedModuleGraph> {
 
         for (module in value.modules) {
             val removed =
-                when (module) {
-                    is Generator -> continue
-                    is Language -> (listOf(module.id()) + module.generators()).toSet()
-                    is Solution,
-                    is DevKit -> setOf(module.id())
+                when (val deps = module.deps) {
+                    is GeneratorDeps -> continue
+                    is LanguageDeps -> (listOf(module.id) + deps.generators()).toSet()
+                    is SolutionDeps,
+                    is DevKitDeps -> setOf(module.id)
                 }
             candidates.add(removeModules(value, removed))
         }
         for (module in value.modules) {
-            if (module is Generator) {
-                candidates.add(removeModules(value, setOf(module.id())))
+            if (module.deps is GeneratorDeps) {
+                candidates.add(removeModules(value, setOf(module.id)))
             }
         }
         for (index in value.modules.indices) {
@@ -1088,45 +1189,62 @@ private object ModuleGraphShrinker : Shrinker<GeneratedModuleGraph> {
 
     private fun removeModules(data: GeneratedModuleGraph, removedIds: Set<ModuleId>): GeneratedModuleGraph {
         val remaining =
-            data.modules.filterNot { it.id() in removedIds }.map { module -> pruneReferences(module, removedIds) }
-        val remainingImports =
-            data.imports
-                .filterKeys { it !in removedIds }
-                .mapValues { (_, imp) ->
-                    modelImports(
-                        imp.languages().filterNot { it in removedIds },
-                        imp.devKits().filterNot { it in removedIds },
-                        imp.engagedLanguages().filterNot { it in removedIds },
-                    )
-                }
-                .filterValues { !it.isEmpty() }
-        return GeneratedModuleGraph(remaining, remainingImports, data.externalIds)
+            data.modules.filterNot { it.id in removedIds }.map { module -> pruneReferences(module, removedIds) }
+        return GeneratedModuleGraph(remaining, data.externalIds)
     }
 
-    private fun pruneReferences(module: ModuleDescriptor, removedIds: Set<ModuleId>): ModuleDescriptor =
-        when (module) {
-            is Solution -> module.withDependencies(prunedDependencies(module, removedIds))
-            is Language ->
-                module.withEdges(
-                    dependencies = prunedDependencies(module, removedIds),
-                    extendedLanguages = module.extendedLanguages().filterNot { it in removedIds },
-                    runtimes = module.runtimes().filterNot { it in removedIds },
-                    generators = module.generators().filterNot { it in removedIds },
+    private fun pruneReferences(module: LoadedModule, removedIds: Set<ModuleId>): LoadedModule =
+        when (val deps = module.deps) {
+            is SolutionDeps ->
+                module
+                    .withDependencies(prunedDependencies(deps, removedIds))
+                    .withImports(
+                        usedLanguages = deps.usedLanguages().filterNot { it in removedIds },
+                        importedDevKits = deps.importedDevKits().filterNot { it in removedIds },
+                        engagedLanguages = deps.engagedLanguages().filterNot { it in removedIds },
+                    )
+            is LanguageDeps ->
+                module
+                    .withLanguageEdges(
+                        dependencies = prunedDependencies(deps, removedIds),
+                        extendedLanguages = deps.extendedLanguages().filterNot { it in removedIds },
+                        runtimes = deps.runtimes().filterNot { it in removedIds },
+                        generators = deps.generators().filterNot { it in removedIds },
+                    )
+                    .withImports(
+                        usedLanguages = deps.usedLanguages().filterNot { it in removedIds },
+                        importedDevKits = deps.importedDevKits().filterNot { it in removedIds },
+                        engagedLanguages = deps.engagedLanguages().filterNot { it in removedIds },
+                    )
+            is GeneratorDeps ->
+                module
+                    .withGeneratorEdges(
+                        dependencies = prunedDependencies(deps, removedIds),
+                        externalTemplateGenerators = deps.externalTemplateGenerators().filterNot { it in removedIds },
+                    )
+                    .withImports(
+                        usedLanguages = deps.usedLanguages().filterNot { it in removedIds },
+                        importedDevKits = deps.importedDevKits().filterNot { it in removedIds },
+                        engagedLanguages = deps.engagedLanguages().filterNot { it in removedIds },
+                    )
+            is DevKitDeps -> {
+                val prunedPlan =
+                    deps.generationPlan()?.let { plan ->
+                        val pm = plan.planModules().filterNot { it in removedIds }
+                        val rl = plan.requiredLanguages().filterNot { it in removedIds }
+                        val rg = plan.requiredGenerators().filterNot { it in removedIds }
+                        if (pm.isEmpty() && rl.isEmpty() && rg.isEmpty()) null else GenerationPlanDeps(pm, rl, rg)
+                    }
+                module.withDevKitEdges(
+                    exportedLanguages = deps.exportedLanguages().filterNot { it in removedIds },
+                    exportedSolutions = deps.exportedSolutions().filterNot { it in removedIds },
+                    extendedDevKits = deps.extendedDevKits().filterNot { it in removedIds },
+                    generationPlan = prunedPlan,
                 )
-            is Generator ->
-                module.withEdges(
-                    dependencies = prunedDependencies(module, removedIds),
-                    externalTemplateGenerators = module.externalTemplateGenerators().filterNot { it in removedIds },
-                )
-            is DevKit ->
-                module.withEdges(
-                    exportedLanguages = module.exportedLanguages().filterNot { it in removedIds },
-                    exportedSolutions = module.exportedSolutions().filterNot { it in removedIds },
-                    extendedDevKits = module.extendedDevKits().filterNot { it in removedIds },
-                )
+            }
         }
 
-    private fun prunedDependencies(module: ModelModule, removedIds: Set<ModuleId>): Map<String, List<ModuleId>> =
+    private fun prunedDependencies(module: ModelModuleDeps, removedIds: Set<ModuleId>): Map<String, List<ModuleId>> =
         module.dependencies().mapValues { (_, ids) -> ids.filterNot { it in removedIds } }
 
     private fun addEdgeShrinks(
@@ -1135,73 +1253,96 @@ private object ModuleGraphShrinker : Shrinker<GeneratedModuleGraph> {
         out: MutableList<GeneratedModuleGraph>,
     ) {
         val module = data.modules[index]
-        val variants: List<ModuleDescriptor> =
-            when (module) {
-                is Solution -> dependencyVariants(module)
-                is Language ->
-                    dependencyVariants(module) +
-                        edgeVariants(module.extendedLanguages()) { module.withEdges(extendedLanguages = it) } +
-                        edgeVariants(module.runtimes()) { module.withEdges(runtimes = it) }
-                is Generator ->
-                    dependencyVariants(module) +
-                        edgeVariants(module.externalTemplateGenerators()) {
-                            module.withEdges(externalTemplateGenerators = it)
+        val variants: List<LoadedModule> =
+            when (val deps = module.deps) {
+                is SolutionDeps -> dependencyVariants(module, deps) + importVariants(module, deps)
+                is LanguageDeps ->
+                    dependencyVariants(module, deps) +
+                        importVariants(module, deps) +
+                        edgeVariants(deps.extendedLanguages()) { module.withLanguageEdges(extendedLanguages = it) } +
+                        edgeVariants(deps.runtimes()) { module.withLanguageEdges(runtimes = it) }
+                is GeneratorDeps ->
+                    dependencyVariants(module, deps) +
+                        importVariants(module, deps) +
+                        edgeVariants(deps.externalTemplateGenerators()) {
+                            module.withGeneratorEdges(externalTemplateGenerators = it)
                         }
-                is DevKit ->
-                    edgeVariants(module.exportedLanguages()) { module.withEdges(exportedLanguages = it) } +
-                        edgeVariants(module.exportedSolutions()) { module.withEdges(exportedSolutions = it) } +
-                        edgeVariants(module.extendedDevKits()) { module.withEdges(extendedDevKits = it) }
+                is DevKitDeps ->
+                    edgeVariants(deps.exportedLanguages()) { module.withDevKitEdges(exportedLanguages = it) } +
+                        edgeVariants(deps.exportedSolutions()) { module.withDevKitEdges(exportedSolutions = it) } +
+                        edgeVariants(deps.extendedDevKits()) { module.withDevKitEdges(extendedDevKits = it) } +
+                        generationPlanVariants(module, deps)
             }
 
         for (updated in variants) {
             val updatedModules = data.modules.toMutableList().apply { set(index, updated) }
             out.add(data.copy(modules = updatedModules))
         }
-        addImportShrinks(data, module.id(), out)
     }
 
-    private fun dependencyVariants(module: ModelModule): List<ModelModule> = buildList {
-        val deps = module.dependencies()
-        for ((scope, targets) in deps) {
+    private fun dependencyVariants(module: LoadedModule, deps: ModelModuleDeps): List<LoadedModule> = buildList {
+        val depMap = deps.dependencies()
+        for ((scope, targets) in depMap) {
             for (i in targets.indices) {
-                val updated = LinkedHashMap(deps)
+                val updated = LinkedHashMap(depMap)
                 updated[scope] = targets.withoutIndex(i)
                 add(module.withDependencies(updated))
             }
         }
     }
 
-    private fun edgeVariants(
-        edges: List<ModuleId>,
-        rebuild: (List<ModuleId>) -> ModuleDescriptor,
-    ): List<ModuleDescriptor> = edges.indices.map { i -> rebuild(edges.withoutIndex(i)) }
+    private fun importVariants(module: LoadedModule, deps: ModelModuleDeps): List<LoadedModule> =
+        edgeVariants(deps.usedLanguages()) { module.withImports(usedLanguages = it) } +
+            edgeVariants(deps.importedDevKits()) { module.withImports(importedDevKits = it) } +
+            edgeVariants(deps.engagedLanguages()) { module.withImports(engagedLanguages = it) }
 
-    private fun addImportShrinks(
-        data: GeneratedModuleGraph,
-        moduleId: ModuleId,
-        out: MutableList<GeneratedModuleGraph>,
-    ) {
-        val imp = data.imports[moduleId] ?: return
-        if (imp.isEmpty()) {
-            out.add(data.copy(imports = data.imports - moduleId))
-            return
-        }
-        fun emitImports(updated: ModelLanguageImports) {
-            val updatedMap = data.imports.toMutableMap()
-            if (updated.isEmpty()) updatedMap.remove(moduleId) else updatedMap[moduleId] = updated
-            out.add(data.copy(imports = updatedMap))
-        }
-
-        for (lang in imp.languages()) {
-            emitImports(modelImports(imp.languages() - lang, imp.devKits(), imp.engagedLanguages()))
-        }
-        for (kit in imp.devKits()) {
-            emitImports(modelImports(imp.languages(), imp.devKits() - kit, imp.engagedLanguages()))
-        }
-        for (eng in imp.engagedLanguages()) {
-            emitImports(modelImports(imp.languages(), imp.devKits(), imp.engagedLanguages() - eng))
+    private fun generationPlanVariants(module: LoadedModule, deps: DevKitDeps): List<LoadedModule> {
+        val plan = deps.generationPlan() ?: return emptyList()
+        return buildList {
+            add(module.withDevKitEdges(generationPlan = null))
+            for (i in plan.planModules().indices) {
+                add(
+                    module.withDevKitEdges(
+                        generationPlan =
+                            GenerationPlanDeps(
+                                plan.planModules().withoutIndex(i),
+                                plan.requiredLanguages(),
+                                plan.requiredGenerators(),
+                            )
+                    )
+                )
+            }
+            for (i in plan.requiredLanguages().indices) {
+                add(
+                    module.withDevKitEdges(
+                        generationPlan =
+                            GenerationPlanDeps(
+                                plan.planModules(),
+                                plan.requiredLanguages().withoutIndex(i),
+                                plan.requiredGenerators(),
+                            )
+                    )
+                )
+            }
+            for (i in plan.requiredGenerators().indices) {
+                add(
+                    module.withDevKitEdges(
+                        generationPlan =
+                            GenerationPlanDeps(
+                                plan.planModules(),
+                                plan.requiredLanguages(),
+                                plan.requiredGenerators().withoutIndex(i),
+                            )
+                    )
+                )
+            }
         }
     }
+
+    private fun edgeVariants(
+        edges: List<ModuleId>,
+        rebuild: (List<ModuleId>) -> LoadedModule,
+    ): List<LoadedModule> = edges.indices.map { i -> rebuild(edges.withoutIndex(i)) }
 }
 
 private object GraphWithRootsShrinker : Shrinker<GraphWithRoots> {
@@ -1210,8 +1351,8 @@ private object GraphWithRootsShrinker : Shrinker<GraphWithRoots> {
             add(value.copy(roots = value.roots.withoutIndex(i)))
         }
         for (shrunkData in ModuleGraphShrinker.shrink(value.graphData)) {
-            val byId = shrunkData.modules.associateBy { it.id() }
-            add(GraphWithRoots(shrunkData, value.roots.mapNotNull { byId[it.id()] }))
+            val byId = shrunkData.modules.associateBy { it.id }
+            add(GraphWithRoots(shrunkData, value.roots.mapNotNull { byId[it.id] }))
         }
     }
 }
@@ -1225,12 +1366,12 @@ private object GraphWithTwoRootSetsShrinker : Shrinker<GraphWithTwoRootSets> {
             add(value.copy(secondRoots = value.secondRoots.withoutIndex(i)))
         }
         for (shrunkData in ModuleGraphShrinker.shrink(value.graphData)) {
-            val byId = shrunkData.modules.associateBy { it.id() }
+            val byId = shrunkData.modules.associateBy { it.id }
             add(
                 GraphWithTwoRootSets(
                     shrunkData,
-                    value.firstRoots.mapNotNull { byId[it.id()] },
-                    value.secondRoots.mapNotNull { byId[it.id()] },
+                    value.firstRoots.mapNotNull { byId[it.id] },
+                    value.secondRoots.mapNotNull { byId[it.id] },
                 )
             )
         }
@@ -1243,40 +1384,56 @@ private object PartitionedModuleGraphShrinker : Shrinker<PartitionedModuleGraph>
             add(value.copy(roots = value.roots.withoutIndex(i)))
         }
         for (shrunkData in ModuleGraphShrinker.shrink(value.graphData)) {
-            val byId = shrunkData.modules.associateBy { it.id() }
+            val byId = shrunkData.modules.associateBy { it.id }
             add(
                 PartitionedModuleGraph(
                     graphData = shrunkData,
                     tiers = value.tiers.filterKeys { it in byId },
                     tierCount = value.tierCount,
-                    roots = value.roots.mapNotNull { byId[it.id()] },
+                    roots = value.roots.mapNotNull { byId[it.id] },
                 )
             )
         }
     }
 }
 
-private fun ModelLanguageImports.isEmpty(): Boolean =
-    languages().isEmpty() && devKits().isEmpty() && engagedLanguages().isEmpty()
-
 private fun <T> List<T>.withoutIndex(index: Int): List<T> = filterIndexed { i, _ -> i != index }
 
-/** Languages used (directly or through transitively extended own devkits) or engaged by [moduleId]. */
-internal fun usedAndEngagedLanguagesOf(moduleId: ModuleId, data: GeneratedModuleGraph): Set<ModuleId> {
-    val imp = data.imports[moduleId] ?: return emptySet()
-    val modulesById = data.modules.associateBy { it.id() }
+/**
+ * Languages used (directly or through transitively extended own devkits), engaged, or required via generation plans of
+ * directly imported own devkits by [module].
+ */
+internal fun usedAndEngagedLanguagesOf(module: LoadedModule, data: GeneratedModuleGraph): Set<ModuleId> {
+    val deps = module.deps as? ModelModuleDeps ?: return emptySet()
+    val modulesById = data.modules.associateBy { it.id }
     val result = linkedSetOf<ModuleId>()
-    result.addAll(imp.languages())
+    result.addAll(deps.usedLanguages())
     val seenKits = mutableSetOf<ModuleId>()
-    val pendingKits = ArrayDeque(imp.devKits())
+    val pendingKits = ArrayDeque(deps.importedDevKits())
     while (pendingKits.isNotEmpty()) {
-        val kit = modulesById[pendingKits.removeFirst()]
-        if (kit is DevKit && seenKits.add(kit.id())) {
+        val kit = modulesById[pendingKits.removeFirst()]?.deps
+        if (kit is DevKitDeps && seenKits.add(kit.id())) {
             result.addAll(kit.exportedLanguages())
             pendingKits.addAll(kit.extendedDevKits())
         }
     }
-    result.addAll(imp.engagedLanguages())
+    for (dkId in deps.importedDevKits()) {
+        val kit = modulesById[dkId]?.deps as? DevKitDeps ?: continue
+        kit.generationPlan()?.let { result.addAll(it.requiredLanguages()) }
+    }
+    result.addAll(deps.engagedLanguages())
+    return result
+}
+
+/** Generators directly required by generation plans of directly imported own devkits of [module]. */
+internal fun generationPlanGeneratorsOf(module: LoadedModule, data: GeneratedModuleGraph): Set<ModuleId> {
+    val deps = module.deps as? ModelModuleDeps ?: return emptySet()
+    val modulesById = data.modules.associateBy { it.id }
+    val result = linkedSetOf<ModuleId>()
+    for (dkId in deps.importedDevKits()) {
+        val kit = modulesById[dkId]?.deps as? DevKitDeps ?: continue
+        kit.generationPlan()?.let { result.addAll(it.requiredGenerators()) }
+    }
     return result
 }
 
@@ -1287,7 +1444,7 @@ internal fun extendedLanguageChainOf(start: ModuleId, graph: ModuleGraph): Set<M
 /** Language IDs reachable from [start] through `extendedLanguages` and `generate-into` dependencies. */
 internal fun languageRuntimeChainOf(start: ModuleId, graph: ModuleGraph): Set<ModuleId> =
     traverseLanguageChain(start, graph) {
-        it.extendedLanguages() + it.dependencies(ModuleDescriptor.SCOPE_GENERATE_INTO)
+        it.extendedLanguages() + it.dependencies(ModuleDeps.SCOPE_GENERATE_INTO)
     }
 
 /** Verifies that no **own module** ID of [graph] appears in `[closure].external`. */
@@ -1304,12 +1461,12 @@ internal fun assertExternalIdsPure(graph: ModuleGraph, closure: ModuleClosure, l
 internal fun assertClosureSortedAndUnique(closure: ModuleClosure, label: String) {
     assertEquals(closure.modules.toSet().size, closure.modules.size, "$label must not contain duplicate modules")
     assertEquals(
-        closure.modules.sortedWith(compareBy({ it.file() }, { it.id() })),
+        closure.modules.sortedWith(compareBy({ it.file }, { it.id })),
         closure.modules,
         "$label modules must be sorted by (file, id)",
     )
     assertEquals(
-        closure.modules.map { it.file().toFile() }.distinct(),
+        closure.modules.map { it.file.toFile() }.distinct(),
         closure.files,
         "$label files must match distinct descriptor files in order",
     )
@@ -1317,7 +1474,7 @@ internal fun assertClosureSortedAndUnique(closure: ModuleClosure, label: String)
 
 /**
  * Augments [data] by adding fresh own and external `design`-scoped dependencies (`fresh-design-own`,
- * `fresh-design-ext`) to every [ModelModule].
+ * `fresh-design-ext`) to every [ModelModuleDeps].
  */
 internal fun withAddedDesignDependencies(data: GeneratedModuleGraph): Pair<GeneratedModuleGraph, ModuleId> {
     val freshDesignOwnId = ModuleId("fresh-design-own")
@@ -1327,9 +1484,9 @@ internal fun withAddedDesignDependencies(data: GeneratedModuleGraph): Pair<Gener
         data.copy(
             modules =
                 data.modules.map { module ->
-                    when (module) {
-                        is DevKit -> module
-                        is ModelModule -> module.withAddedDependencies(ModuleDescriptor.SCOPE_DESIGN, newDesign)
+                    when (module.deps) {
+                        is DevKitDeps -> module
+                        is ModelModuleDeps -> module.withAddedDependencies(ModuleDeps.SCOPE_DESIGN, newDesign)
                     }
                 } + freshDesignOwn
         )
@@ -1349,19 +1506,19 @@ internal fun assertLanguageRuntimesCovered(
     reasonContext: String,
 ) {
     for (chainId in languageRuntimeChainOf(langId, graph)) {
-        when (val language = graph.module(chainId)) {
+        when (val language = graph.module(chainId)?.deps) {
             null ->
                 assertTrue(
                     chainId in externalIds,
                     "External language $chainId $reasonContext must be in external",
                 )
-            is Language ->
+            is LanguageDeps ->
                 for (rt in language.runtimes()) {
                     assertCovered(rt, "runtime of language $chainId $reasonContext")
                 }
-            is Generator,
-            is Solution,
-            is DevKit -> {}
+            is GeneratorDeps,
+            is SolutionDeps,
+            is DevKitDeps -> {}
         }
     }
 }
@@ -1369,14 +1526,14 @@ internal fun assertLanguageRuntimesCovered(
 private fun traverseLanguageChain(
     start: ModuleId,
     graph: ModuleGraph,
-    nextIds: (Language) -> List<ModuleId>,
+    nextIds: (LanguageDeps) -> List<ModuleId>,
 ): Set<ModuleId> {
     val visited = linkedSetOf<ModuleId>()
     val pending = ArrayDeque(listOf(start))
     while (pending.isNotEmpty()) {
         val id = pending.removeFirst()
         if (visited.add(id)) {
-            (graph.module(id) as? Language)?.let { pending.addAll(nextIds(it)) }
+            (graph.module(id)?.deps as? LanguageDeps)?.let { pending.addAll(nextIds(it)) }
         }
     }
     return visited
@@ -1384,26 +1541,29 @@ private fun traverseLanguageChain(
 
 /** Languages and generators actively invoked when generating [roots]. */
 internal fun activeLanguagesAndGeneratorsOf(
-    roots: Collection<ModuleDescriptor>,
+    roots: Collection<LoadedModule>,
     data: GeneratedModuleGraph,
     graph: ModuleGraph,
 ): Set<ModuleId> {
     val visited = linkedSetOf<ModuleId>()
-    val pending = ArrayDeque(roots.flatMap { usedAndEngagedLanguagesOf(it.id(), data) })
+    val pending =
+        ArrayDeque(roots.flatMap { usedAndEngagedLanguagesOf(it, data) + generationPlanGeneratorsOf(it, data) })
     while (pending.isNotEmpty()) {
         val id = pending.removeFirst()
         if (visited.add(id)) {
-            when (val module = graph.module(id)) {
-                is Generator -> {
-                    pending.addAll(usedAndEngagedLanguagesOf(module.id(), data))
-                    pending.addAll(module.externalTemplateGenerators())
+            val module = graph.module(id)
+            when (val deps = module?.deps) {
+                is GeneratorDeps -> {
+                    pending.addAll(usedAndEngagedLanguagesOf(module, data))
+                    pending.addAll(generationPlanGeneratorsOf(module, data))
+                    pending.addAll(deps.externalTemplateGenerators())
                 }
-                is Language -> {
-                    pending.addAll(module.extendedLanguages())
-                    pending.addAll(module.generators())
+                is LanguageDeps -> {
+                    pending.addAll(deps.extendedLanguages())
+                    pending.addAll(deps.generators())
                 }
-                is Solution,
-                is DevKit,
+                is SolutionDeps,
+                is DevKitDeps,
                 null -> {}
             }
         }
@@ -1417,10 +1577,10 @@ internal fun activeLanguagesAndGeneratorsOf(
  */
 internal class FreshLanguageFixture(
     val graph: ModuleGraph,
-    val language: Language,
-    val runtime: Solution,
-    val generator: Generator,
-    val dependentSolution: Solution,
+    val language: LoadedModule,
+    val runtime: LoadedModule,
+    val generator: LoadedModule,
+    val dependentSolution: LoadedModule,
 )
 
 /** Augments [data] with a fresh unreferenced language that depends on, extends, and uses modules of [data]. */
@@ -1429,27 +1589,24 @@ internal fun withFreshLanguageFixture(data: GeneratedModuleGraph): FreshLanguage
     val rtId = ModuleId("fresh-top-lang-rt")
     val genId = ModuleId("fresh-top-lang-gen")
     val depUserId = ModuleId("fresh-top-lang-dep-user")
-    val ownLangs = data.modules.filterIsInstance<Language>().map { it.id() }
+    val ownLangs = data.modules.filter { it.deps is LanguageDeps }.map { it.id }
 
     val language =
         syntheticLanguage(
             id = langId,
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to data.modules.take(2).map { it.id() }),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to data.modules.take(2).map { it.id }),
             extendedLanguages = ownLangs.take(2),
             runtimes = listOf(rtId),
             generators = listOf(genId),
+            usedLanguages = ownLangs.take(2),
         )
     val runtime = syntheticSolution(rtId)
     val generator = syntheticGenerator(genId, sourceLanguage = langId)
     val dependentSolution =
         syntheticSolution(
             depUserId,
-            dependencies = scopedDependencies(ModuleDescriptor.SCOPE_DEFAULT to listOf(langId)),
+            dependencies = scopedDependencies(ModuleDeps.SCOPE_DEFAULT to listOf(langId)),
         )
-    val graph =
-        ModuleGraph(
-            data.modules + listOf(language, runtime, generator, dependentSolution),
-            data.imports + (langId to modelImports(languages = ownLangs.take(2))),
-        )
+    val graph = ModuleGraph(data.modules + listOf(language, runtime, generator, dependentSolution))
     return FreshLanguageFixture(graph, language, runtime, generator, dependentSolution)
 }

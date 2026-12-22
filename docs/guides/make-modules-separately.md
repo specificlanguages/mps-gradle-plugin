@@ -11,7 +11,24 @@ directories, worker tuning, and a Gradle property switch to fall back to Ant (fo
 [Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers),
 [Falling back to an Ant-based build](../learn/06-making-modules-separately.md#falling-back-to-an-ant-based-build).
 
-## 1. Opt in to making modules separately (with an Ant fallback switch)
+## 1. Generate and check in `.deps.json` files
+
+Before switching `build.gradle.kts` to `buildsFromBuildSolutions(...)` or `makeModulesSeparately()`, generate sibling
+`<descriptor>.deps.json` files next to every module descriptor and check them into Git:
+
+```shell
+./gradlew updateModuleDeps
+```
+
+Generating `.deps.json` files first ensures `buildsFromBuildSolutions(...)` can derive every MPS build before any
+`builds.named(...)` or task customizations run. If a Gradle project holds multiple MPS projects that are not all
+referenced by `mps.builds`, configure
+[`ExtractModuleDeps.mpsProjectDirectories`](../reference/tasks.md#extractmoduledeps) on `ExtractModuleDeps` tasks before
+running `updateModuleDeps`.
+
+Add `./gradlew checkModuleDeps` to CI so out-of-date `.deps.json` files are caught automatically.
+
+## 2. Opt in to making modules separately (with an Ant fallback switch)
 
 Call [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in `mps.builds`
 exist (declared manually or via [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)).
@@ -31,7 +48,7 @@ if (makeSeparately) {
 Omit the `extraOutputs` block (and call `mps.makeModulesSeparately()` with no arguments) if no custom make facets write
 outside standard module descriptor output directories.
 
-## 2. Configure worker heap and parallelism (optional)
+## 3. Configure worker heap and parallelism (optional)
 
 Adjust the worker JVM heap on [`MakeTask`](../reference/tasks.md#maketask) so all make tasks share the same worker pool:
 
@@ -50,7 +67,7 @@ To override the automatic worker concurrency cap, pass or set
 ./gradlew assemble -Pcom.specificlanguages.mps.maxParallelMakeTasks=2
 ```
 
-## 3. Run with per-module make tasks or fall back to Ant
+## 4. Run with per-module make tasks or fall back to Ant
 
 Run with cached per-module make tasks (enable Gradle's build cache with `--build-cache` or `org.gradle.caching=true` in
 `gradle.properties`):
@@ -59,7 +76,8 @@ Run with cached per-module make tasks (enable Gradle's build cache with `--build
 ./gradlew build --build-cache
 ```
 
-Fall back to the Ant generate step and uncached `generateBuildScripts` (for example, when cutting a clean release):
+Fall back to the Ant generate step and uncached `execute-generators` `generateBuildScripts` (for example, when cutting a
+clean release):
 
 ```shell
 ./gradlew clean build --no-build-cache -PmakeModulesSeparately=false

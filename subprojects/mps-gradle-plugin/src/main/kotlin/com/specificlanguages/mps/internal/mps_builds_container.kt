@@ -5,9 +5,10 @@ import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.RunAnt
 import com.specificlanguages.mps.TestBuild
-import com.specificlanguages.mps.internal.make.MpsBuildProjects
-import com.specificlanguages.mps.modelparser.NodeReference
-import com.specificlanguages.mps.modelparser.build.BuildProject
+import com.specificlanguages.mps.deps.ModuleDepsFile
+import com.specificlanguages.mps.deps.NodeReference
+import com.specificlanguages.mps.internal.make.LoadedBuildProject
+import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import java.io.File
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectFactory
@@ -30,12 +31,18 @@ internal fun createMpsBuildsContainer(
     return mpsBuilds
 }
 
+/**
+ * Populates [builds] from the `<descriptor>.deps.json` files of [descriptors]. Records every discovered MPS project
+ * directory in [discoveredMpsProjects] and delegates missing `.deps.json` tracking to [moduleDepsReader] so
+ * `updateModuleDeps` can run even before `.deps.json` files exist.
+ */
 internal fun populateMpsBuildsFromBuildSolutions(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
     optIn: MakeModulesSeparatelyOptIn,
     descriptors: Array<out Any>,
     layout: ProjectLayout,
-    mpsBuildProjects: MpsBuildProjects,
+    moduleDepsReader: ModuleDepsReader,
+    discoveredMpsProjects: MutableSet<File>,
     logger: Logger,
 ) {
     validateContainerState(builds, optIn)
@@ -46,20 +53,32 @@ internal fun populateMpsBuildsFromBuildSolutions(
 
     for (descriptor in descriptorFiles) {
         val mpsProjectDir = findMpsProjectDirectory(descriptor, settingsDir)
-        val buildProjects = mpsBuildProjects.of(descriptor)
+        if (mpsProjectDir != null) {
+            discoveredMpsProjects.add(mpsProjectDir)
+        }
+        val module = moduleDepsReader.module(descriptor)
+        if (module == null) {
+            logger.warn(
+                "Module deps file {} not found; skipping mps.buildsFromBuildSolutions() derivation. " +
+                    "Run './gradlew updateModuleDeps' to generate it.",
+                ModuleDepsFile.depsFileFor(descriptor.toPath()),
+            )
+            continue
+        }
+        val buildProjects = moduleDepsReader.buildProjectsOf(descriptor)
         if (buildProjects.isEmpty()) {
             logger.warn("Build solution {} contains no MPS build projects.", descriptor)
         }
         for (buildProject in buildProjects) {
-            val existing = buildsByReference[buildProject.reference()]
+            val existing = buildsByReference[buildProject.deps.reference()]
             if (existing != null) {
                 throw GradleException(
-                    "Duplicate MPS build project reference ${buildProject.reference()} " +
-                        "(already registered for MPS build '${existing.name}', also found for '${buildProject.name()}')."
+                    "Duplicate MPS build project reference ${buildProject.deps.reference()} " +
+                        "(already registered for MPS build '${existing.name}', also found for '${buildProject.name}')."
                 )
             }
             val build = createDerivedBuild(builds, buildProject, descriptor, mpsProjectDir, layout)
-            buildsByReference[buildProject.reference()] = build
+            buildsByReference[buildProject.deps.reference()] = build
             derivedBuilds.add(DerivedBuild(build, buildProject))
         }
     }
@@ -69,7 +88,7 @@ internal fun populateMpsBuildsFromBuildSolutions(
     }
 }
 
-private class DerivedBuild(val build: MpsBuild, val buildProject: BuildProject)
+private class DerivedBuild(val build: MpsBuild, val buildProject: LoadedBuildProject)
 
 private fun validateContainerState(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
@@ -113,29 +132,29 @@ private fun findMpsProjectDirectory(descriptor: File, settingsDir: File): File? 
 
 private fun createDerivedBuild(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
-    buildProject: BuildProject,
+    buildProject: LoadedBuildProject,
     descriptor: File,
     mpsProjectDir: File?,
     layout: ProjectLayout,
 ): MpsBuild {
-    val buildType = if (buildProject.appliesModuleTestsPlugin()) TestBuild::class.java else MainBuild::class.java
-    return builds.create(buildProject.name(), buildType) {
+    val buildType = if (buildProject.deps.testBuild()) TestBuild::class.java else MainBuild::class.java
+    return builds.create(buildProject.name, buildType) {
         if (mpsProjectDir != null) {
             mpsProjectDirectory.convention(layout.projectDirectory.dir(mpsProjectDir.path))
         }
         buildSolutionDescriptor.convention(layout.projectDirectory.file(descriptor.path))
-        antBuildScript.convention(layout.projectDirectory.file(buildProject.antBuildScript().toString()))
-        artifactsDirectory.convention(layout.buildDirectory.dir("artifacts/${buildProject.name()}"))
+        antBuildScript.convention(layout.projectDirectory.file(buildProject.antBuildScript.toString()))
+        artifactsDirectory.convention(layout.buildDirectory.dir("artifacts/${buildProject.name}"))
     }
 }
 
 private fun wireBuildDependencies(
     build: MpsBuild,
-    buildProject: BuildProject,
+    buildProject: LoadedBuildProject,
     buildsByReference: Map<NodeReference, MpsBuild>,
 ) {
     val dependencies =
-        buildProject.dependencies().mapNotNull { targetRef ->
+        buildProject.deps.dependencies().mapNotNull { targetRef ->
             val target = buildsByReference[targetRef] ?: return@mapNotNull null
             if (target === build) {
                 throw GradleException("MPS build '${build.name}' depends on itself.")

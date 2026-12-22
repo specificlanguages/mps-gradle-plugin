@@ -167,7 +167,7 @@ class MakeBuildSolutionsCrossProjectTest {
     }
 
     @Test
-    fun `non-opted-in generateBuildScripts loads build-language extensions from opted-in Gradle project dependency`() {
+    fun `non-opted-in generateBuildScripts uses execute-generators without reading deps files or upstream make tasks`() {
         projectDir.resolve("settings.gradle.kts").writeText("""include("opted", "consumer")""")
 
         val optedModules = TestModules(projectDir.resolve("opted"))
@@ -183,30 +183,30 @@ class MakeBuildSolutionsCrossProjectTest {
                 )
             )
 
-        val consumerModules = TestModules(projectDir.resolve("consumer"))
-        val sol = consumerModules.solution("sol")
-        val consumerBuild =
-            consumerModules.buildSolution(
-                "consumer",
-                buildProjects = mapOf("main" to listOf(sol)),
-                usedLanguages = listOf("build-lang"),
-            )
+        projectDir.resolve("consumer").mkdirs()
+        projectDir.resolve("consumer/consumer.msd").writeText("""<solution name="consumer" uuid="consumer-0000" />""")
         projectDir
             .resolve("consumer/build.gradle.kts")
             .writeText(
                 gradleBuildScript(
-                    consumerBuild.relativeTo(projectDir.resolve("consumer")).invariantSeparatorsPath,
+                    "consumer.msd",
                     "main",
-                    dependencies = """api(project(":opted"))""",
-                    useFakeWorker = true,
+                    dependencies =
+                        """
+                        api(project(":opted"))
+                        executeGenerators(files())
+                        """
+                            .trimIndent(),
+                    useFakeWorker = false,
                     optIn = false,
                     extraTasks =
                         """
-                        tasks.register("printModulesToLoad") {
+                        tasks.register("printMode") {
                             val task = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
-                            val root = rootDir
                             doLast {
-                                println("modulesToLoad=" + task.get().modulesToLoad.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
+                                val t = task.get()
+                                println("useExecuteGenerators=" + t.useExecuteGenerators.get())
+                                println("modulesToLoad=" + t.modulesToLoad.files)
                             }
                         }
                         """,
@@ -214,30 +214,12 @@ class MakeBuildSolutionsCrossProjectTest {
             )
 
         val dryRunLines = runner(":consumer:generateBuildScripts", "--dry-run").build().output.lines()
-        assertThat(dryRunLines, hasItem(":opted:make_build-lang SKIPPED"))
-        assertThat(dryRunLines, hasItem(":opted:make_build-lang.generator SKIPPED"))
+        assertThat(dryRunLines, hasItem(":opted:setup SKIPPED"))
+        assertThat(dryRunLines, not(hasItem(":opted:make_build-lang SKIPPED")))
 
-        val inputsLines =
-            runner(
-                    ":consumer:printModulesToLoad",
-                    "-x",
-                    ":opted:make_build-lang",
-                    "-x",
-                    ":opted:make_build-lang.generator",
-                )
-                .build()
-                .output
-                .lines()
-        assertThat(
-            inputsLines,
-            hasItem(
-                "modulesToLoad=[consumer/consumer/consumer.msd, opted/build-lang/build-lang.mpl, opted/opted/opted.msd]"
-            ),
-        )
-
-        runner(":consumer:generateBuildScripts", "--configuration-cache").build()
-        assertThat(projectDir.resolve("opted/build-lang/classes_gen/Generated.class").isFile, `is`(true))
-        assertThat(projectDir.resolve("consumer/consumer/classes_gen/Generated.class").isFile, `is`(true))
+        val modeLines = runner(":consumer:printMode").build().output.lines()
+        assertThat(modeLines, hasItem("useExecuteGenerators=true"))
+        assertThat(modeLines, hasItem("modulesToLoad=[]"))
     }
 
     @Test

@@ -1,7 +1,8 @@
 package com.specificlanguages.mps.internal.make
 
+import com.specificlanguages.mps.deps.ModuleDepsFile
+import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
-import com.specificlanguages.mps.modelparser.ModuleId
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
 import com.specificlanguages.mps.scenario.MpsProjectBuilder.MpsBuildProject
 import java.io.File
@@ -92,11 +93,13 @@ class MakeTaskPlanTest {
             plan.buildSolutionPlan.files.modulesToLoad.names().sorted(),
         )
         assertEquals(
-            listOf(buildSolution, a, lang, engaged, templates, kit, exported).map { it.canonicalFile }.sorted(),
-            read.filter { it.extension != "mps" }.sorted(),
+            listOf(buildSolution, a, lang, engaged, templates, kit, exported)
+                .map { ModuleDepsFile.depsFileFor(it.toPath()).toFile().canonicalFile }
+                .sorted(),
+            read.sorted(),
         )
         plan.moduleCyclePlans
-        assertTrue(unreached.canonicalFile in read)
+        assertTrue(ModuleDepsFile.depsFileFor(unreached.toPath()).toFile().canonicalFile in read)
     }
 
     @Test
@@ -182,14 +185,15 @@ class MakeTaskPlanTest {
     @Test
     fun `fails when the directories that MPS writes for two modules overlap`() {
         val lang = modules.language("lang")
-        val original = lang.readText()
-        lang.writeText(original.replace("{module}/generator/classes_gen", "{module}/classes_gen"))
+        val langDeps = ModuleDepsFile.depsFileFor(lang.toPath()).toFile()
+        val original = langDeps.readText()
+        langDeps.writeText(original.replace("generator/classes_gen", "classes_gen"))
 
         val same = assertPlanningFails(plan(lang))
         assertThat(same.message, containsString("${dir.resolve("lang/classes_gen").canonicalFile} for lang and "))
         assertThat(same.message, containsString("for lang.generator"))
 
-        lang.writeText(original.replace("{module}/generator/classes_gen", "{module}/classes_gen/nested"))
+        langDeps.writeText(original.replace("generator/classes_gen", "classes_gen/nested"))
         val nested = assertPlanningFails(plan(lang))
         assertThat(
             nested.message,
@@ -332,7 +336,7 @@ class MakeTaskPlanTest {
 
         assertEquals(listOf(dir.resolve("build/build.msd")), plan.buildSolutionPlan.files.modulesToLoad)
         val e = assertThrows<GradleException> { plan.moduleCyclePlans }
-        assertThat(e.message, containsString("Build solution of MPS build main not found"))
+        assertThat(e.message, containsString("Module deps file for build solution of MPS build main not found"))
     }
 
     @Test
@@ -365,13 +369,16 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `fails on build models in binary persistence`() {
-        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to emptyList()))
-        val binary = dir.resolve("build/models/binary.mpb").apply { writeText("") }
+    fun `records missing deps files without failing planning when descriptors exist on disk`() {
+        val a = modules.solution("a")
+        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(a)))
+        val missingDeps = ModuleDepsFile.depsFileFor(a.toPath()).toFile()
+        assertTrue(missingDeps.delete())
 
-        val binaryError =
-            assertThrows<GradleException> { planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()) }
-        assertThat(binaryError.message, containsString("$binary is a model in binary persistence"))
+        val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
+
+        assertEquals(emptyList<ModuleCycleMakeTaskPlan>(), plan.moduleCyclePlans)
+        assertEquals(listOf(missingDeps.absoluteFile.normalize()), plan.missingDepsFiles)
     }
 
     @Test
@@ -440,7 +447,7 @@ class MakeTaskPlanTest {
             makeA.files.modulesToLoad.map { it.relativeTo(dir).invariantSeparatorsPath },
         )
         assertEquals(
-            listOf("b/source_gen", "b/source_gen.caches", "b/classes_gen"),
+            listOf("b/classes_gen", "b/source_gen", "b/source_gen.caches"),
             makeA.files.dependencyOutputs.map { it.relativeTo(dir).invariantSeparatorsPath },
         )
     }

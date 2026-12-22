@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "solution",
+      "id": "de7b3dd2-00f3-408b-b4a5-72c5facff2d9",
+      "name": "com.specificlanguages.dependencies",
+      "made": true,
+      "sources": [
+        "lib/commons-lang3.jar",
+        "lib/fastdoubleparser.jar",
+        "lib/jackson-annotations.jar",
+        "lib/jackson-core.jar",
+        "lib/jackson-databind.jar"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "classes_gen",
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "dependencies": {
+        "default": [
+          "6354ebe7-c22a-4a0f-ac54-50b52ab9b065"
+        ]
+      }
+    }
+  ]
+}

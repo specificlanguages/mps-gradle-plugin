@@ -48,4 +48,10 @@ internal object ConfigurationNames {
      * default dependency that can be overridden if the project needs a different version.
      */
     const val MPS_MAKE_WORKER = "mpsMakeWorker"
+
+    /**
+     * execute-generators from mps-build-backends, used to make build solutions in Gradle projects that do not opt into
+     * `makeModulesSeparately()`.
+     */
+    const val EXECUTE_GENERATORS = "executeGenerators"
 }

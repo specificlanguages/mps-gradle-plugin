@@ -77,8 +77,8 @@ interface MpsExtension {
 
 - `builds(action)` – configures `builds`.
 - `bundledDependencies(action)` – configures `bundledDependencies`.
-- `buildsFromBuildSolutions(vararg descriptors)` (`@Incubating`) – reads the MPS build models of each build solution
-  descriptor (resolved as by `Project.files`, canonicalized, and deduplicated) and creates one
+- `buildsFromBuildSolutions(vararg descriptors)` (`@Incubating`) – reads the checked-in `<descriptor>.deps.json` files
+  of each build solution descriptor (resolved as by `Project.files`, canonicalized, and deduplicated) and creates one
   [`MpsBuild`](builds.md#mpsbuild) per MPS build project root under its verbatim name:
   [`TestBuild`](builds.md#testbuild) if it applies `jetbrains.mps.build.mps.tests`, otherwise
   [`MainBuild`](builds.md#mainbuild). Applies conventions for:
@@ -91,20 +91,22 @@ interface MpsExtension {
 
   Wires `dependsOn` edges between MPS builds of the same Gradle project matching `BuildProjectDependency` targets
   (external targets are ignored). May be called before configuring `pathVariables`. Leaves `builds` open for later
-  adjustments (`named(...)`) or manual entries.
+  adjustments (`named(...)`) or manual entries. If a build solution's `.deps.json` file is missing, logs a warning and
+  defers failure to execution time so `updateModuleDeps` can run.
   - **Errors:** fails configuration if `builds` is non-empty, if `makeModulesSeparately()` was already called, if zero
     descriptors are resolved, if a path is missing or not a file or not a solution descriptor, if two MPS build projects
     share a name or node reference, if an MPS build project depends on itself or on a
-    [`TestBuild`](builds.md#testbuild), or if a build model cannot be parsed. Logs a warning if a build solution
+    [`TestBuild`](builds.md#testbuild), or if a `.deps.json` file cannot be parsed. Logs a warning if a build solution
     contains zero MPS build projects.
 
-- `makeModulesSeparately()` (`@Incubating`) – replaces the generate step of every MPS build of the Gradle project with
-  cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks and makes `generateBuildScripts` cacheable. Locks
-  `builds` against further additions.
+- `makeModulesSeparately()` (`@Incubating`) – reads checked-in `<descriptor>.deps.json` files to replace the generate
+  step of every MPS build of the Gradle project with cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks
+  and makes `generateBuildScripts` cacheable in the make worker. Locks `builds` against further additions. If any
+  `.deps.json` file is missing, configuration still succeeds so `updateModuleDeps` can run while lifecycle and make
+  tasks fail at execution time.
   - **Errors:** fails configuration if called more than once, if a build is added afterwards, or if the MPS project
-    layout violates any requirement: binary persistence (`.mpb`), non-default/non-stub model roots, duplicate listed
-    modules, overlapping output directories or source/output overlap, missing `antBuildScript`, or no MPS build project
-    matching an MPS build's `antBuildScript`.
+    layout violates any requirement: duplicate listed modules, overlapping output directories or source/output overlap,
+    missing `antBuildScript`, or no MPS build project matching an MPS build's `antBuildScript`.
 - `makeModulesSeparately(configure)` (`@Incubating`) – same as `makeModulesSeparately()`, with a
   [`MakeModulesSeparatelyOptions`](#makemodulesseparatelyoptions) configuration block (for example to declare
   `extraOutputs`).

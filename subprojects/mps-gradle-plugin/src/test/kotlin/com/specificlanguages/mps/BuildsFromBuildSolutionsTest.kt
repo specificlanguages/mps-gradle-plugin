@@ -582,7 +582,10 @@ class BuildsFromBuildSolutionsTest {
                 `java-base`
                 id("com.specificlanguages.mps")
             }
-            dependencies { mpsMakeWorker(files()) }
+            dependencies {
+                mpsMakeWorker(files())
+                executeGenerators(files())
+            }
             mps {
                 mpsHome = layout.projectDirectory.dir("fake-mps")
                 javaLauncher = javaToolchains.launcherFor { }
@@ -601,32 +604,34 @@ class BuildsFromBuildSolutionsTest {
         assertThat(runner(projectDir, *args).build().output.lines(), hasItem(":make_sol SKIPPED"))
         assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
 
+        // Editing raw .mps model files does not invalidate CC; updating the checked-in .deps.json file does.
         buildModel.appendText("\n")
-        val afterModelEdit = runner(projectDir, *args).build()
-        assertThat(afterModelEdit.output, containsString("build.mps' has changed"))
-        assertThat(afterModelEdit.output, not(containsString("Reusing configuration cache.")))
+        assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
 
-        val extraModel = buildSol.parentFile.resolve("models/extra.mps")
-        extraModel.writeText(
-            buildModelXml(
-                modelName = "extra",
-                mpsBuildProjects = listOf(BuildModelXml.MpsBuildProject(name = "extra")),
-                modelId = "r:ffff0000-0000-0000-0000-000000000001",
-            )
+        val buildDepsFile = com.specificlanguages.mps.deps.ModuleDepsFile.depsFileFor(buildSol.toPath()).toFile()
+        buildDepsFile.appendText("\n")
+        val afterDepsEdit = runner(projectDir, *args).build()
+        assertThat(afterDepsEdit.output, containsString("build.msd.deps.json' has changed"))
+        assertThat(afterDepsEdit.output, not(containsString("Reusing configuration cache.")))
+
+        val originalDepsText = buildDepsFile.readText()
+        writeSolutionDeps(
+            buildSol,
+            "build",
+            projects =
+                listOf(
+                    BuildModelXml.MpsBuildProject(name = "main", baseDirectory = "..", antBuildScript = "main.xml"),
+                    BuildModelXml.MpsBuildProject(name = "extra", baseDirectory = "..", antBuildScript = "extra.xml"),
+                ),
         )
-        val afterModelAdded = runner(projectDir, *args).build()
-        assertThat(afterModelAdded.output, not(containsString("Reusing configuration cache.")))
-        assertThat(afterModelAdded.output.lines(), hasItem(":generateExtra SKIPPED"))
-        extraModel.delete()
+        val afterProjectAdded = runner(projectDir, *args).build()
+        assertThat(afterProjectAdded.output, not(containsString("Reusing configuration cache.")))
+        assertThat(afterProjectAdded.output.lines(), hasItem(":generateExtra SKIPPED"))
 
-        val afterModelDeleted = runner(projectDir, *args).build()
-        assertThat(afterModelDeleted.output, not(containsString("Reusing configuration cache.")))
-        assertThat(afterModelDeleted.output.lines(), not(hasItem(":generateExtra SKIPPED")))
-
-        buildSol.appendText("\n")
-        val afterDescriptorEdit = runner(projectDir, *args).build()
-        assertThat(afterDescriptorEdit.output, containsString("build.msd' has changed"))
-        assertThat(afterDescriptorEdit.output, not(containsString("Reusing configuration cache.")))
+        buildDepsFile.writeText(originalDepsText)
+        val afterProjectRemoved = runner(projectDir, *args).build()
+        assertThat(afterProjectRemoved.output, not(containsString("Reusing configuration cache.")))
+        assertThat(afterProjectRemoved.output.lines(), not(hasItem(":generateExtra SKIPPED")))
 
         projectDir.resolve(".mps").mkdirs()
         val afterMpsDirAdded = runner(projectDir, *args).build()
@@ -641,19 +646,6 @@ private fun assertFailsWithMessage(dir: File, expectedMessage: String, buildScri
     assertThat(runner(dir, "help").buildAndFail().output, containsString(expectedMessage))
 }
 
-internal fun writeSolutionDescriptor(descriptor: File, name: String) {
-    descriptor.parentFile.mkdirs()
-    descriptor.writeText(
-        """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <solution name="$name" uuid="$name">
-          <models><modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot></models>
-        </solution>
-        """
-            .trimIndent()
-    )
-}
-
 private fun writeSolutionModel(
     descriptor: File,
     name: String,
@@ -662,6 +654,7 @@ private fun writeSolutionModel(
     imports: Map<String, String> = emptyMap(),
 ) {
     writeSolutionDescriptor(descriptor, name)
+    writeSolutionDeps(descriptor, name, modelId, projects, imports)
     if (modelId != null) {
         descriptor.parentFile
             .resolve("models/$name.mps")

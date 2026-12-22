@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "solution",
+      "id": "84f0ad52-c7ca-45dd-99c5-9605c96bf808",
+      "name": "com.specificlanguages.json.build",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "classes_gen",
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "dependencies": {
+        "default": [
+          "422c2909-59d6-41a9-b318-40e6256b250f",
+          "d647aee6-ce95-490c-93dc-d75fe0d8098f"
+        ]
+      },
+      "usedLanguages": [
+        "0cf935df-4699-4e9c-a132-fa109541cba3",
+        "798100da-4f0a-421a-b991-71f8c50ce5d2"
+      ],
+      "buildProjects": [
+        {
+          "nodeRef": "r:1044fb59-f691-4b27-8b09-aa9b966feb0e/48805613928016572",
+          "name": "com.specificlanguages.json",
+          "antBuildScript": "../../build.xml",
+          "dependencies": [
+            "r:5bc7c361-633b-48bc-9e4e-dc36f6958a9f/6173423757117760126",
+            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
+          ],
+          "listedModules": [
+            {
+              "id": "84f0ad52-c7ca-45dd-99c5-9605c96bf808",
+              "name": "com.specificlanguages.json.build",
+              "kind": "solution",
+              "descriptor": "../../solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd"
+            },
+            {
+              "id": "d647aee6-ce95-490c-93dc-d75fe0d8098f",
+              "name": "com.specificlanguages.json.build.common",
+              "kind": "solution",
+              "descriptor": "../../solutions/com.specificlanguages.json.build.common/com.specificlanguages.json.build.common.msd"
+            },
+            {
+              "id": "f3f42ddf-d692-4c29-90fb-7360196f01ab",
+              "name": "com.specificlanguages.json",
+              "kind": "language",
+              "descriptor": "../../languages/com.specificlanguages.json/com.specificlanguages.json.mpl"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

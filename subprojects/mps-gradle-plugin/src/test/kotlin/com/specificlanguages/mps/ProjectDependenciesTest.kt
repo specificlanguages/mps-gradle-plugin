@@ -424,58 +424,20 @@ class ProjectDependenciesTest {
     }
 
     @Test
-    fun `project dependencies expose the descriptors and models of their build solutions`() {
-        projectDir
-            .resolve("b/b.msd")
-            .writeText(
-                """
-                <solution name="b" uuid="b0000000-0000-0000-0000-000000000000">
-                  <models>
-                    <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
-                  </models>
-                </solution>
-                """
-                    .trimIndent()
-            )
+    fun `opted-in project dependencies expose and load build solutions`() {
+        configureOptedInBuildSolutions(projectDir)
         appendPrintMpsLibrariesView(
             taskName = "printFiles",
             label = "files",
             attributeConfiguration =
-                """
-                attributes.attribute(
-                    Attribute.of("com.specificlanguages.mps.contents", String::class.java), "build-solutions"
-                )
-                """,
+                """attributes.attribute(Attribute.of("com.specificlanguages.mps.contents", String::class.java), "build-solutions")""",
         )
 
-        val lines = runner(":a:printFiles", "-x", ":b:setup").build().output.lines()
+        val filesLines = runner(":a:printFiles", "-x", ":b:setup").build().output.lines()
+        assertThat(filesLines, hasItem("files=[b/b/b.msd, b/b/models]"))
 
-        assertThat(lines, hasItem("files=[b/b.msd, b/models]"))
-    }
-
-    @Test
-    fun `generateBuildScripts loads the build solutions of project dependencies`() {
-        projectDir.resolve("b/b.msd").writeText("""<solution name="b" uuid="b0000000-0000-0000-0000-000000000000" />""")
-        projectDir
-            .resolve("a/build.gradle.kts")
-            .appendText(
-                """
-
-                tasks.register("printModulesToLoad") {
-                    val files = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
-                        .flatMap { it.modulesToLoad.elements }
-                    val root = rootDir
-                    doLast {
-                        println("modulesToLoad=" + files.get().map { it.asFile.relativeTo(root).invariantSeparatorsPath })
-                    }
-                }
-                """
-                    .trimIndent()
-            )
-
-        val lines = runner(":a:printModulesToLoad", "-x", ":b:setup").build().output.lines()
-
-        assertThat(lines, hasItem("modulesToLoad=[a/a.msd, b/b.msd]"))
+        val loadLines = runner(":a:printModulesToLoad", "-x", ":b:setup").build().output.lines()
+        assertThat(loadLines, hasItem("modulesToLoad=[a/a/a.msd, b/b/b.msd]"))
     }
 
     @Test
@@ -525,8 +487,11 @@ class ProjectDependenciesTest {
 
                 mps.javaLauncher = the<JavaToolchainService>().launcherFor { }
 
-                // Replaces the default project-loader, which the test repository does not have.
-                dependencies { "mpsMakeWorker"(files()) }
+                // Replaces the default project-loader and execute-generators, which the test repository does not have.
+                dependencies {
+                    "mpsMakeWorker"(files())
+                    "executeGenerators"(files())
+                }
 
                 // Prints the artifact roots instead of making the build solutions.
                 tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts") {
@@ -656,4 +621,58 @@ class ProjectDependenciesTest {
     }
 
     private fun runner(vararg arguments: String): GradleRunner = runner(projectDir, *arguments)
+}
+
+private fun configureOptedInBuildSolutions(projectDir: File) {
+    val bSol =
+        com.specificlanguages.mps.internal.make
+            .TestModules(projectDir.resolve("b"))
+            .buildSolution("b", buildProjects = mapOf("bLibs" to emptyList()))
+    val bPath = bSol.relativeTo(projectDir.resolve("b")).invariantSeparatorsPath
+    projectDir
+        .resolve("b/build.gradle.kts")
+        .appendText(
+            """
+
+            mps.builds.named("bLibs") {
+                buildSolutionDescriptor = file("$bPath")
+                antBuildScript = layout.projectDirectory.file("bLibs.xml")
+            }
+            mps.makeModulesSeparately()
+            """
+                .trimIndent()
+        )
+    val aSol =
+        com.specificlanguages.mps.internal.make
+            .TestModules(projectDir.resolve("a"))
+            .buildSolution(
+                "a",
+                buildProjects =
+                    mapOf(
+                        "base" to emptyList(),
+                        "lib" to emptyList(),
+                        "main" to emptyList(),
+                        "other" to emptyList(),
+                    ),
+            )
+    val aPath = aSol.relativeTo(projectDir.resolve("a")).invariantSeparatorsPath
+    projectDir
+        .resolve("a/build.gradle.kts")
+        .appendText(
+            """
+
+            mps.builds.configureEach {
+                buildSolutionDescriptor = file("$aPath")
+                antBuildScript = layout.projectDirectory.file("${'$'}name.xml")
+            }
+            mps.makeModulesSeparately()
+            tasks.register("printModulesToLoad") {
+                val files = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
+                    .flatMap { it.modulesToLoad.elements }
+                val root = rootDir
+                doLast { println("modulesToLoad=" + files.get().map { it.asFile.relativeTo(root).invariantSeparatorsPath }.sorted()) }
+            }
+            """
+                .trimIndent()
+        )
 }

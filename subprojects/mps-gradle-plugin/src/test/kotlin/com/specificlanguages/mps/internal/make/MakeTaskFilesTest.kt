@@ -2,10 +2,12 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
-import com.specificlanguages.mps.modelparser.Generator
-import com.specificlanguages.mps.modelparser.ModuleDescriptor
-import com.specificlanguages.mps.modelparser.ModuleDescriptors
-import com.specificlanguages.mps.modelparser.ModuleId
+import com.specificlanguages.mps.deps.DevKitDeps
+import com.specificlanguages.mps.deps.GeneratorDeps
+import com.specificlanguages.mps.deps.LanguageDeps
+import com.specificlanguages.mps.deps.ModuleId
+import com.specificlanguages.mps.deps.PathSpec
+import com.specificlanguages.mps.deps.SolutionDeps
 import java.io.File
 import java.nio.file.Path
 import org.gradle.api.tasks.InputFiles
@@ -19,64 +21,76 @@ import org.junit.jupiter.api.Test
 /** The rules that decide which files make tasks read and write, and so their cache keys and cached outputs. */
 class MakeTaskFilesTest {
     private val projectDirectory = Path.of("/project").toAbsolutePath().toFile()
-
-    /** The modules of a descriptor: the module, followed by the generators of a language. */
-    private fun parse(path: String, xml: String): List<ModuleDescriptor> =
-        ModuleDescriptors.parse(projectDirectory.resolve(path).toPath(), xml.trimIndent().toByteArray())
-
-    /** A language with models in `models`, a Java library, and a generator with templates in `generator/templates`. */
-    private val languageModules =
-        parse(
-            "languages/l/l.mpl",
-            """
-        <language namespace="l" uuid="11111111-1111-1111-1111-111111111111">
-          <models>
-            <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
-          </models>
-          <facets>
-            <facet type="java" compile="mps">
-              <classes generated="true" path="${'$'}{module}/classes_gen" />
-              <library location="${'$'}{module}/lib/library.jar" />
-            </facet>
-          </facets>
-          <generators>
-            <generator namespace="l#main" uuid="22222222-2222-2222-2222-222222222222">
-              <models>
-                <modelRoot contentPath="${'$'}{module}/generator" type="default">
-                  <sourceRoot location="templates" />
-                </modelRoot>
-              </models>
-              <facets>
-                <facet type="java" compile="mps">
-                  <classes generated="true" path="${'$'}{module}/generator/classes_gen" />
-                </facet>
-              </facets>
-            </generator>
-          </generators>
-        </language>
-        """,
-        )
+    private val languageFile = projectDirectory.resolve("languages/l/l.mpl").toPath()
     private val languageDirectory = projectDirectory.resolve("languages/l")
-    private val language = languageModules[0]
-    private val generator = languageModules.filterIsInstance<Generator>().single()
+    private val language =
+        LoadedModule(
+            languageFile,
+            LanguageDeps(
+                "l",
+                ModuleId("11111111-1111-1111-1111-111111111111"),
+                true,
+                listOf(PathSpec.Relative("models"), PathSpec.Relative("lib/library.jar")),
+                PathSpec.Relative("source_gen"),
+                listOf(
+                    PathSpec.Relative("classes_gen"),
+                    PathSpec.Relative("source_gen"),
+                    PathSpec.Relative("source_gen.caches"),
+                ),
+                emptyMap(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                listOf(ModuleId("22222222-2222-2222-2222-222222222222")),
+            ),
+        )
+    private val generator =
+        LoadedModule(
+            languageFile,
+            GeneratorDeps(
+                "l#main",
+                ModuleId("22222222-2222-2222-2222-222222222222"),
+                language.id,
+                true,
+                listOf(PathSpec.Relative("generator/templates")),
+                PathSpec.Relative("generator/source_gen"),
+                listOf(
+                    PathSpec.Relative("generator/classes_gen"),
+                    PathSpec.Relative("generator/source_gen"),
+                    PathSpec.Relative("generator/source_gen.caches"),
+                ),
+                emptyMap(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+            ),
+        )
 
-    /** A solution with models in `models`. */
-    private val solution =
-        parse(
-                "solutions/s/s.msd",
-                """
-        <solution name="s" uuid="33333333-3333-3333-3333-333333333333">
-          <models>
-            <modelRoot contentPath="${'$'}{module}" type="default"><sourceRoot location="models" /></modelRoot>
-          </models>
-          <facets>
-            <facet type="java" compile="mps"><classes generated="true" path="${'$'}{module}/classes_gen" /></facet>
-          </facets>
-        </solution>
-        """,
-            )
-            .single()
     private val solutionDirectory = projectDirectory.resolve("solutions/s")
+    private val solution =
+        LoadedModule(
+            solutionDirectory.resolve("s.msd").toPath(),
+            SolutionDeps(
+                "s",
+                ModuleId("33333333-3333-3333-3333-333333333333"),
+                true,
+                listOf(PathSpec.Relative("models")),
+                PathSpec.Relative("source_gen"),
+                listOf(
+                    PathSpec.Relative("classes_gen"),
+                    PathSpec.Relative("source_gen"),
+                    PathSpec.Relative("source_gen.caches"),
+                ),
+                emptyMap(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+            ),
+        )
 
     @Test
     fun `the descriptors of the modules to make and of the modules to load are inputs`() {
@@ -96,7 +110,7 @@ class MakeTaskFilesTest {
             listOf(
                 ModuleSourceFiles(
                     ModuleId("11111111-1111-1111-1111-111111111111"),
-                    listOf(languageDirectory.resolve("models"), languageDirectory.resolve("lib/library.jar")),
+                    listOf(languageDirectory.resolve("lib/library.jar"), languageDirectory.resolve("models")),
                 ),
                 ModuleSourceFiles(
                     ModuleId("22222222-2222-2222-2222-222222222222"),
@@ -133,9 +147,9 @@ class MakeTaskFilesTest {
     fun `the directories that MPS writes for the modules to make are outputs`() {
         assertEquals(
             listOf(
+                languageDirectory.resolve("classes_gen"),
                 languageDirectory.resolve("source_gen"),
                 languageDirectory.resolve("source_gen.caches"),
-                languageDirectory.resolve("classes_gen"),
             ),
             makeTaskFiles(listOf(language), emptyList()).outputDirectories,
         )
@@ -144,9 +158,9 @@ class MakeTaskFilesTest {
 
         assertEquals(
             listOf(
+                languageDirectory.resolve("generator/classes_gen"),
                 languageDirectory.resolve("generator/source_gen"),
                 languageDirectory.resolve("generator/source_gen.caches"),
-                languageDirectory.resolve("generator/classes_gen"),
             ),
             files.outputDirectories,
         )
@@ -162,20 +176,20 @@ class MakeTaskFilesTest {
         )
         assertEquals(
             listOf(
+                languageDirectory.resolve("classes_gen"),
                 languageDirectory.resolve("source_gen"),
                 languageDirectory.resolve("source_gen.caches"),
-                languageDirectory.resolve("classes_gen"),
+                languageDirectory.resolve("generator/classes_gen"),
                 languageDirectory.resolve("generator/source_gen"),
                 languageDirectory.resolve("generator/source_gen.caches"),
-                languageDirectory.resolve("generator/classes_gen"),
             ),
             files.dependencyOutputs,
         )
         assertEquals(
             listOf(
+                solutionDirectory.resolve("classes_gen"),
                 solutionDirectory.resolve("source_gen"),
                 solutionDirectory.resolve("source_gen.caches"),
-                solutionDirectory.resolve("classes_gen"),
             ),
             files.outputDirectories,
         )
@@ -184,7 +198,17 @@ class MakeTaskFilesTest {
     @Test
     fun `a devkit has no sources or output directories`() {
         val devKit =
-            parse("devkits/d/d.devkit", """<dev-kit name="d" uuid="44444444-4444-4444-4444-444444444444" />""").single()
+            LoadedModule(
+                projectDirectory.resolve("devkits/d/d.devkit").toPath(),
+                DevKitDeps(
+                    "d",
+                    ModuleId("44444444-4444-4444-4444-444444444444"),
+                    emptyList(),
+                    emptyList(),
+                    emptyList(),
+                    null,
+                ),
+            )
         val files = makeTaskFiles(listOf(solution), listOf(devKit))
 
         assertEquals(

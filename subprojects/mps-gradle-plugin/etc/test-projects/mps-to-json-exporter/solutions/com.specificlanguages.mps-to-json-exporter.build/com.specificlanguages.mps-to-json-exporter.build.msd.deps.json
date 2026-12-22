@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "solution",
+      "id": "1f1b1ad4-6184-4b2f-8ba2-7af5cf62dbdd",
+      "name": "com.specificlanguages.mps-to-json-exporter.build",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "classes_gen",
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "dependencies": {
+        "default": [
+          "422c2909-59d6-41a9-b318-40e6256b250f",
+          "84f0ad52-c7ca-45dd-99c5-9605c96bf808",
+          "de7b3dd2-00f3-408b-b4a5-72c5facff2d9"
+        ]
+      },
+      "usedLanguages": [
+        "0cf935df-4699-4e9c-a132-fa109541cba3",
+        "798100da-4f0a-421a-b991-71f8c50ce5d2"
+      ],
+      "buildProjects": [
+        {
+          "nodeRef": "r:2063ed0b-6947-49e6-ae2d-9f9fbaf56f56/1176880388554084995",
+          "name": "com.specificlanguages.mps-to-json-exporter",
+          "antBuildScript": "../../build.xml",
+          "dependencies": [
+            "r:1044fb59-f691-4b27-8b09-aa9b966feb0e/48805613928016572",
+            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
+          ],
+          "listedModules": [
+            {
+              "id": "04194f89-7246-4bd6-84aa-4d2fafb9b88d",
+              "name": "com.specificlanguages.metamodel2java.runtime",
+              "kind": "solution",
+              "descriptor": "../../solutions/com.specificlanguages.metamodel2java.runtime/com.specificlanguages.metamodel2java.runtime.msd"
+            },
+            {
+              "id": "1a98fe9b-4e07-467b-b9a4-0ac2718239fd",
+              "name": "com.specificlanguages.metamodel2json.genplan",
+              "kind": "solution",
+              "descriptor": "../../solutions/com.specificlanguages.metamodel2json.genplan/com.specificlanguages.metamodel2json.genplan.msd"
+            },
+            {
+              "id": "1f1b1ad4-6184-4b2f-8ba2-7af5cf62dbdd",
+              "name": "com.specificlanguages.mps-to-json-exporter.build",
+              "kind": "solution",
+              "descriptor": "../../solutions/com.specificlanguages.mps-to-json-exporter.build/com.specificlanguages.mps-to-json-exporter.build.msd"
+            },
+            {
+              "id": "37ca9e63-a2a3-4038-b64b-816e865c36b1",
+              "name": "com.specificlanguages.metamodel2jsonschema",
+              "kind": "language",
+              "descriptor": "../../languages/com.specificlanguages.metamodel2jsonschema/com.specificlanguages.metamodel2jsonschema.mpl",
+              "generators": [
+                "fd9084c0-89ce-4d57-b6c2-e390df147a2c"
+              ]
+            },
+            {
+              "id": "c72bb5ed-7d2b-4e68-8d06-5f02045d0bcc",
+              "name": "com.specificlanguages.model2json",
+              "kind": "language",
+              "descriptor": "../../languages/com.specificlanguages.model2json/com.specificlanguages.model2json.mpl",
+              "generators": [
+                "89e4003d-fd65-4e18-89c2-7e41e5bb28fc"
+              ]
+            },
+            {
+              "id": "de7b3dd2-00f3-408b-b4a5-72c5facff2d9",
+              "name": "com.specificlanguages.dependencies",
+              "kind": "solution",
+              "descriptor": "../../solutions/com.specificlanguages.dependencies/com.specificlanguages.dependencies.msd"
+            },
+            {
+              "id": "f81274ef-51e9-4fbc-9bcc-505d21a35248",
+              "name": "com.specificlanguages.metamodel2java",
+              "kind": "language",
+              "descriptor": "../../languages/com.specificlanguages.metamodel2java/com.specificlanguages.metamodel2java.mpl",
+              "generators": [
+                "4fc5434b-5dd0-4d45-8eb6-6bfd583228c7"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

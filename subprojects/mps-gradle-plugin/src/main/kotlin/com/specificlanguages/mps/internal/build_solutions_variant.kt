@@ -53,8 +53,12 @@ internal fun registerBuildSolutionsVariant(
             val resolveDependencies = TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
             artifacts.addAllLater(
                 plan.map { plan ->
-                    plan.buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
-                        FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies)
+                    if (!optIn.requested) {
+                        emptyList()
+                    } else {
+                        plan.buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
+                            FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies)
+                        }
                     }
                 }
             )

@@ -105,10 +105,13 @@ tasks.named<RunAnt>("antGenerateLanguages") {
 }
 ```
 
-- `GenerateBuildScripts` and the `executeGenerators` configuration are removed. Configure the make worker via
-  [`MakeTask`](../reference/tasks.md#maketask) (or [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions)) and
-  override `project-loader` through the `mpsMakeWorker`
-  [configuration](../reference/configurations-and-properties.md#configurations):
+- `GenerateBuildScripts` is replaced by [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (a subclass of
+  [`MakeTask`](../reference/tasks.md#maketask)). By default `generateBuildScripts` continues to run `execute-generators`
+  via the `executeGenerators` [configuration](../reference/configurations-and-properties.md#configurations) without
+  requiring `.deps.json` files; configure its JVM heap via [`MakeTask`](../reference/tasks.md#maketask) (or
+  [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions)). When you opt into
+  [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension), `generateBuildScripts` switches to the
+  make worker (`mpsMakeWorker` configuration):
 
 ```kotlin
 import com.specificlanguages.mps.MakeTask
@@ -160,7 +163,7 @@ dependencies {
 | `MpsBuild.buildFile`                                                                                  | [`MpsBuild.antBuildScript`](../reference/builds.md#mpsbuild)                                                                                            |
 | `MpsBuild.buildArtifactsDirectory`                                                                    | [`MpsBuild.artifactsDirectory`](../reference/builds.md#mpsbuild)                                                                                        |
 | [`MpsBuild.generateTask`](../reference/builds.md#mpsbuild) ([`RunAnt`](../reference/tasks.md#runant)) | Lifecycle `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`](../reference/tasks.md#runant))                                                    |
-| `GenerateBuildScripts` / `executeGenerators`                                                          | [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) / `mpsMakeWorker`                                                                      |
+| `GenerateBuildScripts`                                                                                | [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (uses `executeGenerators` by default; `mpsMakeWorker` with `makeModulesSeparately()`)  |
 | `setup` built and extracted Gradle project dependencies                                               | Add project library entries to upstream sources                                                                                                         |
 | `assemble` ran `zip` and skipped `published = false` [`MainBuild`](../reference/builds.md#mainbuild)s | `assemble` builds all [`MainBuild`](../reference/builds.md#mainbuild)s and no longer runs `zip`; run `zip` or `publish` to package published MPS builds |
 | Non-plugin Gradle project dependency resolved zip implicitly                                          | Specify `artifact { type = "zip" }`                                                                                                                     |

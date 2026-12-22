@@ -4,7 +4,7 @@ Terms for building MPS projects with Gradle: how MPS projects map to Gradle proj
 reach a developer's machine and MPS projects, and how modules are made.
 
 These terms apply wherever a concept from this glossary is modeled. Two narrow cases stay outside them: inside a scope
-limited to one side of the Gradle/MPS boundary (such as `mps-model-parser`, which knows only MPS, or a member on a type
+limited to one side of the Gradle/MPS boundary (such as `mps-module-deps`, which knows only MPS, or a member on a type
 that already supplies the qualifier), a disambiguating prefix (`MPS`, `Gradle`) may be omitted when the concept is
 unchanged (e.g. `BuildProject`, `MpsExtension.builds`); and an API modeling an external tool's or format's own concept
 directly uses that tool's name even if the word appears under `_Avoid_` for a different glossary term (e.g.

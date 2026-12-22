@@ -491,10 +491,12 @@ internal fun nonOptedInGradleBuildScript(
     return gradleBuildScript(
         buildSolutionPath = buildSolutionFile,
         buildName = buildName,
+        dependencies = """executeGenerators(files())""",
         useFakeWorker = true,
         optIn = false,
         extraTasks =
             """
+            tasks.named("generateBuildScripts") { setActions(emptyList()) }
             tasks.named("antGenerate$capitalized") { setActions(emptyList()) }
             tasks.named("assemble$capitalized") {
                 val out = layout.buildDirectory.dir("artifacts/$buildName")

@@ -1,7 +1,11 @@
 package com.specificlanguages.mps.internal.make
 
+import com.eclipsesource.json.Json
+import com.specificlanguages.mps.deps.extractor.MpsModuleDepsExtractor
+import com.specificlanguages.mps.internal.worker.protocol.ExtractModuleDepsRequest
 import com.specificlanguages.mps.internal.worker.protocol.MakeRequest
 import com.specificlanguages.mps.internal.worker.protocol.MakeWorker
+import com.specificlanguages.mps.internal.worker.protocol.ModuleDepsWorker
 import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity
 import com.specificlanguages.mps.productinfo.MpsProductInfo
 import de.itemis.mps.gradle.launcher.MpsBackendLauncher
@@ -27,15 +31,28 @@ import org.gradle.workers.WorkerExecutor
 /** The [MakeWorker] implementation in the `worker` source set. */
 private const val WORKER_CLASS_NAME = "com.specificlanguages.mps.internal.worker.MpsMakeWorker"
 
-/** The project-loader dependency that the `mpsMakeWorker` configuration declares unless the build declares another. */
-internal val DEFAULT_PROJECT_LOADER_DEPENDENCY: String by lazy {
+/** The [ModuleDepsWorker] implementation in the `worker` source set. */
+private const val MODULE_DEPS_WORKER_CLASS_NAME = "com.specificlanguages.mps.internal.worker.MpsModuleDepsWorker"
+
+private val WORKER_PROPERTIES: Properties by lazy {
     val properties = Properties()
     val resource = "/com/specificlanguages/mps/worker.properties"
     checkNotNull(MakeAction::class.java.getResourceAsStream(resource)) {
             "$resource is missing from the plugin classpath."
         }
         .use { properties.load(it) }
-    properties.getProperty("projectLoader")
+    properties
+}
+
+/** The project-loader dependency that the `mpsMakeWorker` configuration declares unless the build declares another. */
+internal val DEFAULT_PROJECT_LOADER_DEPENDENCY: String by lazy { WORKER_PROPERTIES.getProperty("projectLoader") }
+
+/**
+ * The execute-generators dependency that the `executeGenerators` configuration declares unless the build declares
+ * another.
+ */
+internal val DEFAULT_EXECUTE_GENERATORS_DEPENDENCY: String by lazy {
+    WORKER_PROPERTIES.getProperty("executeGenerators")
 }
 
 /** How the make worker is started. Make requests with the same spec share a worker process. */
@@ -49,8 +66,56 @@ internal class MakeWorkerSpec(
     val workerDirectory: File,
 )
 
+/** Builds a [MakeWorkerSpec] from the common worker-task settings. */
+internal fun makeWorkerSpec(
+    mpsHome: File,
+    artifactRoots: Set<File>,
+    pathVariables: Map<String, File>,
+    workerClasspath: Set<File>,
+    javaLauncher: Provider<JavaLauncher>,
+    maxHeapSize: String,
+    workerDirectory: File,
+): MakeWorkerSpec =
+    MakeWorkerSpec(
+        identity =
+            WorkerIdentity(
+                /* mpsHome = */ mpsHome.absolutePath,
+                /* artifactRoots = */ artifactRoots.map { it.absolutePath }.sorted(),
+                /* pathVariables = */ pathVariables.mapValues { it.value.absolutePath },
+            ),
+        workerClasspath = workerClasspath,
+        javaLauncher = javaLauncher,
+        maxHeapSize = maxHeapSize,
+        workerDirectory = workerDirectory,
+    )
+
 /** Runs [request] in a make worker. Fails with MPS's errors if MPS fails to make the modules. */
 internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: MakeWorkerSpec, request: MakeRequest) {
+    submitWorkerAction(workerExecutor, objects, spec, MakeAction::class.java) { this.request.set(request) }
+    // Do not call queue.await(): DefaultWorkQueue.await() holds the project lock across tasks and would block
+    // intra-project parallelism. Gradle's TaskExecution awaits submitted work with RELEASE_PROJECT_LOCKS while keeping
+    // the MakeWorkerSlot lease until the work item finishes and before snapshotting outputs.
+}
+
+/** Runs [request] in a worker process to extract or verify `<descriptor>.deps.json` files. */
+internal fun extractModuleDeps(
+    workerExecutor: WorkerExecutor,
+    objects: ObjectFactory,
+    spec: MakeWorkerSpec,
+    request: ExtractModuleDepsRequest,
+) {
+    submitWorkerAction(workerExecutor, objects, spec, ExtractModuleDepsAction::class.java) {
+        this.request.set(request)
+    }
+}
+
+private fun <P : MpsWorkerParameters> submitWorkerAction(
+    workerExecutor: WorkerExecutor,
+    objects: ObjectFactory,
+    spec: MakeWorkerSpec,
+    actionClass: Class<out WorkAction<P>>,
+    configure: P.() -> Unit,
+) {
     val mpsHome = File(spec.identity.mpsHome())
     val productInfo = MpsProductInfo.read(mpsHome.toPath())
     val queue = workerExecutor.processIsolation {
@@ -74,16 +139,13 @@ internal fun make(workerExecutor: WorkerExecutor, objects: ObjectFactory, spec: 
             )
         }
     }
-    queue.submit(MakeAction::class.java) {
+    queue.submit(actionClass) {
         workerClasspath.from(spec.workerClasspath)
         mpsClassPath.set(productInfo.classPath().map { it.toFile() })
         identity.set(spec.identity)
         workerDirectory.set(spec.workerDirectory)
-        this.request.set(request)
+        configure()
     }
-    // Do not call queue.await(): DefaultWorkQueue.await() holds the project lock across tasks and would block
-    // intra-project parallelism. Gradle's TaskExecution awaits submitted work with RELEASE_PROJECT_LOCKS while keeping
-    // the MakeWorkerSlot lease until the work item finishes and before snapshotting outputs.
 }
 
 /** Fork options without a working directory, which workers don't support. */
@@ -99,13 +161,20 @@ private class IgnoringWorkingDirectory(private val delegate: JavaForkOptions) : 
     override fun workingDir(dir: Any): ProcessForkOptions = this
 }
 
-internal interface MakeParameters : WorkParameters {
+internal interface MpsWorkerParameters : WorkParameters {
     val workerClasspath: ConfigurableFileCollection
     /** The class path of MPS, in order. */
     val mpsClassPath: ListProperty<File>
     val identity: Property<WorkerIdentity>
     val workerDirectory: Property<File>
+}
+
+internal interface MakeParameters : MpsWorkerParameters {
     val request: Property<MakeRequest>
+}
+
+internal interface ExtractModuleDepsParameters : MpsWorkerParameters {
+    val request: Property<ExtractModuleDepsRequest>
 }
 
 /** Runs one make request in the worker process. */
@@ -136,19 +205,46 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
     }
 }
 
+/** Runs one module deps extraction or verification request in a worker process. */
+internal abstract class ExtractModuleDepsAction : WorkAction<ExtractModuleDepsParameters> {
+    override fun execute() {
+        WorkerClassLoaders.withModuleDepsWorker(
+            parameters.mpsClassPath.get(),
+            parameters.workerClasspath.files.toList(),
+            parameters.workerDirectory.get(),
+        ) { worker ->
+            fun logHint() = "MPS's other messages are in ${worker.logFile()}."
+
+            @Suppress("TooGenericExceptionCaught")
+            val result =
+                try {
+                    worker.extract(parameters.identity.get(), parameters.request.get())
+                } catch (e: Exception) {
+                    throw GradleException("MPS failed to extract module deps: $e\n${logHint()}", e)
+                }
+            val failure =
+                when {
+                    result.errors().isNotEmpty() ->
+                        "MPS failed to extract module deps:\n" + result.errors().joinToString("\n") + "\n" + logHint()
+                    result.differences().isNotEmpty() ->
+                        "Module deps files are out of date:\n" +
+                            result.differences().joinToString("\n") +
+                            "\nRun './gradlew updateModuleDeps' to update them."
+                    else -> null
+                }
+            if (failure != null) throw GradleException(failure)
+            val logger = Logging.getLogger(ExtractModuleDepsAction::class.java)
+            if (!result.writtenFiles().isEmpty()) {
+                logger.lifecycle("Updated {} module deps file(s).", result.writtenFiles().size)
+            }
+            logger.info(logHint())
+        }
+    }
+}
+
 /**
- * Creates the worker in a worker process: MPS is loaded from its class path in the MPS home, as `product-info.json`
- * lists it, and the worker code and project-loader in a child class loader. MPS is not loaded through the Worker API
- * classpath because MPS finds its home from the location of its jars, and Gradle would serve classpath jars from copies
- * in its cache. The worker's class loader takes the protocol types from the plugin's class loader, so that the plugin
- * and the worker exchange instances of the same classes.
- *
- * The worker is the [MakeWorker] service that the worker code and project-loader provide, or else the class
- * [WORKER_CLASS_NAME]. The worker code doesn't provide the service, so a service on the `mpsMakeWorker` configuration
- * replaces it.
- *
- * Workers are kept for the life of the worker process, so that MPS started by a worker stays available to later make
- * requests.
+ * Creates workers in a worker process: MPS is loaded from its class path in the MPS home, as `product-info.json` lists
+ * it, and the worker code and project-loader in a child class loader.
  */
 private object WorkerClassLoaders {
     private val workers = mutableMapOf<Pair<List<File>, List<File>>, MakeWorker>()
@@ -156,7 +252,35 @@ private object WorkerClassLoaders {
 
     @Synchronized
     fun worker(mpsClassPath: List<File>, workerClasspath: List<File>, workerDirectory: File): MakeWorker {
-        // Isolate IDEA config/system/log per worker JVM before MPS's PathManager loads and caches those properties.
+        ensureSlotDirectory(workerDirectory)
+        return workers.getOrPut(mpsClassPath to workerClasspath) {
+            val (_, workerLoader) = createClassLoaders(mpsClassPath, workerClasspath)
+            loadService(MakeWorker::class.java, WORKER_CLASS_NAME, workerLoader)
+        }
+    }
+
+    /**
+     * Runs [action] with a fresh [ModuleDepsWorker] in a disposable class loader so each extraction gets a clean
+     * `MpsEnvironment` even when `updateModuleDeps` and `checkModuleDeps` run in the same Gradle invocation.
+     */
+    @Synchronized
+    fun withModuleDepsWorker(
+        mpsClassPath: List<File>,
+        workerClasspath: List<File>,
+        workerDirectory: File,
+        action: (ModuleDepsWorker) -> Unit,
+    ) {
+        ensureSlotDirectory(workerDirectory)
+        val (mpsLoader, workerLoader) = createClassLoaders(mpsClassPath, workerClasspath)
+        try {
+            action(loadService(ModuleDepsWorker::class.java, MODULE_DEPS_WORKER_CLASS_NAME, workerLoader))
+        } finally {
+            workerLoader.close()
+            mpsLoader.close()
+        }
+    }
+
+    private fun ensureSlotDirectory(workerDirectory: File) {
         val existingSlot = slotDirectory
         if (existingSlot == null) {
             val acquired = WorkerSlotDirectory.acquire(workerDirectory)
@@ -169,17 +293,24 @@ private object WorkerClassLoaders {
                     "cannot switch to $workerDirectory."
             }
         }
-        return workers.getOrPut(mpsClassPath to workerClasspath) {
-            val mpsJars = mpsClassPath.map { it.toURI().toURL() }
-            val mpsLoader = URLClassLoader("mps", mpsJars.toTypedArray(), ClassLoader.getPlatformClassLoader())
-            val parent = ProtocolSharingClassLoader(MakeWorker::class.java.classLoader, mpsLoader)
-            val workerJars = workerClasspath.map { it.toURI().toURL() }
-            val workerLoader = URLClassLoader("mps-make-worker", workerJars.toTypedArray(), parent)
-            ServiceLoader.load(MakeWorker::class.java, workerLoader).findFirst().orElseGet {
-                Class.forName(WORKER_CLASS_NAME, true, workerLoader).getConstructor().newInstance() as MakeWorker
-            }
-        }
     }
+
+    private fun createClassLoaders(
+        mpsClassPath: List<File>,
+        workerClasspath: List<File>,
+    ): Pair<URLClassLoader, URLClassLoader> {
+        val mpsJars = mpsClassPath.map { it.toURI().toURL() }
+        val mpsLoader = URLClassLoader("mps", mpsJars.toTypedArray(), ClassLoader.getPlatformClassLoader())
+        val parent = ProtocolSharingClassLoader(MakeWorker::class.java.classLoader, mpsLoader)
+        val workerJars = workerClasspath.map { it.toURI().toURL() }
+        val workerLoader = URLClassLoader("mps-make-worker", workerJars.toTypedArray(), parent)
+        return mpsLoader to workerLoader
+    }
+
+    private fun <T> loadService(type: Class<T>, defaultClassName: String, loader: ClassLoader): T =
+        ServiceLoader.load(type, loader).findFirst().orElseGet {
+            type.cast(Class.forName(defaultClassName, true, loader).getConstructor().newInstance())
+        }
 }
 
 /** Loads the classes of the protocol package from [protocolLoader] and all others from [parent]. */
@@ -195,15 +326,30 @@ private class ProtocolSharingClassLoader(private val protocolLoader: ClassLoader
  * The folder or jar that holds the worker code: the classes of the plugin's `worker` source set, packaged into the
  * plugin jar.
  */
-internal fun workerCodeLocation(): File {
-    val resource = WORKER_CLASS_NAME.replace('.', '/') + ".class"
+internal fun workerCodeLocation(): File = resourceLocation(WORKER_CLASS_NAME.replace('.', '/') + ".class")
+
+/**
+ * The folders or jars that hold the worker code, `mps-module-deps` extractor, and `minimal-json` (deduplicated into the
+ * plugin jar + `minimal-json` jar when running from the published shadowed plugin).
+ */
+internal fun moduleDepsWorkerCodeLocations(): List<File> =
+    listOf(
+            workerCodeLocation(),
+            classLocation(MpsModuleDepsExtractor::class.java),
+            classLocation(Json::class.java),
+        )
+        .distinct()
+
+private fun classLocation(type: Class<*>): File = resourceLocation(type.name.replace('.', '/') + ".class")
+
+private fun resourceLocation(resource: String): File {
     val url =
         checkNotNull(MakeAction::class.java.classLoader.getResource(resource)) {
-            "The MPS make worker ($resource) is missing from the plugin classpath."
+            "Resource ($resource) is missing from the plugin classpath."
         }
     return when (url.protocol) {
         "jar" -> File(URI(url.path.substringBefore("!/")))
         "file" -> File(url.toURI()).path.removeSuffix(File(resource).path).let(::File)
-        else -> error("Cannot locate the MPS make worker from $url.")
+        else -> error("Cannot locate $resource from $url.")
     }
 }

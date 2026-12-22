@@ -87,6 +87,8 @@ class CleanAndWorkingDirectoryTest {
         val buildId = "b0da2755-2091-3e23-9d61-5e2a747528f1"
         val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(docUser)))
         buildSolution.writeText(buildSolution.readText().replace("""uuid="build"""", """uuid="$buildId""""))
+        val buildDepsFile = File("${buildSolution.path}.deps.json")
+        buildDepsFile.writeText(buildDepsFile.readText().replace(""""id": "build"""", """"id": "$buildId""""))
         optedInDir.resolve("buildMps").mkdirs()
         optedInDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"clean-extra-outputs\"\n")
         val nonOptedDir = projectDir.resolve("unopted").also { optedInDir.copyRecursively(it) }

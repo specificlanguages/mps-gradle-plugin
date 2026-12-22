@@ -126,6 +126,8 @@ class ConfigurationCacheTest {
                         artifactsDirectory = layout.buildDirectory.dir("artifacts")
                     }
                 }
+
+                mps.makeModulesSeparately()
                 """
                     .trimIndent()
             )
@@ -158,20 +160,26 @@ class ConfigurationCacheTest {
                         artifactsDirectory = layout.buildDirectory.dir("artifacts")
                     }
                 }
+
+                mps.makeModulesSeparately()
                 """
                     .trimIndent()
             )
         val producerRuntime = rootDir.resolve("producer/solutions/runtime/runtime.msd")
+        val producerBuild = rootDir.resolve("producer/solutions/build/build.msd")
+        val consumerBuild = rootDir.resolve("consumer/solutions/build/build.msd")
         writeSolution(
-            rootDir.resolve("producer/solutions/build/build.msd"),
+            producerBuild,
             "producer-build",
             "runtime",
             withModels = true,
+            listedModulePath = "../../solutions/runtime/runtime.msd",
+            listedModuleId = "runtime",
         )
         writeSolution(producerRuntime, "runtime")
         // The build project in the build model lists the runtime solution, so the producer publishes it.
         writeBuildModel(rootDir.resolve("producer/solutions/build/models/build.mps"), "solutions/runtime/runtime.msd")
-        writeSolution(rootDir.resolve("consumer/solutions/build/build.msd"), "consumer-build", "producer-build")
+        writeSolution(consumerBuild, "consumer-build", "producer-build", listedModulePath = null, listedModuleId = null)
 
         runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
         val reused = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
@@ -179,11 +187,11 @@ class ConfigurationCacheTest {
 
         writeSolution(producerRuntime, "runtime", "jdk")
         val edited = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
-        assertThat(edited.output, containsString("runtime.msd' has changed"))
+        assertThat(edited.output, containsString("runtime.msd.deps.json' has changed"))
     }
 
     @Test
-    fun `editing a build model invalidates the configuration cache of a project that makes modules separately`(
+    fun `editing a build solution deps file invalidates the configuration cache of a project that makes modules separately`(
         @TempDir projectDir: File
     ) {
         writeMpsJsonProjectThatMakesModulesSeparately(projectDir)
@@ -192,15 +200,17 @@ class ConfigurationCacheTest {
         val reused = runner(projectDir, "generateMain", "--dry-run").build()
         assertThat(reused.output, containsString("Reusing configuration cache."))
 
-        val buildModel =
-            projectDir.resolve("solutions/com.specificlanguages.json.build/models/com.specificlanguages.json.build.mps")
-        buildModel.appendText("\n")
+        val buildDeps =
+            projectDir.resolve(
+                "solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd.deps.json"
+            )
+        buildDeps.appendText("\n")
         val edited = runner(projectDir, "generateMain", "--dry-run").build()
-        assertThat(edited.output, containsString("com.specificlanguages.json.build.mps' has changed"))
+        assertThat(edited.output, containsString("com.specificlanguages.json.build.msd.deps.json' has changed"))
     }
 
     @Test
-    fun `editing a model keeps the configuration cache unless the edit changes the languages or devkits that the model uses`(
+    fun `editing a model keeps the configuration cache while editing its deps file invalidates it`(
         @TempDir projectDir: File
     ) {
         writeMpsJsonProjectThatMakesModulesSeparately(projectDir)
@@ -212,16 +222,11 @@ class ConfigurationCacheTest {
         val bodyEdited = runner(projectDir, "generateMain", "--dry-run").build()
         assertThat(bodyEdited.output, containsString("Reusing configuration cache."))
 
-        model.writeText(
-            model
-                .readText()
-                .replaceFirst(
-                    "<languages>",
-                    """<languages><use id="00000000-0000-0000-0000-000000000001" name="other" version="0" />""",
-                )
-        )
-        val importAdded = runner(projectDir, "generateMain", "--dry-run").build()
-        assertThat(importAdded.output, containsString("'ModelLanguageImportsSource' has changed"))
+        val langDeps =
+            projectDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl.deps.json")
+        langDeps.appendText("\n")
+        val depsEdited = runner(projectDir, "generateMain", "--dry-run").build()
+        assertThat(depsEdited.output, containsString("com.specificlanguages.json.mpl.deps.json' has changed"))
     }
 
     @Test
@@ -322,6 +327,7 @@ class ConfigurationCacheTest {
 
                 dependencies {
                     mpsMakeWorker(files())
+                    executeGenerators(files())
                 }
 
                 mps {
@@ -418,6 +424,8 @@ class ConfigurationCacheTest {
         name: String,
         vararg dependencies: String,
         withModels: Boolean = false,
+        listedModulePath: String? = null,
+        listedModuleId: String? = null,
     ) {
         descriptor.parentFile.mkdirs()
         val models =
@@ -436,6 +444,75 @@ class ConfigurationCacheTest {
             </solution>
             """
                 .trimIndent()
+        )
+        val depIds = dependencies.map { com.specificlanguages.mps.deps.ModuleId(it) }
+        val depsMap =
+            if (depIds.isEmpty()) emptyMap()
+            else mapOf(com.specificlanguages.mps.deps.ModuleDeps.SCOPE_DEFAULT to depIds)
+        val buildProjects =
+            if (listedModulePath != null && listedModuleId != null) {
+                listOf(
+                    com.specificlanguages.mps.deps.BuildProjectDeps(
+                        com.specificlanguages.mps.deps.NodeReference("r:build", "bp-1"),
+                        "build",
+                        "../../build.xml",
+                        false,
+                        emptyList(),
+                        null,
+                        null,
+                        emptyMap(),
+                        listOf(
+                            com.specificlanguages.mps.deps.ListedModuleDeps(
+                                com.specificlanguages.mps.deps.ModuleId(listedModuleId),
+                                listedModuleId,
+                                com.specificlanguages.mps.deps.ListedModuleKind.SOLUTION,
+                                com.specificlanguages.mps.deps.PathSpec.Relative(listedModulePath),
+                                emptyList(),
+                            )
+                        ),
+                    )
+                )
+            } else if (name.endsWith("-build")) {
+                listOf(
+                    com.specificlanguages.mps.deps.BuildProjectDeps(
+                        com.specificlanguages.mps.deps.NodeReference("r:$name", "bp-1"),
+                        "main",
+                        "../../build.xml",
+                        false,
+                        emptyList(),
+                        null,
+                        null,
+                        emptyMap(),
+                        emptyList(),
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        com.specificlanguages.mps.deps.ModuleDepsJson.write(
+            com.specificlanguages.mps.deps.ModuleDepsFile.depsFileFor(descriptor.toPath()),
+            com.specificlanguages.mps.deps.ModuleDepsFile.v1(
+                listOf(
+                    com.specificlanguages.mps.deps.SolutionDeps(
+                        name,
+                        com.specificlanguages.mps.deps.ModuleId(name),
+                        true,
+                        if (withModels) listOf(com.specificlanguages.mps.deps.PathSpec.Relative("models"))
+                        else emptyList(),
+                        com.specificlanguages.mps.deps.PathSpec.Relative("source_gen"),
+                        listOf(
+                            com.specificlanguages.mps.deps.PathSpec.Relative("classes_gen"),
+                            com.specificlanguages.mps.deps.PathSpec.Relative("source_gen"),
+                            com.specificlanguages.mps.deps.PathSpec.Relative("source_gen.caches"),
+                        ),
+                        depsMap,
+                        emptyList(),
+                        emptyList(),
+                        emptyList(),
+                        buildProjects,
+                    )
+                )
+            ),
         )
     }
 
