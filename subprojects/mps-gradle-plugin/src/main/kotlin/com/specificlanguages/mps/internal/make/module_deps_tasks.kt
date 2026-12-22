@@ -31,6 +31,8 @@ internal fun Project.registerModuleDepsTasks(
         dirs.toList()
     }
 
+    tasks.withType(ExtractModuleDeps::class.java).configureEach { usesService(mps.parallelismService) }
+
     fun ExtractModuleDeps.configureCommon(check: Boolean) {
         dependsOn(libraries.setupTask)
         mpsProjectDirectories.convention(projectDirsProvider)

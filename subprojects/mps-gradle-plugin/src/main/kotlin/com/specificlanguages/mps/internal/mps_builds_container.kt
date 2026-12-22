@@ -16,17 +16,20 @@ import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.logging.Logger
 import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.Provider
+import org.gradle.api.services.BuildService
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 
 internal fun createMpsBuildsContainer(
     objects: ObjectFactory,
     tasks: TaskContainer,
+    parallelismService: Provider<out BuildService<*>>,
 ): PolymorphicDomainObjectContainer<MpsBuild> {
     val mpsBuilds = objects.polymorphicDomainObjectContainer(MpsBuild::class.java)
 
-    mpsBuilds.registerFactory(MainBuild::class.java, MainBuildFactory(objects, tasks))
-    mpsBuilds.registerFactory(TestBuild::class.java, TestBuildFactory(objects, tasks))
+    mpsBuilds.registerFactory(MainBuild::class.java, MainBuildFactory(objects, tasks, parallelismService))
+    mpsBuilds.registerFactory(TestBuild::class.java, TestBuildFactory(objects, tasks, parallelismService))
 
     return mpsBuilds
 }
@@ -175,6 +178,7 @@ private fun wireBuildDependencies(
 private class MainBuildFactory(
     val objects: ObjectFactory,
     val tasks: TaskContainer,
+    val parallelismService: Provider<out BuildService<*>>,
 ) : NamedDomainObjectFactory<MainBuild> {
     override fun create(name: String): MainBuild {
         val generateTask = tasks.register("generate${capitalize(name)}")
@@ -183,7 +187,7 @@ private class MainBuildFactory(
         val antGenerateTask = tasks.register("antGenerate${capitalize(name)}", RunAnt::class.java)
         val build = objects.newInstance(MainBuild::class.java, name, generateTask, antGenerateTask, assembleTask)
 
-        configureGenerateTasks(build)
+        configureGenerateTasks(build, parallelismService)
         configureLayoutAntTask(build.assembleTask, build, "assemble")
 
         return build
@@ -193,6 +197,7 @@ private class MainBuildFactory(
 private class TestBuildFactory(
     val objects: ObjectFactory,
     val tasks: TaskContainer,
+    val parallelismService: Provider<out BuildService<*>>,
 ) : NamedDomainObjectFactory<TestBuild> {
     override fun create(name: String): TestBuild {
         val generateTask = tasks.register("generate${capitalize(name)}")
@@ -202,14 +207,14 @@ private class TestBuildFactory(
         val build =
             objects.newInstance(TestBuild::class.java, name, generateTask, antGenerateTask, assembleAndCheckTask)
 
-        configureGenerateTasks(build)
-        configureLayoutAntTask(build.assembleAndCheckTask, build, "check")
+        configureGenerateTasks(build, parallelismService)
+        configureLayoutAntTask(build.assembleAndCheckTask, build, "check") { usesService(parallelismService) }
 
         return build
     }
 }
 
-private fun configureGenerateTasks(build: MpsBuild) {
+private fun configureGenerateTasks(build: MpsBuild, parallelismService: Provider<out BuildService<*>>) {
     build.generateTask.configure {
         group = "build"
         description = "Generates and compiles the modules of the '${build.name}' build."
@@ -220,10 +225,17 @@ private fun configureGenerateTasks(build: MpsBuild) {
         build,
         targets = listOf("generate"),
         description = "Runs 'generate' target of the '${build.name}' build.",
-    )
+    ) {
+        usesService(parallelismService)
+    }
 }
 
-private fun configureLayoutAntTask(task: TaskProvider<out RunAnt>, build: MpsBuild, target: String) {
+private fun configureLayoutAntTask(
+    task: TaskProvider<out RunAnt>,
+    build: MpsBuild,
+    target: String,
+    configure: RunAnt.() -> Unit = {},
+) {
     configureAntTask(
         task,
         build,
@@ -233,6 +245,7 @@ private fun configureLayoutAntTask(task: TaskProvider<out RunAnt>, build: MpsBui
         group = "build"
         dependsOn(build.generateTask)
         pathProperties.put("build.layout", build.artifactsDirectory.asFile)
+        configure()
     }
 }
 

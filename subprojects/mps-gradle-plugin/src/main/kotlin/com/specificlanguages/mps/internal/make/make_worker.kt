@@ -107,7 +107,7 @@ internal fun make(
     }
     // Do not call queue.await(): DefaultWorkQueue.await() holds the project lock across tasks and would block
     // intra-project parallelism. Gradle's TaskExecution awaits submitted work with RELEASE_PROJECT_LOCKS while keeping
-    // the MakeWorkerSlot lease until the work item finishes and before snapshotting outputs.
+    // the MpsTaskSlot lease until the work item finishes and before snapshotting outputs.
 }
 
 /** Runs [request] in a worker process to extract or verify `<descriptor>.deps.json` files. */

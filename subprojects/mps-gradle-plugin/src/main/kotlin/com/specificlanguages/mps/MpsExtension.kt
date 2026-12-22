@@ -16,6 +16,8 @@ import org.gradle.api.logging.Logger
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
+import org.gradle.api.services.BuildService
 import org.gradle.jvm.toolchain.JavaLauncher
 
 /** Configuration and builds of MPS in this Gradle project, registered as the `mps` extension. */
@@ -49,6 +51,18 @@ interface MpsExtension {
      * `from(...)` to append extra JARs to the default, or `setFrom(...)` to replace it.
      */
     val antClasspath: ConfigurableFileCollection
+
+    /**
+     * Shared build service capping concurrent MPS-running tasks across the Gradle build (configured via the
+     * `com.specificlanguages.mps.maxParallelMpsTasks` Gradle property).
+     *
+     * Automatically attached to [MakeTask] (`generateBuildScripts`, `make_*`), [ExtractModuleDeps] (`updateModuleDeps`,
+     * `checkModuleDeps`), MPS-spawning [RunAnt] tasks (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks
+     * (`MpsCheck`, `MpsExecute`, `MpsGenerate`, `MpsMigrate`, `Remigrate`). Attach it with
+     * `usesService(mps.parallelismService)` to any custom task that starts an MPS JVM so it shares the same concurrency
+     * cap.
+     */
+    @get:Incubating val parallelismService: Provider<out BuildService<*>>
 
     /** The MPS builds of this Gradle project. */
     val builds: PolymorphicDomainObjectContainer<MpsBuild>
@@ -114,6 +128,7 @@ internal abstract class DefaultMpsExtension
 constructor(
     override val builds: PolymorphicDomainObjectContainer<MpsBuild>,
     override val bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
+    override val parallelismService: Provider<out BuildService<*>>,
     private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
     private val layout: ProjectLayout,
     private val moduleDepsReader: ModuleDepsReader,

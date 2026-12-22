@@ -22,7 +22,6 @@ import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.FileCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
-import org.gradle.api.services.BuildService
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
@@ -41,11 +40,10 @@ internal fun Project.configureMakeTasks(
     mpsDistribution: FileCollection,
     moduleDepsReader: ModuleDepsReader,
     discoveredMpsProjects: Set<File>,
-    makeWorkerSlot: Provider<out BuildService<*>>,
 ): TaskProvider<MakeBuildSolutions> {
     val workerConfiguration = registerWorkerConfiguration()
     val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
-    configureMakeTaskDefaults(mps, libraries, workerConfiguration, makeWorkerSlot)
+    configureMakeTaskDefaults(mps, libraries, workerConfiguration)
     registerModuleDepsTasks(mps, libraries, workerConfiguration, discoveredMpsProjects)
     val externalViews = ExternalModuleViews(libraries)
     val generateBuildScriptsTask =
@@ -98,11 +96,10 @@ private fun Project.configureMakeTaskDefaults(
     mps: MpsExtension,
     libraries: MpsLibraries,
     mpsMakeWorkerConfiguration: NamedDomainObjectProvider<Configuration>,
-    makeWorkerSlot: Provider<out BuildService<*>>,
 ) {
     tasks.withType(MakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
-        usesService(makeWorkerSlot)
+        usesService(mps.parallelismService)
         mpsHome.set(mps.mpsHome)
         // Each external library directory is an artifact root, which the make worker searches recursively for modules.
         artifactRoots.from(libraries.externalLibraryDirectories)

@@ -1,6 +1,6 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.MAX_PARALLEL_MAKE_TASKS_PROPERTY
+import com.specificlanguages.mps.internal.MAX_PARALLEL_MPS_TASKS_PROPERTY
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.ConcurrencyProbe
 import com.specificlanguages.mps.scenario.FakeMps
@@ -19,7 +19,7 @@ class ParallelMakeWorkersTest {
     @TempDir lateinit var projectDir: File
 
     @Test
-    fun `runs independent make tasks concurrently in isolated reusable worker directories up to maxParallelMakeTasks`() {
+    fun `runs independent make tasks concurrently in isolated reusable worker directories up to maxParallelMpsTasks`() {
         val probeDir = projectDir.resolve("probe")
         resetProbe(probeDir, barrierCount = 2, holdMs = 250)
 
@@ -47,7 +47,7 @@ class ParallelMakeWorkersTest {
                     ":make_s2",
                     ":make_s3",
                     ":make_s4",
-                    "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=2",
+                    "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=2",
                     "--max-workers=4",
                 )
                 .build()
@@ -78,7 +78,7 @@ class ParallelMakeWorkersTest {
     }
 
     @Test
-    fun `maxParallelMakeTasks=1 serializes make tasks into a single worker`() {
+    fun `maxParallelMpsTasks=1 serializes make tasks into a single worker`() {
         val probeDir = projectDir.resolve("probe")
         resetProbe(probeDir, barrierCount = null, holdMs = 200)
 
@@ -93,7 +93,7 @@ class ParallelMakeWorkersTest {
                     ":make_s1",
                     ":make_s2",
                     ":make_s3",
-                    "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=1",
+                    "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
                 )
                 .build()
@@ -139,7 +139,7 @@ class ParallelMakeWorkersTest {
                     ":a:make_a2",
                     ":b:make_b1",
                     ":b:make_b2",
-                    "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=2",
+                    "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=2",
                     "--max-workers=4",
                     "--parallel",
                     "--configuration-cache",
@@ -159,7 +159,7 @@ class ParallelMakeWorkersTest {
                     ":b:make_b1",
                     ":b:make_b2",
                     "--rerun-tasks",
-                    "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=2",
+                    "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=2",
                     "--max-workers=4",
                     "--parallel",
                     "--configuration-cache",
@@ -170,7 +170,7 @@ class ParallelMakeWorkersTest {
         assertEquals(TaskOutcome.SUCCESS, second.task(":a:make_a1")?.outcome)
         assertEquals(2L, ConcurrencyProbe.readPeak(probeDir.toPath()))
 
-        // Changing maxParallelMakeTasks invalidates the configuration cache and enforces the new cap.
+        // Changing maxParallelMpsTasks invalidates the configuration cache and enforces the new cap.
         resetProbe(probeDir, barrierCount = null, holdMs = 200)
         val third =
             runner(
@@ -180,14 +180,14 @@ class ParallelMakeWorkersTest {
                     ":b:make_b1",
                     ":b:make_b2",
                     "--rerun-tasks",
-                    "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=1",
+                    "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
                     "--parallel",
                     "--configuration-cache",
                     "-Dorg.gradle.unsafe.isolated-projects=true",
                 )
                 .build()
-        assertThat(third.output, containsString("property '$MAX_PARALLEL_MAKE_TASKS_PROPERTY' has changed"))
+        assertThat(third.output, containsString("property '$MAX_PARALLEL_MPS_TASKS_PROPERTY' has changed"))
         assertEquals(1L, ConcurrencyProbe.readPeak(probeDir.toPath()))
     }
 

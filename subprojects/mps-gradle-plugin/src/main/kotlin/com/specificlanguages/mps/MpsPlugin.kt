@@ -14,8 +14,8 @@ import com.specificlanguages.mps.internal.make.gradleFileReader
 import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
-import com.specificlanguages.mps.internal.registerMakeWorkerSlot
 import com.specificlanguages.mps.internal.registerMpsLibraries
+import com.specificlanguages.mps.internal.registerMpsParallelismService
 import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import java.io.File
@@ -35,6 +35,7 @@ import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.plugins.BasePlugin
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
+import org.gradle.api.services.BuildService
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.toolchain.JavaToolchainService
@@ -58,11 +59,11 @@ constructor(
 
             val mpsConfiguration = registerMpsConfiguration(configurations)
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
-            val makeWorkerSlot = registerMakeWorkerSlot(project)
+            val parallelismService = registerMpsParallelismService(project)
             val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
             val moduleDepsReader = ModuleDepsReader(gradleFileReader(providers, objects))
             val discoveredMpsProjects = linkedSetOf<File>()
-            val mpsBuilds = createMpsBuildsContainer(objects, tasks)
+            val mpsBuilds = createMpsBuildsContainer(objects, tasks, parallelismService)
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             val mps =
                 registerMpsExtension(
@@ -70,6 +71,7 @@ constructor(
                     mpsPlatformCache,
                     mpsBuilds,
                     bundledDependencies,
+                    parallelismService,
                     makeModulesSeparatelyOptIn,
                     moduleDepsReader,
                     discoveredMpsProjects,
@@ -97,7 +99,6 @@ constructor(
                     mpsDistribution(mps, mpsConfiguration, mpsPlatformCache),
                     moduleDepsReader,
                     discoveredMpsProjects,
-                    makeWorkerSlot,
                 )
             registerCleanMpsGeneratedTask(mpsBuilds, makeModulesSeparatelyOptIn, makeTaskPlan, fileSystemOperations)
             configurePublication(
@@ -188,6 +189,7 @@ constructor(
         mpsPlatformCache: MpsPlatformCache,
         mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
         bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
+        parallelismService: Provider<out BuildService<*>>,
         makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
         moduleDepsReader: ModuleDepsReader,
         discoveredMpsProjects: MutableSet<File>,
@@ -199,6 +201,7 @@ constructor(
                 DefaultMpsExtension::class.java,
                 mpsBuilds,
                 bundledDependencies,
+                parallelismService,
                 makeModulesSeparatelyOptIn,
                 layout,
                 moduleDepsReader,

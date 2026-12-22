@@ -19,7 +19,8 @@ private const val MBEDDR_PLUGIN_ID = "de.itemis.mps.gradle.common"
 // defaults as the tasks this plugin owns:
 //   - mpsHome and javaLauncher conventions from mps,
 //   - the MPS plugins directory as a plugin root,
-//   - mps.pathVariables as macros.
+//   - mps.pathVariables as macros,
+//   - mps.parallelismService to share the MPS task concurrency cap.
 // Gated by withPlugin so users who do not apply the mbeddr plugin never load its task types.
 internal fun configureMbeddrIntegration(
     project: Project,
@@ -45,12 +46,14 @@ private fun applyMbeddrTaskDefaults(project: Project, mps: MpsExtension) {
     // JavaExec-based tasks inherit javaLauncher from JavaExec; MpsMigrate declares its own.
     val pathVariablesAsDirectories = filesAsDirectories(project.layout, mps.pathVariables)
     project.tasks.withType(MpsCheck::class.java).configureEach {
+        usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
         javaLauncher.convention(mps.javaLauncher)
         pluginRoots.add(mpsHome.dir("plugins"))
         folderMacros.putAll(pathVariablesAsDirectories)
     }
     project.tasks.withType(MpsExecute::class.java).configureEach {
+        usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
         javaLauncher.convention(mps.javaLauncher)
         pluginRoots.add(mpsHome.dir("plugins"))
@@ -58,18 +61,21 @@ private fun applyMbeddrTaskDefaults(project: Project, mps: MpsExtension) {
         macros.putAll(pathVariablesAsDirectories.map { m -> m.mapValues { it.value.asFile.path } })
     }
     project.tasks.withType(MpsGenerate::class.java).configureEach {
+        usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
         javaLauncher.convention(mps.javaLauncher)
         pluginRoots.from(mpsHome.dir("plugins"))
         folderMacros.putAll(pathVariablesAsDirectories)
     }
     project.tasks.withType(MpsMigrate::class.java).configureEach {
+        usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
         javaLauncher.convention(mps.javaLauncher)
         pluginRoots.from(mpsHome.dir("plugins"))
         folderMacros.putAll(pathVariablesAsDirectories)
     }
     project.tasks.withType(Remigrate::class.java).configureEach {
+        usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
         javaLauncher.convention(mps.javaLauncher)
         pluginRoots.from(mpsHome.dir("plugins"))

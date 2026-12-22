@@ -116,6 +116,7 @@ class MpsExtensionDslTest {
                 }
 
                 tasks.register("inspectMps") {
+                    usesService(mps.parallelismService)
                     val libsDirs = mps.externalLibraryDirectories.elements
                     val antGenerateMain = tasks.named<RunAnt>("antGenerateMain")
                     val antCustomPath = antGenerateMain.flatMap { it.pathProperties.map { props -> props.getValue("custom") } }
@@ -242,6 +243,7 @@ class MpsExtensionDslTest {
                 }
 
                 tasks.register('inspectMps') {
+                    usesService(mps.parallelismService)
                     def libsDirs = mps.externalLibraryDirectories.elements
                     def antGenerateMain = tasks.named('antGenerateMain', RunAnt)
                     def antCustomPath = antGenerateMain.flatMap { it.pathProperties.map { props -> props['custom'] } }

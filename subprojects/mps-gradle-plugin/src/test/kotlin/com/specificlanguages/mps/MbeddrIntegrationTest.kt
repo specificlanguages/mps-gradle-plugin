@@ -1,12 +1,17 @@
 package com.specificlanguages.mps
 
 import de.itemis.mps.gradle.tasks.MpsCheck
+import de.itemis.mps.gradle.tasks.MpsExecute
 import de.itemis.mps.gradle.tasks.MpsGenerate
+import de.itemis.mps.gradle.tasks.MpsMigrate
+import de.itemis.mps.gradle.tasks.Remigrate
 import java.io.File
 import org.gradle.api.Project
+import org.gradle.api.internal.TaskInternal
 import org.gradle.testfixtures.ProjectBuilder
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -75,5 +80,27 @@ class MbeddrIntegrationTest {
         val check = project.tasks.register("checkModels", MpsCheck::class.java).get()
 
         assertThat(check.folderMacros.get().mapValues { it.value.asFile }, equalTo(mapOf("xyz" to macroDir)))
+    }
+
+    @Test
+    fun `mbeddr tasks use the shared parallelism service`(@TempDir tmp: File) {
+        val project = newProject(tmp, mpsHomeIn(tmp))
+        val service = project.extensions.getByType(MpsExtension::class.java).parallelismService
+
+        val tasks =
+            listOf(
+                project.tasks.register("checkModels", MpsCheck::class.java).get(),
+                project.tasks.register("executeMps", MpsExecute::class.java).get(),
+                project.tasks.register("generateModels", MpsGenerate::class.java).get(),
+                project.tasks.register("migrateModels", MpsMigrate::class.java).get(),
+                project.tasks.register("remigrateModels", Remigrate::class.java).get(),
+            )
+
+        for (task in tasks) {
+            assertTrue(
+                (task as TaskInternal).requiredServices.isServiceRequired(service),
+                "Expected ${task.name} (${task.javaClass.simpleName}) to use the shared parallelism service",
+            )
+        }
     }
 }
