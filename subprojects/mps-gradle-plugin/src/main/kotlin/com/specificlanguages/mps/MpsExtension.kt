@@ -110,9 +110,11 @@ interface MpsExtension {
      * long-lived worker process running MPS. The `generate<Name>` task of each MPS build then depends on the make tasks
      * of the MPS build and on `generateBuildScripts`, which makes the build solutions.
      *
-     * Call it after all [MpsBuild]s and [caching] rules of the Gradle project have been configured; afterwards no
-     * further MPS builds can be created and [caching] rules are frozen. It reads checked-in `<descriptor>.deps.json`
-     * files of the MPS builds when it is called.
+     * Call it after all [MpsBuild]s, [caching] rules, and [pathVariables] of the Gradle project have been configured;
+     * afterwards MPS builds cannot be added or removed, [caching] rules are frozen, and snapshotted properties
+     * ([pathVariables], each MPS build's [MpsBuild.buildSolutionDescriptor] and [MpsBuild.antBuildScript], and each
+     * [MainBuild.published]) are locked against further changes. It reads checked-in `<descriptor>.deps.json` files of
+     * the MPS builds when it is called.
      */
     @Incubating fun makeModulesSeparately()
 }
@@ -165,7 +167,12 @@ constructor(
                 throw GradleException("MPS build $name cannot be created after mps.makeModulesSeparately() was called.")
             }
         }
-        builds.whenObjectRemoved { derivedBuildRegistry.remove(this) }
+        builds.whenObjectRemoved {
+            if (makesModulesSeparately) {
+                throw GradleException("MPS build $name cannot be removed after mps.makeModulesSeparately() was called.")
+            }
+            derivedBuildRegistry.remove(this)
+        }
     }
 
     override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)

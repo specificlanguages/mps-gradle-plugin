@@ -88,6 +88,7 @@ constructor(
                     .apply {
                         mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
                         javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
+                        pathVariables.finalizeValueOnRead()
                         antClasspath.convention(
                             mpsHome.dir("lib/ant/lib").map {
                                 it.asFileTree.matching {

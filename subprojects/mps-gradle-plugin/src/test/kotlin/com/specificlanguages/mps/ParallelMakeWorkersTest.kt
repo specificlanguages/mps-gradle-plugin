@@ -241,12 +241,8 @@ class ParallelMakeWorkersTest {
             buildName = "main",
             useFakeWorker = true,
             workerJar = FakeMps.probeWorkerJar,
-            extraTasks =
-                """
-                mps.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
-                $extraConfig
-                """
-                    .trimIndent(),
+            preDependencies = """mps.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))""",
+            extraTasks = extraConfig,
         )
 
     private fun resetProbe(probeDir: File, barrierCount: Int?, holdMs: Long) {

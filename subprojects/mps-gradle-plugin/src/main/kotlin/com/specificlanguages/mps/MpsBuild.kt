@@ -33,6 +33,8 @@ abstract class MpsBuild(
     init {
         mpsProjectDirectory.convention(layout.projectDirectory)
         generateStepTasks.convention(listOf(antGenerateTask))
+        buildSolutionDescriptor.finalizeValueOnRead()
+        antBuildScript.finalizeValueOnRead()
     }
 
     /** The .msd file of the build solution. */
@@ -78,6 +80,7 @@ constructor(
 
     init {
         published.convention(true)
+        published.finalizeValueOnRead()
     }
 
     override fun antTasks(): List<TaskProvider<out RunAnt>> = listOf(antGenerateTask, assembleTask)

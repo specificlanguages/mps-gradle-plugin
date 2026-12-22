@@ -192,7 +192,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `the published variant reads whether main builds are published when its artifacts are queried`(
+    fun `unpublished main builds set before makeModulesSeparately are omitted from buildSolutions and module variants`(
         @TempDir workDir: File
     ) {
         MpsProjectBuilder(listsOnlyBuildSolution = true)
@@ -200,28 +200,82 @@ class MakeTaskTest {
             .writeTo(workDir, workDir.resolve("build-cache"))
         val project = pluginProject(workDir)
         createScenarioBuilds(project, workDir)
+        mpsBuilds(project).withType(MainBuild::class.java).configureEach { published.set(false) }
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
-        // Registering the module cycle make tasks plans them.
+        // Registering the module cycle make tasks plans them even for unpublished main builds.
         assertThat(project.tasks.matching { it.group == "mps make" }.map { it.name }, hasItems("make_a"))
 
-        mpsBuilds(project).withType(MainBuild::class.java).configureEach { published.set(false) }
-
-        val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
-        assertEquals(emptySet<File>(), variant.artifacts.files.files)
+        val variants = project.configurations.getByName("apiElements").outgoing.variants
+        assertEquals(emptySet<File>(), variants.getByName("buildSolutions").artifacts.files.files)
+        assertEquals(emptyList<String>(), variants.names.filter { it.startsWith("mpsModule_") })
     }
 
-    private fun dependencyNames(project: Project, task: String) =
-        project.tasks.getByName(task).taskDependencies.getDependencies(null).map { it.name }
+    @Test
+    fun `non-opted-in variants stay lazy and querying buildSolutions does not finalize properties`(
+        @TempDir workDir: File
+    ) {
+        val project = pluginProject(workDir)
+        val mps = mps(project)
+        val main = mps.builds.create("main", MainBuild::class.java)
+        (project as ProjectInternal).evaluate()
+
+        val variants = project.configurations.getByName("apiElements").outgoing.variants
+        assertEquals(emptySet<File>(), variants.getByName("buildSolutions").artifacts.files.files)
+
+        // Snapshotted properties remain mutable because MakeTaskPlan was never evaluated.
+        mps.pathVariables.put("late", workDir)
+        main.buildSolutionDescriptor.set(workDir.resolve("build.msd"))
+        main.antBuildScript.set(workDir.resolve("build.xml"))
+        main.published.set(false)
+
+        assertEquals(emptySet<File>(), variants.getByName("artifactDirectories").artifacts.files.files)
+    }
 
     @Test
-    fun `fails when called twice or when a build is added afterwards`(@TempDir workDir: File) {
-        val project = mpsJsonProject(workDir)
+    fun `locks snapshotted properties and builds container when makeModulesSeparately is called`(
+        @TempDir workDir: File
+    ) {
+        MpsProjectBuilder()
+            .apply {
+                solution("a")
+                testSolution("t", dependsOn = "a")
+            }
+            .writeTo(workDir, workDir.resolve("build-cache"))
+        val project = pluginProject(workDir)
+        createScenarioBuilds(project, workDir)
         val mps = mps(project)
+        val main = mps.builds.getByName("main") as MainBuild
+        val tests = mps.builds.getByName("tests") as TestBuild
+        var dynamicPublished = true
+        main.published.set(project.provider { dynamicPublished })
+
         mps.makeModulesSeparately()
+
+        // finalizeValueOnRead() caches backing providers on first read, so later flips cannot cause variant drift.
+        dynamicPublished = false
+        assertEquals(true, main.published.get())
 
         assertThrows<GradleException> { mps.makeModulesSeparately() }
         assertThrows<GradleException> { mps.builds.create("other", MainBuild::class.java) }
+        assertThrows<GradleException> { mps.builds.remove(tests) }
+        assertThrows<IllegalStateException> { mps.pathVariables.put("late", workDir) }
+        assertThrows<IllegalStateException> { main.published.set(false) }
+        assertThrows<IllegalStateException> { main.buildSolutionDescriptor.set(workDir.resolve("other.msd")) }
+        assertThrows<IllegalStateException> { main.antBuildScript.set(workDir.resolve("other.xml")) }
+        assertThrows<IllegalStateException> { tests.buildSolutionDescriptor.set(workDir.resolve("other.msd")) }
+        assertThrows<IllegalStateException> { tests.antBuildScript.set(workDir.resolve("other.xml")) }
+
+        // Properties not snapshotted by MakeTaskPlan remain mutable.
+        mps.mpsHome.set(workDir.resolve("other-mps"))
+        mps.externalLibraryDirectories.from(workDir.resolve("other-deps"))
+        main.artifactsDirectory.set(workDir.resolve("other-artifacts"))
+        main.mpsProjectDirectory.set(workDir)
+        tests.dependsOn(main)
+        mps.bundledDependencies.create("lateDep") {
+            destinationDir.set(workDir.resolve("libs"))
+            dependency.add(project.files())
+        }
     }
 
     @Test
@@ -645,18 +699,21 @@ class MakeTaskTest {
             assertThat("generate should not depend on :$excluded", reachable, not(hasItem(excluded)))
         }
     }
+}
 
-    private fun transitiveDependencyNames(project: Project, taskName: String): Set<String> {
-        val visited = mutableSetOf<String>()
-        val queue = ArrayDeque(dependencyNames(project, taskName))
-        while (queue.isNotEmpty()) {
-            val next = queue.removeFirst()
-            if (visited.add(next)) {
-                queue.addAll(dependencyNames(project, next))
-            }
+private fun dependencyNames(project: Project, task: String) =
+    project.tasks.getByName(task).taskDependencies.getDependencies(null).map { it.name }
+
+private fun transitiveDependencyNames(project: Project, taskName: String): Set<String> {
+    val visited = mutableSetOf<String>()
+    val queue = ArrayDeque(dependencyNames(project, taskName))
+    while (queue.isNotEmpty()) {
+        val next = queue.removeFirst()
+        if (visited.add(next)) {
+            queue.addAll(dependencyNames(project, next))
         }
-        return visited
     }
+    return visited
 }
 
 internal fun mps(project: Project) = project.extensions.getByType(MpsExtension::class.java)

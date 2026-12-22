@@ -37,7 +37,8 @@ class SharedMpsParallelismTest {
                     buildName = "main",
                     useFakeWorker = true,
                     workerJar = FakeMps.probeWorkerJar,
-                    extraTasks = """mps.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))""",
+                    preDependencies =
+                        """mps.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))""",
                 )
             )
 

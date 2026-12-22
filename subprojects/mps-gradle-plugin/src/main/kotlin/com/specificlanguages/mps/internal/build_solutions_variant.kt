@@ -9,7 +9,6 @@ import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
-import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskDependency
 
 internal const val BUILD_SOLUTIONS_VARIANT = "buildSolutions"
@@ -59,19 +58,14 @@ internal fun populateBuildSolutionsVariant(
     mpsBuilds: Collection<MpsBuild>,
     buildSolutionPlan: BuildSolutionMakeTaskPlan,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
-    providers: ProviderFactory,
 ) {
     markVariantMakesModulesSeparately(apiElements, BUILD_SOLUTIONS_VARIANT, true)
     apiElements.configure {
         outgoing.variants.named(BUILD_SOLUTIONS_VARIANT) {
             val resolveDependencies = TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
-            artifacts.addAllLater(
-                providers.provider {
-                    buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
-                        FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies)
-                    }
-                }
-            )
+            for (file in buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds))) {
+                artifacts.add(FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies))
+            }
         }
     }
 }

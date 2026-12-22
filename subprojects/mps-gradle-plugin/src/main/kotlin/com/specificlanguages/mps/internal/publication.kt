@@ -65,7 +65,7 @@ internal fun Project.enableMakingModulesSeparatelyInPublication(
     bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) {
     markVariantMakesModulesSeparately(apiElements, ARTIFACT_DIRECTORIES_VARIANT, true)
-    populateBuildSolutionsVariant(apiElements, mpsBuilds, plan.buildSolutionPlan, bundledDependencies, providers)
+    populateBuildSolutionsVariant(apiElements, mpsBuilds, plan.buildSolutionPlan, bundledDependencies)
     addModuleOutputsVariants(apiElements, plan.moduleVariantPlans, libraries, bundledDependencies)
 }
 
