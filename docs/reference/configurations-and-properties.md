@@ -85,11 +85,11 @@ publications {
 
 ## Gradle properties
 
-### `com.specificlanguages.mps.maxParallelMakeTasks`
+### `com.specificlanguages.mps.maxParallelMpsTasks`
 
-Positive integer (`>= 1`) capping concurrent make tasks across the entire Gradle build (further limited by Gradle's
-`--max-workers`). Set in root `gradle.properties`, `~/.gradle/gradle.properties`, or via
-`-Pcom.specificlanguages.mps.maxParallelMakeTasks=<n>`.
+Positive integer (`>= 1`) capping concurrent tasks using [`MpsExtension.parallelismService`](extension.md#mpsextension)
+across the entire Gradle build (further limited by Gradle's `--max-workers`). Set in root `gradle.properties`,
+`~/.gradle/gradle.properties`, or via `-Pcom.specificlanguages.mps.maxParallelMpsTasks=<n>`.
 
 - **Default:** `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (falls back to `1` if physical memory cannot be
   queried).
@@ -103,4 +103,4 @@ Leading `~` expands to the user's home directory.
 - **Default:** `build/mps-platform-cache` under the Gradle settings directory.
 
 **Learn:** [Caching MPS and JBR distributions](../learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions),
-[Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers).
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks).

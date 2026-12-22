@@ -86,5 +86,36 @@ the Ant command line stays within OS length limits regardless of the number of d
 [`RunAnt`](../reference/tasks.md#runant) for every pre-configured property and
 [Run a custom Ant target](../guides/run-custom-ant-targets.md) for a step-by-step example.
 
+## Limiting parallel MPS tasks
+
+Running MPS tasks one at a time leaves CPU cores idle, while starting an unlimited number of MPS JVMs in parallel across
+a multi-project Gradle build exhausts RAM.
+
+The plugin registers a shared Gradle build service,
+[`MpsExtension.parallelismService`](../reference/extension.md#mpsextension), that caps how many MPS-running tasks
+execute concurrently across the entire Gradle build based on host CPUs and physical memory (further limited by Gradle's
+`--max-workers`). See
+[`com.specificlanguages.mps.maxParallelMpsTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmpstasks)
+for the default formula and how to override it.
+
+The service is attached automatically to the plugin's MPS-running tasks (such as `generateBuildScripts`,
+`antGenerate<Name>`, and `check<Name>`; see [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension)
+for the full list). It is **not** attached to `assemble<Name>` (which runs Ant `javac` and packaging without starting
+MPS) or to user-registered [`RunAnt`](../reference/tasks.md#runant) tasks, so cheap packaging tasks are not stalled
+behind MPS JVMs.
+
+If you register a custom task (such as a [`RunAnt`](../reference/tasks.md#runant) task invoking a custom MPS target)
+that launches MPS, attach [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension) so it shares the
+same concurrency budget:
+
+```kotlin
+import com.specificlanguages.mps.RunAnt
+
+tasks.register<RunAnt>("myMpsAntTask") {
+    usesService(mps.parallelismService)
+    // ...
+}
+```
+
 **Next:** [6. Making modules separately (experimental)](06-making-modules-separately.md) replaces the monolithic Ant
 generate step with cacheable per-module make tasks.

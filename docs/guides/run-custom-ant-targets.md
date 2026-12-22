@@ -5,7 +5,8 @@ MPS, JBR, Ant classpath, and path variable conventions.
 
 **Assumes:**
 [Path variables and build project macros](../learn/05-build-lifecycle.md#path-variables-and-build-project-macros),
-[Running arbitrary Ant targets](../learn/05-build-lifecycle.md#running-arbitrary-ant-targets).
+[Running arbitrary Ant targets](../learn/05-build-lifecycle.md#running-arbitrary-ant-targets),
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks).
 
 ## 1. Register a `RunAnt` task
 
@@ -26,7 +27,9 @@ val myAntTask = tasks.register<RunAnt>("myAntTask") {
 
 When [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) is applied,
 [`RunAnt`](../reference/tasks.md#runant) inherits default `javaLauncher`, `classpath`, `pathProperties`, and
-`valueProperties` automatically.
+`valueProperties` automatically. If the custom Ant target starts an MPS JVM, also call
+`usesService(mps.parallelismService)` so it shares the Gradle build's
+[parallel MPS task limit](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks).
 
 ## 2. Run the task
 

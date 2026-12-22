@@ -23,7 +23,7 @@ Read in order to build a complete mental model:
 4. [Dependencies](learn/04-dependencies.md) – modules in MPS, external libraries, bundled dependencies, Gradle project
    dependencies, and embedded dependencies.
 5. [The build lifecycle](learn/05-build-lifecycle.md) – `setup`, `generateBuildScripts`, generate/assemble/check tasks,
-   path variables, and [`RunAnt`](reference/tasks.md#runant).
+   path variables, [`RunAnt`](reference/tasks.md#runant), and limiting parallel MPS tasks.
 6. [Making modules separately (experimental)](learn/06-making-modules-separately.md) – speeding up incremental and CI
    builds with cacheable, parallel per-module make tasks, cross-project per-module variants, extra outputs, and falling
    back to an Ant generate step.

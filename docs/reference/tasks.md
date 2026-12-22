@@ -61,7 +61,12 @@ abstract class RunAnt : DefaultTask() {
 Properties are written into `ant.properties` in the task's temporary directory and passed via `-propertyfile` in
 increasing precedence: `artifactsDirectories`, then `pathProperties`, then `valueProperties`.
 
-**Learn:** [Running arbitrary Ant targets](../learn/05-build-lifecycle.md#running-arbitrary-ant-targets).
+The plugin attaches [`MpsExtension.parallelismService`](extension.md#mpsextension) to `antGenerate<Name>` and
+`check<Name>` tasks, but not to `assemble<Name>` or user-registered `RunAnt` tasks; call
+`usesService(mps.parallelismService)` on custom `RunAnt` tasks that launch MPS.
+
+**Learn:** [Running arbitrary Ant targets](../learn/05-build-lifecycle.md#running-arbitrary-ant-targets),
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks).
 
 ## MakeTask
 
@@ -129,7 +134,10 @@ All file inputs use relative path sensitivity; see
 [Build caching and relocatability](../learn/06-making-modules-separately.md#build-caching-and-relocatability) for
 caching scope and relocatability caveats.
 
+All `MakeTask` tasks automatically use [`MpsExtension.parallelismService`](extension.md#mpsextension).
+
 **Learn:** [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts),
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks),
 [Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers).
 
 ## MakeBuildSolutions
@@ -260,8 +268,11 @@ abstract class ExtractModuleDeps : DefaultTask() {
   line-level diff if any file is missing or differs from disk (`checkOnly = true`). Fails if `mpsProjectDirectories` is
   empty.
 
+All `ExtractModuleDeps` tasks automatically use [`MpsExtension.parallelismService`](extension.md#mpsextension).
+
 **Learn:**
-[Checked-in module dependency files](../learn/06-making-modules-separately.md#checked-in-module-dependency-files-depsjson).
+[Checked-in module dependency files](../learn/06-making-modules-separately.md#checked-in-module-dependency-files-depsjson),
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks).
 
 ## Registered tasks
 

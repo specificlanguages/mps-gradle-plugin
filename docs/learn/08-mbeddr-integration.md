@@ -14,7 +14,9 @@ When both plugins are applied to the same Gradle project,
 - `mpsHome` and `javaLauncher` conventions from [`MpsExtension`](../reference/extension.md#mpsextension) (overridable
   per task);
 - `$mpsHome/plugins` as a plugin root;
-- [`MpsExtension.pathVariables`](../reference/extension.md#mpsextension) as `macros`.
+- [`MpsExtension.pathVariables`](../reference/extension.md#mpsextension) as `macros`;
+- [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension) so mbeddr tasks share the Gradle build's
+  [parallel MPS task limit](05-build-lifecycle.md#limiting-parallel-mps-tasks).
 
 See [Use alongside the mbeddr Gradle plugin](../guides/use-with-mbeddr-plugin.md) for a complete example.
 

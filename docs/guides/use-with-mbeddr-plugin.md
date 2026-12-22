@@ -2,7 +2,7 @@
 
 Apply `de.itemis.mps.gradle.common` together with
 [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) so mbeddr tasks inherit `mpsHome`,
-`javaLauncher`, plugin roots, and path variables automatically.
+`javaLauncher`, plugin roots, path variables, and the shared MPS task parallelism limit automatically.
 
 **Assumes:**
 [Integrating with the mbeddr Gradle plugin](../learn/08-mbeddr-integration.md#integrating-with-the-mbeddr-gradle-plugin).

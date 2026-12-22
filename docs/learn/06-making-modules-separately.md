@@ -195,10 +195,11 @@ Make tasks run concurrently across multiple make worker processes. Each worker i
 and log files in a locked `worker-<n>` subdirectory under [`MakeTask.workerDirectory`](../reference/tasks.md#maketask)
 (`build/tmp/mpsMakeWorker` by default), wiped when the worker starts.
 
-A shared build service caps concurrent make tasks across the entire Gradle build based on host CPUs and physical memory
-(further limited by Gradle's `--max-workers`). See
-[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmaketasks)
-for the default formula and how to override it.
+All [`MakeTask`](../reference/tasks.md#maketask) and [`ExtractModuleDeps`](../reference/tasks.md#extractmoduledeps)
+(`updateModuleDeps`, `checkModuleDeps`) tasks automatically share the Gradle build's
+[parallel MPS task limit](05-build-lifecycle.md#limiting-parallel-mps-tasks) via
+[`MpsExtension.parallelismService`](../reference/extension.md#mpsextension) (overridable with
+[`com.specificlanguages.mps.maxParallelMpsTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmpstasks)).
 
 Configure JVM settings on [`MakeTask`](../reference/tasks.md#maketask) uniformly so tasks share the same worker pool:
 

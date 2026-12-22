@@ -56,10 +56,16 @@ For step-by-step upgrade instructions and a full before/after checklist, see
 - `MpsAttributes`: public Gradle attribute constants (`CONTENTS`, `CONTENTS_ARTIFACTS`, `CONTENTS_BUILD_SOLUTIONS`) for
   selecting MPS variants of `apiElements` in custom configurations and artifact views. See
   [Configurations, component, and Gradle properties](../../docs/reference/configurations-and-properties.md#attributes).
-- Parallel make workers: make tasks run concurrently across isolated `worker-<n>` processes under
-  `MakeTask.workerDirectory`, capped across the Gradle build by
-  `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by `--max-workers`) and overridable with
-  `com.specificlanguages.mps.maxParallelMakeTasks`. See
+- Shared MPS task parallelism service (`MpsExtension.parallelismService`, experimental): a build-wide Gradle
+  `BuildService` caps concurrent MPS-running tasks across the Gradle build to
+  `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by `--max-workers`) and is overridable with
+  `com.specificlanguages.mps.maxParallelMpsTasks`. Wired automatically onto `MakeTask` (`generateBuildScripts`,
+  `make_*`), `ExtractModuleDeps` (`updateModuleDeps`, `checkModuleDeps`), MPS-spawning `RunAnt` tasks
+  (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks (`MpsCheck`, `MpsExecute`, `MpsGenerate`, `MpsMigrate`,
+  `Remigrate`), while leaving `assemble<Name>` and custom `RunAnt` tasks uncapped unless they call
+  `usesService(mps.parallelismService)`. Make tasks run concurrently across isolated `worker-<n>` processes under
+  `MakeTask.workerDirectory`. See
+  [Limiting parallel MPS tasks](../../docs/learn/05-build-lifecycle.md#limiting-parallel-mps-tasks) and
   [Parallel make workers](../../docs/learn/06-making-modules-separately.md#parallel-make-workers).
 - `BundledDependency` now implements Gradle's `Dependencies` interface, allowing `dependency(project(":..."))` directly
   in `mps.bundledDependencies`. See [Bundled dependencies](../../docs/learn/04-dependencies.md#bundled-dependencies).

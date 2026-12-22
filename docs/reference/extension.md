@@ -20,7 +20,7 @@ Applies the Gradle `base` plugin, [mps-platform-cache](../../subprojects/mps-pla
 - the `mps` software component in [Software component](configurations-and-properties.md#software-component).
 
 When `de.itemis.mps.gradle.common` is also applied to the same Gradle project, the plugin wires `mpsHome`,
-`javaLauncher`, `$mpsHome/plugins`, and `mps.pathVariables` onto mbeddr tasks (see
+`javaLauncher`, `$mpsHome/plugins`, `mps.pathVariables`, and `mps.parallelismService` onto mbeddr tasks (see
 [Integrating with the mbeddr Gradle plugin](../learn/08-mbeddr-integration.md#integrating-with-the-mbeddr-gradle-plugin)).
 
 **Learn:** [Why use mps-gradle-plugin](../learn/01-why-mps-gradle-plugin.md#why-use-mps-gradle-plugin),
@@ -37,6 +37,9 @@ interface MpsExtension {
     val javaLauncher: Property<JavaLauncher>
     val pathVariables: MapProperty<String, File>
     val antClasspath: ConfigurableFileCollection
+
+    @get:Incubating
+    val parallelismService: Provider<out BuildService<*>>
 
     val builds: PolymorphicDomainObjectContainer<MpsBuild>
     fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>)
@@ -72,6 +75,15 @@ interface MpsExtension {
 - `antClasspath` – Ant classpath used by [`RunAnt`](tasks.md#runant) by default. Defaults to
   `$mpsHome/lib/ant/lib/*.jar`, excluding `ant-mps.jar`. Call `from(...)` to append extra JARs to the default, or
   `setFrom(...)` to replace it.
+- `parallelismService` (`@Incubating`) – shared Gradle `BuildService` provider capping concurrent MPS-running tasks
+  across the Gradle build, configured via
+  [`com.specificlanguages.mps.maxParallelMpsTasks`](configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmpstasks).
+  Automatically attached to [`MakeTask`](tasks.md#maketask) (`generateBuildScripts`, `make_*`),
+  [`ExtractModuleDeps`](tasks.md#extractmoduledeps) (`updateModuleDeps`, `checkModuleDeps`), MPS-spawning
+  [`RunAnt`](tasks.md#runant) tasks (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks (`MpsCheck`,
+  `MpsExecute`, `MpsGenerate`, `MpsMigrate`, `Remigrate`). Not attached to `assemble<Name>` or user-registered
+  [`RunAnt`](tasks.md#runant) tasks by default; call `usesService(mps.parallelismService)` on custom MPS-spawning tasks
+  to share the same cap.
 - `builds` – container of [`MpsBuild`](builds.md#mpsbuild) entries ([`MainBuild`](builds.md#mainbuild) and
   [`TestBuild`](builds.md#testbuild)) for the MPS builds of the Gradle project.
 - `bundledDependencies` – container of [`BundledDependency`](builds.md#bundleddependency) entries synced into the source
@@ -122,6 +134,7 @@ interface MpsExtension {
 [Deriving MPS builds from build solutions](../learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions),
 [Bundled dependencies](../learn/04-dependencies.md#bundled-dependencies),
 [Path variables and build project macros](../learn/05-build-lifecycle.md#path-variables-and-build-project-macros),
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks),
 [Why make modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately).
 
 ## MakeModulesSeparatelyOptions

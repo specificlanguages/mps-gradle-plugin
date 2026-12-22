@@ -6,6 +6,7 @@ tuning, and a Gradle property toggle to fall back to Ant (for example during rel
 
 **Assumes:** [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),
 [Deriving MPS builds from build solutions](../learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions),
+[Limiting parallel MPS tasks](../learn/05-build-lifecycle.md#limiting-parallel-mps-tasks),
 [Making modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately),
 [Checked-in module dependency files](../learn/06-making-modules-separately.md#checked-in-module-dependency-files-depsjson),
 [Build caching and relocatability](../learn/06-making-modules-separately.md#build-caching-and-relocatability),
@@ -64,11 +65,11 @@ tasks.withType<MakeTask>().configureEach {
 }
 ```
 
-To override the automatic worker concurrency cap, pass or set
-[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmaketasks):
+To override the automatic MPS task concurrency cap, pass or set
+[`com.specificlanguages.mps.maxParallelMpsTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmpstasks):
 
 ```shell
-./gradlew assemble -Pcom.specificlanguages.mps.maxParallelMakeTasks=2
+./gradlew assemble -Pcom.specificlanguages.mps.maxParallelMpsTasks=2
 ```
 
 ## 4. Run with per-module make tasks or fall back to Ant
