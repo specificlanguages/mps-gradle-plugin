@@ -19,7 +19,8 @@ mps {
 ```
 
 `assemble<Name>` and `check<Name>` still package and test the generated results with Ant. Making modules separately is
-tested with MPS 2025.1.6 and targets MPS 2026.1 and later. Call `makeModulesSeparately()` once, after all entries in
+tested with MPS 2025.1.6 and targets MPS 2026.1 and later. Call
+[`makeModulesSeparately()`](../reference/extension.md#mpsextension) once, after all entries in
 [`MpsExtension.builds`](../reference/extension.md#mpsextension) are registered.
 
 ## Checked-in module dependency files (`.deps.json`)
@@ -36,8 +37,9 @@ Generate or refresh these files with `updateModuleDeps` (type
 
 When setting up a Gradle project for the first time, run `./gradlew updateModuleDeps` and commit the generated
 `.deps.json` files **before** switching `build.gradle.kts` to
-[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) or `makeModulesSeparately()` (so
-derived builds exist before any `builds.named(...)` or task customizations run).
+[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) or
+[`makeModulesSeparately()`](../reference/extension.md#mpsextension) (so derived builds exist before any
+`builds.named(...)` or task customizations run).
 
 `updateModuleDeps` opens the Gradle project's MPS projects in a lightweight `EnvironmentKind.MPS` worker and uses MPS's
 own APIs to extract each module's descriptor dependencies, model language/devkit/engaged imports, devkit
@@ -56,21 +58,23 @@ If `.deps.json` files are missing (for example on a fresh opt-in), Gradle config
 Making modules separately enforces a stricter MPS project layout than Ant. Configuration fails unless:
 
 - each MPS build's `antBuildScript` matches an MPS build project in its build solution;
-- each listed module is listed by one MPS build project only;
+- each listed module descriptor exists on disk and is listed by one MPS build project only;
+- no module cycle spans two different MPS builds;
 - no two made modules write outputs into overlapping directories, and no model root or Java library overlaps an output
   directory.
 
 A listed module does not need to be a project module (listed in `.mps/modules.xml`), though `updateModuleDeps` extracts
-modules from the configured MPS projects (`ExtractModuleDeps.mpsProjectDirectories`).
+modules from the configured MPS projects
+([`ExtractModuleDeps.mpsProjectDirectories`](../reference/tasks.md#extractmoduledeps)).
 
 ## Make tasks and module cycles
 
-Generating modules in the wrong order breaks compilation, while re-reading every model body on every build would break
-Gradle's configuration cache.
+Generating modules in the wrong order breaks compilation, while re-reading every model body on every Gradle build would
+break Gradle's configuration cache.
 
-When `makeModulesSeparately()` runs at configuration time, the plugin reads the checked-in `<descriptor>.deps.json`
-files of the build solutions and their listed modules (so editing a model invalidates Gradle's configuration cache only
-when its `.deps.json` changes).
+When [`makeModulesSeparately()`](../reference/extension.md#mpsextension) runs at configuration time, the plugin reads
+the checked-in `<descriptor>.deps.json` files of the build solutions and their listed modules (so editing a model
+invalidates Gradle's configuration cache only when its `.deps.json` changes).
 
 From that graph, the plugin registers:
 
@@ -81,7 +85,31 @@ From that graph, the plugin registers:
 
 Modules that MPS does not generate (such as devkits and `compile="ext"` modules) get no make task. Build solutions are
 made by `generateBuildScripts` ([`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions)), which also becomes
-cacheable once `makeModulesSeparately()` is enabled.
+cacheable in a make worker once [`makeModulesSeparately()`](../reference/extension.md#mpsextension) is enabled.
+
+<details>
+<summary>What modules generateBuildScripts loads in make worker mode and how to debug failures</summary>
+
+Before making the build solutions, `generateBuildScripts` deletes each build solution's declared output directories (its
+output root, `.caches` sibling, `classes_gen` when compiled by MPS, and any matching extra output directories). Existing
+Ant build scripts stay on disk until MPS overwrites them, so a failed run does not delete tracked scripts.
+
+`generateBuildScripts` loads the build solutions as source modules alongside the listed modules of this Gradle project
+that generating the build solutions needs: their declared dependencies, imported devkits (with exported solutions and
+generation plans), and used or engaged languages (with generators and runtimes).
+
+Build solutions of opted-in Gradle project dependencies are loaded as source modules; build solutions of Ant-generated
+Gradle project dependencies are loaded as packaged modules from their artifacts directories; build solutions of external
+libraries are always loaded as packaged modules from the external libraries directory.
+
+When making fails, `generateBuildScripts` prints MPS's errors and points to the worker's `idea.log` under
+`build/tmp/mpsMakeWorker/worker-<n>/system/log` (also logged at `--info` on success).
+
+The make worker uses `project-loader` from [mps-build-backends](https://github.com/mbeddr/mps-build-backends), resolved
+through the `mpsMakeWorker` [configuration](../reference/configurations-and-properties.md#configurations). Declare a
+dependency in `mpsMakeWorker` to override its version.
+
+</details>
 
 Each make task depends on the make tasks of modules that MPS must make before it. It runs with the
 [`MakeGeneratorOptions`](../reference/tasks.md#makegeneratoroptions) and Java level of its owning MPS build project and
@@ -89,17 +117,19 @@ loads only the modules in its generation closure.
 
 ## Cross-project per-module variants
 
-In a multi-project Gradle build, waiting for an upstream Gradle project to run `assemble<Name>` serializes the build
-even when a downstream module only needs one upstream language.
+In a multi-project Gradle build, waiting for an upstream Gradle project to run `assemble<Name>` serializes the Gradle
+build even when a downstream module only needs one upstream language.
 
 How a make task loads modules from a Gradle project dependency depends on whether the upstream Gradle project also calls
 [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension):
 
 - **Upstream opts in:** each module listed in a published [`MainBuild`](../reference/builds.md#mainbuild) is exposed
-  through a per-module variant of `apiElements` (including transitive forwarding across `api` and `embedded` Gradle
-  project dependency chains). Downstream make tasks (and `generateBuildScripts`, for build-language extensions) load
-  only the needed upstream modules from their sources and make outputs without running upstream `assemble<Name>`.
-  Modules in unpublished [`MainBuild`](../reference/builds.md#mainbuild)s (`published = false`) or
+  through a per-module variant of
+  [`apiElements`](../reference/configurations-and-properties.md#resolvable-and-consumable-configurations) (including
+  transitive forwarding across `api` and `embedded` Gradle project dependency chains). Downstream make tasks (and
+  `generateBuildScripts`, for build-language extensions) load only the needed upstream modules from their sources and
+  make outputs without running upstream `assemble<Name>`. Modules in unpublished
+  [`MainBuild`](../reference/builds.md#mainbuild)s (`published = false`) or
   [`TestBuild`](../reference/builds.md#testbuild)s are not exposed directly, though a published module pulls any
   unpublished helper modules it depends on transitively.
 - **Upstream uses the Ant generate step:** make tasks load the upstream Gradle project's packaged modules from its
@@ -149,26 +179,11 @@ mps {
 }
 ```
 
-- `language(...)` matches own modules (including build solutions) whose models import the language directly, import an
-  own devkit exporting it (directly or through extended own devkits), or engage it on generation. External devkits are
-  not expanded at configuration time; use `devkit(...)` (or `module(...)`) for modules affected through an external
-  devkit.
-- `devkit(...)` matches own modules (including build solutions) whose models import the devkit directly or import an own
-  devkit that extends it (directly or through extended own devkits). This matches devkits from Gradle project
-  dependencies and external libraries as well, provided the rule names the devkit imported by the model (or extended by
-  an own devkit)—external devkits themselves are not expanded at configuration time.
-- `module(...)` matches one own module. All three accept an MPS module reference (from _Copy Module Reference_ in MPS)
-  or a bare module ID. Unmatched rules are ignored.
-- `directory(path)` resolves relative to the parent of each matched module's output root (the module directory for
-  standard languages and solutions; `<module>/generator` for nested generators). If a custom make facet also writes a
-  `.caches` sibling directory, declare it explicitly with a second `directory("<dir>.caches")` call.
-- Matched directories become part of the task's outputs, selective cache key (`extraOutputPathsByModule`), downstream
-  `dependencyOutputs` and per-module variants, and `cleanMpsGenerated`.
-
-Extra outputs are skipped for modules without make tasks (devkits, `compile="ext"` modules, or modules without
-generation targets) and when a module's output root is missing or outside the module directory. See
-[`ExtraOutputDirectories`](../reference/extension.md#extraoutputdirectories) for path validation and overlap error
-rules.
+Matched directories become part of the make task's outputs, selective cache key (`extraOutputPathsByModule`), downstream
+`dependencyOutputs` and per-module variants, and `cleanMpsGenerated`. See
+[`ExtraOutputs`](../reference/extension.md#extraoutputs) for matching rules (including own-devkit expansion and external
+devkit caveats) and [`ExtraOutputDirectories`](../reference/extension.md#extraoutputdirectories) for path resolution,
+`.caches` siblings, and validation errors.
 
 ## Parallel make workers
 
@@ -180,8 +195,8 @@ and log files in a locked `worker-<n>` subdirectory under [`MakeTask.workerDirec
 
 A shared build service caps concurrent make tasks across the entire Gradle build based on host CPUs and physical memory
 (further limited by Gradle's `--max-workers`). See
-[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#gradle-properties) for
-the default formula and how to override it.
+[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmaketasks)
+for the default formula and how to override it.
 
 Configure JVM settings on [`MakeTask`](../reference/tasks.md#maketask) uniformly so tasks share the same worker pool:
 
@@ -199,26 +214,15 @@ For a release build, you may want to bypass per-module make tasks and build cach
 `--no-build-cache`—so Ant runs the generate step directly.
 
 Because [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) is purely opt-in and independent
-of [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension), guard the call with a Gradle
-property:
+of [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension), skipping the call returns the
+generate step of every MPS build to Ant (`generate<Name>` → `antGenerate<Name>`), omits per-module make tasks and
+per-module cross-project variants, and runs `generateBuildScripts` uncached via `execute-generators`. If
+[`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) is used, it still reads the build solution
+`.deps.json` files; manual `builds { ... }` declarations without
+[`makeModulesSeparately()`](../reference/extension.md#mpsextension) require no `.deps.json` files at all.
+`assemble<Name>` and `check<Name>` continue running through Ant as usual.
 
-```kotlin
-mps {
-    buildsFromBuildSolutions(
-        layout.projectDirectory.file("solutions/my.library.build/my.library.build.msd"),
-    )
-
-    val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
-    if (makeSeparately) {
-        makeModulesSeparately()
-    }
-}
-```
-
-Passing `-PmakeModulesSeparately=false` returns the generate step of every MPS build to Ant (`generate<Name>` →
-`antGenerate<Name>`), omits per-module make tasks and per-module cross-project variants, and runs `generateBuildScripts`
-uncached via `execute-generators`. If `buildsFromBuildSolutions(...)` is used, it still reads the build solution
-`.deps.json` files; manual `builds { ... }` declarations without `makeModulesSeparately()` require no `.deps.json` files
-at all. `assemble<Name>` and `check<Name>` continue running through Ant as usual.
+See [Make modules separately (experimental)](../guides/make-modules-separately.md) for the Gradle-property toggle
+recipe.
 
 **Next:** [7. Publishing](07-publishing.md) covers layout prerequisites, Maven publication, and non-plugin consumers.

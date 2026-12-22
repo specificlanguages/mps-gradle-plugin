@@ -3,13 +3,12 @@
 Configure [mps-platform-cache](../../subprojects/mps-platform-cache/README.md) so unrelated Gradle builds on your
 machine reuse the same extracted MPS and JBR installations instead of unpacking a copy per Gradle build.
 
-**Assumes:** [Caching MPS and JBR distributions](../learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions),
-[Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts).
+**Assumes:** [Caching MPS and JBR distributions](../learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions).
 
 ## 1. Set `com.specificlanguages.mps-platform-cache.cacheRoot`
 
 Add
-[`com.specificlanguages.mps-platform-cache.cacheRoot`](../reference/configurations-and-properties.md#gradle-properties)
+[`com.specificlanguages.mps-platform-cache.cacheRoot`](../reference/configurations-and-properties.md#comspecificlanguagesmps-platform-cachecacheroot)
 to your user `~/.gradle/gradle.properties` (leading `~` expands to your home directory):
 
 ```properties

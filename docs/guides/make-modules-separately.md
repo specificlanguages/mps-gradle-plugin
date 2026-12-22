@@ -1,11 +1,13 @@
 # Make modules separately (experimental)
 
 Speed up incremental and CI builds by replacing the monolithic Ant generate step with parallel, cacheable per-module
-make tasks (works with any MPS builds, whether declared manually or derived from build solutions), plus extra output
-directories, worker tuning, and a Gradle property switch to fall back to Ant (for example during release builds).
+make tasks. Works with both manually declared and derived MPS builds, with support for extra output directories, worker
+tuning, and a Gradle property toggle to fall back to Ant (for example during release builds).
 
 **Assumes:** [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),
+[Deriving MPS builds from build solutions](../learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions),
 [Making modules separately](../learn/06-making-modules-separately.md#why-make-modules-separately),
+[Checked-in module dependency files](../learn/06-making-modules-separately.md#checked-in-module-dependency-files-depsjson),
 [Build caching and relocatability](../learn/06-making-modules-separately.md#build-caching-and-relocatability),
 [Extra output directories](../learn/06-making-modules-separately.md#extra-output-directories),
 [Parallel make workers](../learn/06-making-modules-separately.md#parallel-make-workers),
@@ -13,26 +15,27 @@ directories, worker tuning, and a Gradle property switch to fall back to Ant (fo
 
 ## 1. Generate and check in `.deps.json` files
 
-Before switching `build.gradle.kts` to `buildsFromBuildSolutions(...)` or `makeModulesSeparately()`, generate sibling
+Before switching `build.gradle.kts` to [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)
+or [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension), generate sibling
 `<descriptor>.deps.json` files next to every module descriptor and check them into Git:
 
 ```shell
 ./gradlew updateModuleDeps
 ```
 
-Generating `.deps.json` files first ensures `buildsFromBuildSolutions(...)` can derive every MPS build before any
-`builds.named(...)` or task customizations run. If a Gradle project holds multiple MPS projects that are not all
-referenced by `mps.builds`, configure
-[`ExtractModuleDeps.mpsProjectDirectories`](../reference/tasks.md#extractmoduledeps) on `ExtractModuleDeps` tasks before
-running `updateModuleDeps`.
+If a Gradle project holds multiple MPS projects that are not all referenced by
+[`mps.builds`](../reference/extension.md#mpsextension), configure
+[`ExtractModuleDeps.mpsProjectDirectories`](../reference/tasks.md#extractmoduledeps) on
+[`ExtractModuleDeps`](../reference/tasks.md#extractmoduledeps) tasks before running `updateModuleDeps`.
 
 Add `./gradlew checkModuleDeps` to CI so out-of-date `.deps.json` files are caught automatically.
 
 ## 2. Opt in to making modules separately (with an Ant fallback switch)
 
-Call [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in `mps.builds`
-exist (declared manually or via [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)).
-Guard it with a Gradle property so CI or release builds can fall back to the Ant generate step:
+Call [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in
+[`mps.builds`](../reference/extension.md#mpsextension) exist (declared manually or via
+[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)). Guard it with a Gradle property so
+CI or release builds can fall back to the Ant generate step:
 
 ```kotlin
 val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
@@ -45,8 +48,9 @@ if (makeSeparately) {
 }
 ```
 
-Omit the `extraOutputs` block (and call `mps.makeModulesSeparately()` with no arguments) if no custom make facets write
-outside standard module descriptor output directories.
+Omit the [`extraOutputs`](../reference/extension.md#makemodulesseparatelyoptions) block (and call
+[`mps.makeModulesSeparately()`](../reference/extension.md#mpsextension) with no arguments) if no custom make facets
+write outside standard module descriptor output directories.
 
 ## 3. Configure worker heap and parallelism (optional)
 
@@ -61,7 +65,7 @@ tasks.withType<MakeTask>().configureEach {
 ```
 
 To override the automatic worker concurrency cap, pass or set
-[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#gradle-properties):
+[`com.specificlanguages.mps.maxParallelMakeTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmaketasks):
 
 ```shell
 ./gradlew assemble -Pcom.specificlanguages.mps.maxParallelMakeTasks=2

@@ -18,9 +18,9 @@ plugins {
 
 ## 2. Register mbeddr tasks without repeating MPS settings
 
-`MpsCheck`, `MpsExecute`, `MpsGenerate`, `MpsMigrate`, and `Remigrate` receive `mpsHome`, `javaLauncher`,
-`$mpsHome/plugins` as a plugin root, and [`MpsExtension.pathVariables`](../reference/extension.md#mpsextension) as
-macros:
+Supported mbeddr tasks inherit MPS defaults automatically (see
+[Integrating with the mbeddr Gradle plugin](../learn/08-mbeddr-integration.md#integrating-with-the-mbeddr-gradle-plugin)
+for the configured tasks and properties):
 
 ```kotlin
 import de.itemis.mps.gradle.tasks.MpsCheck

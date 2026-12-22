@@ -36,8 +36,8 @@ mps {
 ```
 
 See [`MpsBuild`](../reference/builds.md#mpsbuild) for every property and default, including the rule that the
-`artifactsDirectory` folder name must match `BuildProject.name`, and [`MainBuild`](../reference/builds.md#mainbuild) for
-the `published` flag.
+`artifactsDirectory` directory name must match `BuildProject.name`, and [`MainBuild`](../reference/builds.md#mainbuild)
+for the `published` flag.
 
 <details>
 <summary>Customizing the Gradle tasks of an MPS build</summary>
@@ -85,12 +85,15 @@ information that already lives in your build solutions and forces you to keep `b
 add, rename, or rewire an MPS build project.
 
 [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) (experimental) reads the checked-in
-`<descriptor>.deps.json` files of the given build solution descriptors at configuration time and populates
+`<descriptor>.deps.json` files (see
+[Checked-in module dependency files](06-making-modules-separately.md#checked-in-module-dependency-files-depsjson)) of
+the given build solution descriptors at configuration time and populates
 [`MpsExtension.builds`](../reference/extension.md#mpsextension) automatically.
 
-Before adding `buildsFromBuildSolutions(...)` (and any `builds.named(...)` or task references for the derived builds),
-run `./gradlew updateModuleDeps` to generate and check in the `.deps.json` files for your MPS projects — if a build
-solution's `.deps.json` file does not exist yet, `buildsFromBuildSolutions(...)` derives no builds from it.
+Before adding [`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) (and any `builds.named(...)` or
+task references for the derived builds), run `./gradlew updateModuleDeps` to generate and check in the `.deps.json`
+files for your MPS projects — if a build solution's `.deps.json` file does not exist yet,
+[`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) derives no builds from it.
 
 ```kotlin
 import com.specificlanguages.mps.MainBuild
@@ -111,8 +114,10 @@ mps {
 
 Each MPS build project root becomes a [`TestBuild`](../reference/builds.md#testbuild) if it applies
 `jetbrains.mps.build.mps.tests`, or a [`MainBuild`](../reference/builds.md#mainbuild) otherwise, under its verbatim
-`BuildProject.name`. It works with both the Ant generate step and making modules separately, and leaves `mps.builds`
-open for overrides and manual builds. See
+`BuildProject.name` (see [Packaging and publishing](07-publishing.md#packaging-and-publishing) for `published = false`).
+It works with both the default [Ant generate step](05-build-lifecycle.md#generating-assembling-and-testing) and
+[making modules separately](06-making-modules-separately.md#why-make-modules-separately), and leaves
+[`mps.builds`](../reference/extension.md#mpsextension) open for overrides and manual builds. See
 [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) for derived conventions and ordering
 rules.
 

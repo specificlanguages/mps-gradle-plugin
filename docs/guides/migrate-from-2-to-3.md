@@ -8,6 +8,7 @@ Update a Gradle build from `mps-gradle-plugin` 2.x to 3.0.0.
 [The build lifecycle](../learn/05-build-lifecycle.md#generating-ant-build-scripts),
 [Path variables and build project macros](../learn/05-build-lifecycle.md#path-variables-and-build-project-macros),
 [Caching MPS and JBR distributions](../learn/02-mps-and-jbr.md#caching-mps-and-jbr-distributions),
+[Packaging and publishing](../learn/07-publishing.md#packaging-and-publishing),
 [Publishing](../learn/07-publishing.md#consuming-from-a-gradle-project-without-the-plugin).
 
 ## 1. Bump the plugin version
@@ -106,12 +107,10 @@ tasks.named<RunAnt>("antGenerateLanguages") {
 ```
 
 - `GenerateBuildScripts` is replaced by [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (a subclass of
-  [`MakeTask`](../reference/tasks.md#maketask)). By default `generateBuildScripts` continues to run `execute-generators`
-  via the `executeGenerators` [configuration](../reference/configurations-and-properties.md#configurations) without
-  requiring `.deps.json` files; configure its JVM heap via [`MakeTask`](../reference/tasks.md#maketask) (or
-  [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions)). When you opt into
-  [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension), `generateBuildScripts` switches to the
-  make worker (`mpsMakeWorker` configuration):
+  [`MakeTask`](../reference/tasks.md#maketask)). Update any `tasks.withType<GenerateBuildScripts>()` or
+  `tasks.named<GenerateBuildScripts>("generateBuildScripts")` customizations to
+  [`MakeTask`](../reference/tasks.md#maketask) or [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (see
+  [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts)):
 
 ```kotlin
 import com.specificlanguages.mps.MakeTask
@@ -121,6 +120,10 @@ tasks.withType<MakeTask>().configureEach {
 }
 ```
 
+- `assemble` (and therefore `build`) now builds every [`MainBuild`](../reference/builds.md#mainbuild) — including
+  unpublished ones (`published = false`) — and no longer runs `zip`. Update CI scripts that expected
+  `./gradlew assemble` or `./gradlew build` to produce the distribution archive to run `./gradlew zip` (or
+  `./gradlew publish`) instead.
 - [`RunAnt`](../reference/tasks.md#runant) now passes `pathProperties` and `valueProperties` via `-propertyfile` instead
   of `-D` options (same Ant precedence, shorter command lines).
 
@@ -149,24 +152,24 @@ dependencies {
 
 - If your root Gradle project customizes `layout.buildDirectory` and you relied on the MPS/JBR platform cache following
   it, set
-  [`com.specificlanguages.mps-platform-cache.cacheRoot`](../reference/configurations-and-properties.md#gradle-properties)
+  [`com.specificlanguages.mps-platform-cache.cacheRoot`](../reference/configurations-and-properties.md#comspecificlanguagesmps-platform-cachecacheroot)
   explicitly.
 
 ## 5. Complete migration checklist
 
-| 2.x                                                                                                   | 3.0                                                                                                                                                     |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mpsDefaults { ... }` (`MpsDefaultsExtension`)                                                        | `mps { ... }` ([`MpsExtension`](../reference/extension.md#mpsextension))                                                                                |
-| `mpsDefaults.mpsLibrariesDirectory`                                                                   | `mps.externalLibrariesDirectory`                                                                                                                        |
-| `mpsBuilds { ... }`                                                                                   | `mps { builds { ... } }`                                                                                                                                |
-| `bundledDependencies { ... }`                                                                         | `mps { bundledDependencies { ... } }`                                                                                                                   |
-| `MpsBuild.buildFile`                                                                                  | [`MpsBuild.antBuildScript`](../reference/builds.md#mpsbuild)                                                                                            |
-| `MpsBuild.buildArtifactsDirectory`                                                                    | [`MpsBuild.artifactsDirectory`](../reference/builds.md#mpsbuild)                                                                                        |
-| [`MpsBuild.generateTask`](../reference/builds.md#mpsbuild) ([`RunAnt`](../reference/tasks.md#runant)) | Lifecycle `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`](../reference/tasks.md#runant))                                                    |
-| `GenerateBuildScripts`                                                                                | [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (uses `executeGenerators` by default; `mpsMakeWorker` with `makeModulesSeparately()`)  |
-| `setup` built and extracted Gradle project dependencies                                               | Add project library entries to upstream sources                                                                                                         |
-| `assemble` ran `zip` and skipped `published = false` [`MainBuild`](../reference/builds.md#mainbuild)s | `assemble` builds all [`MainBuild`](../reference/builds.md#mainbuild)s and no longer runs `zip`; run `zip` or `publish` to package published MPS builds |
-| Non-plugin Gradle project dependency resolved zip implicitly                                          | Specify `artifact { type = "zip" }`                                                                                                                     |
-| [`RunAnt`](../reference/tasks.md#runant) passed properties via `-D`                                   | Passes properties via `-propertyfile`                                                                                                                   |
+| 2.x                                                                                                   | 3.0                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mpsDefaults { ... }` (`MpsDefaultsExtension`)                                                        | `mps { ... }` ([`MpsExtension`](../reference/extension.md#mpsextension))                                                                                                                         |
+| `mpsDefaults.mpsLibrariesDirectory`                                                                   | [`mps.externalLibrariesDirectory`](../reference/extension.md#mpsextension)                                                                                                                       |
+| `mpsBuilds { ... }`                                                                                   | `mps { builds { ... } }`                                                                                                                                                                         |
+| `bundledDependencies { ... }`                                                                         | `mps { bundledDependencies { ... } }`                                                                                                                                                            |
+| `MpsBuild.buildFile`                                                                                  | [`MpsBuild.antBuildScript`](../reference/builds.md#mpsbuild)                                                                                                                                     |
+| `MpsBuild.buildArtifactsDirectory`                                                                    | [`MpsBuild.artifactsDirectory`](../reference/builds.md#mpsbuild)                                                                                                                                 |
+| [`MpsBuild.generateTask`](../reference/builds.md#mpsbuild) ([`RunAnt`](../reference/tasks.md#runant)) | Lifecycle `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`](../reference/tasks.md#runant))                                                                                             |
+| `GenerateBuildScripts`                                                                                | [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (uses `executeGenerators` by default; `mpsMakeWorker` with [`makeModulesSeparately()`](../reference/extension.md#mpsextension)) |
+| `setup` built and extracted Gradle project dependencies                                               | Add project library entries to upstream sources                                                                                                                                                  |
+| `assemble` ran `zip` and skipped `published = false` [`MainBuild`](../reference/builds.md#mainbuild)s | `assemble` builds all [`MainBuild`](../reference/builds.md#mainbuild)s and no longer runs `zip`; run `zip` or `publish` to package published MPS builds                                          |
+| Non-plugin Gradle project dependency resolved zip implicitly                                          | Specify `artifact { type = "zip" }`                                                                                                                                                              |
+| [`RunAnt`](../reference/tasks.md#runant) passed properties via `-D`                                   | Passes properties via `-propertyfile`                                                                                                                                                            |
 
 After migrating, you can optionally adopt [Make modules separately (experimental)](make-modules-separately.md).

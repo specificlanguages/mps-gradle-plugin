@@ -2,6 +2,10 @@
 
 ## Modules in MPS
 
+MPS dependencies behave differently from plain Java dependencies because the same MPS module can exist on disk as
+editable sources or as a compiled jar depending on how it is loaded. Understanding how MPS classifies modules makes
+external libraries, Gradle project dependencies, and make tasks predictable.
+
 MPS knows a module only when it is in the repository (the set of modules loaded into a running MPS instance). Each
 module has a module ID (a UUID, or `~` followed by a name for a foreign module ID).
 
@@ -47,8 +51,8 @@ packaged modules.
 
 At build time, Ant build scripts find extracted external libraries automatically without manual path variables or
 hardcoded build-model locations. On MPS 2026.1 and later
-([MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies)), build models
-can also omit MPS build project dependencies that they only reach transitively.
+([MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies)), MPS build
+projects can also omit MPS build project dependencies that they only reach transitively.
 
 ## Bundled dependencies
 
@@ -80,7 +84,8 @@ version does not require editing stub model paths.
 
 ## Gradle project dependencies
 
-Multi-project Gradle builds split large MPS codebases into several Gradle projects that depend on one another:
+Publishing every upstream change to Maven just to test it in a downstream MPS project slows local development to a
+crawl. Multi-project Gradle builds split large MPS codebases into several Gradle projects that depend on one another:
 
 ```kotlin
 dependencies {

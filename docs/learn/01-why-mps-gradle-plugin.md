@@ -34,8 +34,8 @@ where MPS looks for modules and plugins:
 - **Build time:** An Ant build script runs MPS in a mostly synthetic MPS project. The MPS build project declares which
   modules and plugins MPS loads and where their artifacts directories live.
 - **Make worker:** A long-lived Gradle worker process that keeps MPS running for the duration of a Gradle build. It
-  loads source modules from descriptors and pre-packaged modules recursively from configured directories without reading
-  MPS build projects inside MPS.
+  loads source modules from descriptors and packaged modules recursively from configured directories without reading MPS
+  build projects inside MPS.
 
 ## MPS projects and Gradle projects
 

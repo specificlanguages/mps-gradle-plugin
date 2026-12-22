@@ -6,8 +6,8 @@ Gradle plugins for building, testing, packaging, and publishing [JetBrains MPS](
 - **Documentation:** [docs/README.md](docs/README.md) ([Learn](docs/learn/01-why-mps-gradle-plugin.md) ·
   [Guides](docs/README.md#guides) · [Reference](docs/reference/extension.md))
 - **Upgrading from 2.x?** See [Migrate from 2.x to 3.0](docs/guides/migrate-from-2-to-3.md).
-- **Avoid duplicating MPS build definitions in Gradle:** Derive `mps.builds` directly from your build solutions so
-  changes in MPS stay in sync automatically (experimental) — see
+- **Avoid duplicating MPS build definitions in Gradle:** Derive [`mps.builds`](docs/reference/extension.md#mpsextension)
+  directly from your build solutions so changes in MPS stay in sync automatically (experimental) — see
   [Deriving MPS builds from build solutions](docs/learn/03-mps-builds.md#deriving-mps-builds-from-build-solutions)
   ([`MpsExtension.buildsFromBuildSolutions`](docs/reference/extension.md#mpsextension)).
 - **Speed up slow incremental and CI builds:** Replace the monolithic Ant generate step with parallel, cacheable

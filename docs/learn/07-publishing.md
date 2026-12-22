@@ -28,8 +28,8 @@ Publishing an MPS library requires both the packaged zip of all published MPS bu
 its `api` dependencies (while omitting `testImplementation` and `embedded` dependencies).
 
 The [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) plugin registers the `zip` task and
-the [`components["mps"]`](../reference/configurations-and-properties.md#software-component) software component. Pass
-`components["mps"]` to a `MavenPublication`:
+the [`components["mps"]`](../reference/configurations-and-properties.md#componentsmps) software component. Pass
+[`components["mps"]`](../reference/configurations-and-properties.md#componentsmps) to a `MavenPublication`:
 
 ```kotlin
 plugins {
@@ -53,14 +53,17 @@ project dependencies while still building them in `assemble`.
 
 ## Consuming from a Gradle project without the plugin
 
-In the same Gradle build, `apiElements` exposes both the primary `zip` artifact and secondary variants
-(`artifactDirectories`, `buildSolutions`, and per-module variants). The `com.specificlanguages.mps.contents` attribute
-separates `artifacts` from `build-solutions` and `module-outputs`, while the `zip` and `artifactDirectories` variants
-both carry `com.specificlanguages.mps.contents = "artifacts"` and differ by **artifact type** (`zip` vs `directory`).
+Published consumers resolving from a Maven repository get the zip automatically, but a Gradle project in the same Gradle
+build that does **not** apply [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) fails
+variant selection unless it asks for artifact type `zip` explicitly.
 
-Published consumers resolving from a Maven repository get the zip automatically. A Gradle project in the same Gradle
-build that does **not** apply [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) must ask
-for artifact type `zip` explicitly so Gradle can choose between the zip and `artifactDirectories`:
+This happens because `apiElements` exposes both the primary `zip` artifact and secondary variants
+(`artifactDirectories`, `buildSolutions`, and per-module variants). The
+[`com.specificlanguages.mps.contents`](../reference/configurations-and-properties.md#resolvable-and-consumable-configurations)
+attribute separates `artifacts` from `build-solutions` and `module-outputs`, while the `zip` and `artifactDirectories`
+variants both carry
+[`com.specificlanguages.mps.contents`](../reference/configurations-and-properties.md#resolvable-and-consumable-configurations)
+`= "artifacts"` and differ by **artifact type** (`zip` vs `directory`):
 
 ```kotlin
 val myConfig = configurations.create("myConfig")
