@@ -29,8 +29,24 @@ internal object FakeMps {
     }
 
     private val workerJars = mutableMapOf<List<Class<*>>, File>()
+    private val classJars = mutableMapOf<List<Class<*>>, File>()
 
     val workerJar: File by lazy { workerJar(FakeMakeWorker::class.java) }
+
+    val probeWorkerJar: File by lazy {
+        workerJar(ProbeMakeWorker::class.java, FakeMakeWorker::class.java, ConcurrencyProbe::class.java)
+    }
+
+    /** Packages a jar containing [classes] (including nested/anonymous classes). */
+    fun classesJar(vararg classes: Class<*>): File {
+        val allClasses = classes.toList()
+        return classJars.getOrPut(allClasses) {
+            writeClassesJar(
+                jar = root.resolve("classes-${allClasses.joinToString("-") { it.simpleName }}.jar"),
+                classes = allClasses,
+            )
+        }
+    }
 
     /**
      * Packages a jar for `mpsMakeWorker` providing [workerClass] as the [MakeWorker] service, along with any
@@ -39,28 +55,37 @@ internal object FakeMps {
     fun workerJar(workerClass: Class<out MakeWorker>, vararg helperClasses: Class<*>): File {
         val allClasses = listOf(workerClass, *helperClasses)
         return workerJars.getOrPut(allClasses) {
-            val jar = root.resolve("${allClasses.joinToString("-") { it.simpleName }}.jar")
-            JarOutputStream(jar.outputStream()).use { out ->
-                for (clazz in allClasses) {
-                    val packagePath = clazz.packageName.replace('.', '/')
-                    val classFiles =
-                        File(clazz.protectionDomain.codeSource.location.toURI())
-                            .resolve(packagePath)
-                            .listFiles { file ->
-                                (file.name == "${clazz.simpleName}.class" ||
-                                    file.name.startsWith("${clazz.simpleName}$")) && file.name.endsWith(".class")
-                            }
-                            .orEmpty()
-                    check(classFiles.isNotEmpty()) { "The classes of ${clazz.name} were not found." }
-                    for (classFile in classFiles) {
-                        out.putNextEntry(JarEntry("$packagePath/${classFile.name}"))
-                        classFile.inputStream().use { it.copyTo(out) }
-                    }
-                }
-                out.putNextEntry(JarEntry("META-INF/services/${MakeWorker::class.java.name}"))
-                out.write("${workerClass.name}\n".toByteArray())
-            }
-            jar
+            writeClassesJar(
+                jar = root.resolve("${allClasses.joinToString("-") { it.simpleName }}.jar"),
+                classes = allClasses,
+                workerService = workerClass,
+            )
         }
+    }
+
+    private fun writeClassesJar(jar: File, classes: List<Class<*>>, workerService: Class<*>? = null): File {
+        JarOutputStream(jar.outputStream()).use { out ->
+            for (clazz in classes) {
+                val packagePath = clazz.packageName.replace('.', '/')
+                val classFiles =
+                    File(clazz.protectionDomain.codeSource.location.toURI())
+                        .resolve(packagePath)
+                        .listFiles { file ->
+                            (file.name == "${clazz.simpleName}.class" ||
+                                file.name.startsWith("${clazz.simpleName}$")) && file.name.endsWith(".class")
+                        }
+                        .orEmpty()
+                check(classFiles.isNotEmpty()) { "The classes of ${clazz.name} were not found." }
+                for (classFile in classFiles) {
+                    out.putNextEntry(JarEntry("$packagePath/${classFile.name}"))
+                    classFile.inputStream().use { it.copyTo(out) }
+                }
+            }
+            if (workerService != null) {
+                out.putNextEntry(JarEntry("META-INF/services/${MakeWorker::class.java.name}"))
+                out.write("${workerService.name}\n".toByteArray())
+            }
+        }
+        return jar
     }
 }

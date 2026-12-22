@@ -2,12 +2,10 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.MAX_PARALLEL_MAKE_TASKS_PROPERTY
 import com.specificlanguages.mps.internal.make.TestModules
-import com.specificlanguages.mps.scenario.FakeMakeWorker
+import com.specificlanguages.mps.scenario.ConcurrencyProbe
 import com.specificlanguages.mps.scenario.FakeMps
-import com.specificlanguages.mps.scenario.ProbeMakeWorker
 import java.io.File
 import java.util.Properties
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
@@ -20,14 +18,10 @@ import org.junit.jupiter.api.io.TempDir
 class ParallelMakeWorkersTest {
     @TempDir lateinit var projectDir: File
 
-    private val probeWorkerJar: File
-        get() = FakeMps.workerJar(ProbeMakeWorker::class.java, FakeMakeWorker::class.java)
-
     @Test
     fun `runs independent make tasks concurrently in isolated reusable worker directories up to maxParallelMakeTasks`() {
-        val probeDir = projectDir.resolve("probe").apply { mkdirs() }
-        probeDir.resolve("barrier.count").writeText("2")
-        probeDir.resolve("hold.ms").writeText("250")
+        val probeDir = projectDir.resolve("probe")
+        resetProbe(probeDir, barrierCount = 2, holdMs = 250)
 
         val modules = TestModules(projectDir)
         val solutions = (1..4).map { modules.solution("s$it") }
@@ -48,6 +42,7 @@ class ParallelMakeWorkersTest {
 
         val result =
             runner(
+                    projectDir,
                     ":make_s1",
                     ":make_s2",
                     ":make_s3",
@@ -60,7 +55,7 @@ class ParallelMakeWorkersTest {
         for (i in 1..4) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":make_s$i")?.outcome)
         }
-        assertEquals(2L, probeDir.resolve("peak.txt").readText().trim().toLong())
+        assertEquals(2L, ConcurrencyProbe.readPeak(probeDir.toPath()))
 
         val records = readRecords(probeDir)
         assertEquals(4, records.size)
@@ -84,8 +79,8 @@ class ParallelMakeWorkersTest {
 
     @Test
     fun `maxParallelMakeTasks=1 serializes make tasks into a single worker`() {
-        val probeDir = projectDir.resolve("probe").apply { mkdirs() }
-        probeDir.resolve("hold.ms").writeText("200")
+        val probeDir = projectDir.resolve("probe")
+        resetProbe(probeDir, barrierCount = null, holdMs = 200)
 
         val modules = TestModules(projectDir)
         val solutions = (1..3).map { modules.solution("s$it") }
@@ -93,13 +88,20 @@ class ParallelMakeWorkersTest {
         writeSingleProjectBuild(buildSol.relativeTo(projectDir).invariantSeparatorsPath, probeDir)
 
         val result =
-            runner(":make_s1", ":make_s2", ":make_s3", "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=1", "--max-workers=4")
+            runner(
+                    projectDir,
+                    ":make_s1",
+                    ":make_s2",
+                    ":make_s3",
+                    "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=1",
+                    "--max-workers=4",
+                )
                 .build()
 
         for (i in 1..3) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":make_s$i")?.outcome)
         }
-        assertEquals(1L, probeDir.resolve("peak.txt").readText().trim().toLong())
+        assertEquals(1L, ConcurrencyProbe.readPeak(probeDir.toPath()))
         val records = readRecords(probeDir)
         assertEquals(1, records.map { it.getProperty("pid") }.toSet().size)
         val workerBase = projectDir.resolve("build/tmp/mpsMakeWorker")
@@ -111,9 +113,8 @@ class ParallelMakeWorkersTest {
 
     @Test
     fun `BuildService caps concurrent make workers across subprojects under Isolated Projects and invalidates cache when property changes`() {
-        val probeDir = projectDir.resolve("probe").apply { mkdirs() }
-        probeDir.resolve("barrier.count").writeText("2")
-        probeDir.resolve("hold.ms").writeText("250")
+        val probeDir = projectDir.resolve("probe")
+        resetProbe(probeDir, barrierCount = 2, holdMs = 250)
 
         projectDir.resolve("settings.gradle.kts").writeText("""include("a", "b")""")
         for (sub in listOf("a", "b")) {
@@ -133,6 +134,7 @@ class ParallelMakeWorkersTest {
 
         val first =
             runner(
+                    projectDir,
                     ":a:make_a1",
                     ":a:make_a2",
                     ":b:make_b1",
@@ -146,11 +148,12 @@ class ParallelMakeWorkersTest {
                 .build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":a:make_a1")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, first.task(":b:make_b2")?.outcome)
-        assertEquals(2L, probeDir.resolve("peak.txt").readText().trim().toLong())
+        assertEquals(2L, ConcurrencyProbe.readPeak(probeDir.toPath()))
 
         resetProbe(probeDir, barrierCount = 2, holdMs = 250)
         val second =
             runner(
+                    projectDir,
                     ":a:make_a1",
                     ":a:make_a2",
                     ":b:make_b1",
@@ -165,12 +168,13 @@ class ParallelMakeWorkersTest {
                 .build()
         assertThat(second.output, containsString("Reusing configuration cache."))
         assertEquals(TaskOutcome.SUCCESS, second.task(":a:make_a1")?.outcome)
-        assertEquals(2L, probeDir.resolve("peak.txt").readText().trim().toLong())
+        assertEquals(2L, ConcurrencyProbe.readPeak(probeDir.toPath()))
 
         // Changing maxParallelMakeTasks invalidates the configuration cache and enforces the new cap.
         resetProbe(probeDir, barrierCount = null, holdMs = 200)
         val third =
             runner(
+                    projectDir,
                     ":a:make_a1",
                     ":a:make_a2",
                     ":b:make_b1",
@@ -184,19 +188,20 @@ class ParallelMakeWorkersTest {
                 )
                 .build()
         assertThat(third.output, containsString("property '$MAX_PARALLEL_MAKE_TASKS_PROPERTY' has changed"))
-        assertEquals(1L, probeDir.resolve("peak.txt").readText().trim().toLong())
+        assertEquals(1L, ConcurrencyProbe.readPeak(probeDir.toPath()))
     }
 
     @Test
     fun `MakeTask maxHeapSize defaults to 2g and configures the worker JVM Xmx flag`() {
-        val probeDir = projectDir.resolve("probe").apply { mkdirs() }
+        val probeDir = projectDir.resolve("probe")
+        resetProbe(probeDir, barrierCount = null, holdMs = 0)
         val modules = TestModules(projectDir)
         val s1 = modules.solution("s1")
         val buildSol = modules.buildSolution(buildProjects = mapOf("main" to listOf(s1)))
         val buildSolutionPath = buildSol.relativeTo(projectDir).invariantSeparatorsPath
 
         writeSingleProjectBuild(buildSolutionPath, probeDir)
-        assertEquals(TaskOutcome.SUCCESS, runner(":make_s1").build().task(":make_s1")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, runner(projectDir, ":make_s1").build().task(":make_s1")?.outcome)
         val defaultRecord = readRecords(probeDir).single()
         assertTrue(
             defaultRecord.getProperty("xmxArgs").split(",").contains("-Xmx2g"),
@@ -215,7 +220,7 @@ class ParallelMakeWorkersTest {
                 """,
         )
 
-        val result = runner(":make_s1", "--rerun-tasks").build()
+        val result = runner(projectDir, ":make_s1", "--rerun-tasks").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_s1")?.outcome)
 
         val customRecord = readRecords(probeDir).single()
@@ -235,7 +240,7 @@ class ParallelMakeWorkersTest {
             buildSolutionPath = buildSolutionPath,
             buildName = "main",
             useFakeWorker = true,
-            workerJar = probeWorkerJar,
+            workerJar = FakeMps.probeWorkerJar,
             extraTasks =
                 """
                 mps.pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
@@ -245,13 +250,8 @@ class ParallelMakeWorkersTest {
         )
 
     private fun resetProbe(probeDir: File, barrierCount: Int?, holdMs: Long) {
-        probeDir.resolve("active").deleteRecursively()
-        probeDir.resolve("arrived").deleteRecursively()
+        ConcurrencyProbe.reset(probeDir.toPath(), barrierCount, holdMs)
         probeDir.resolve("records").deleteRecursively()
-        probeDir.resolve("peak.txt").delete()
-        val barrierFile = probeDir.resolve("barrier.count")
-        if (barrierCount != null) barrierFile.writeText(barrierCount.toString()) else barrierFile.delete()
-        probeDir.resolve("hold.ms").writeText(holdMs.toString())
     }
 
     private fun readRecords(probeDir: File): List<Properties> =
@@ -260,7 +260,4 @@ class ParallelMakeWorkersTest {
             .listFiles { file -> file.extension == "properties" }
             .orEmpty()
             .map { file -> Properties().apply { file.inputStream().use(::load) } }
-
-    private fun runner(vararg arguments: String): GradleRunner =
-        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 }

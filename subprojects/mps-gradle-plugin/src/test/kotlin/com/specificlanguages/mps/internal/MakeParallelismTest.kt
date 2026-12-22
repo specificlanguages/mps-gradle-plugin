@@ -1,9 +1,9 @@
 package com.specificlanguages.mps.internal
 
+import com.specificlanguages.mps.runner
 import java.io.File
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.matchesPattern
@@ -94,12 +94,7 @@ class MakeParallelismTest {
         writePluginProject(workDir, projectName = "invalid-cap")
 
         for (invalid in listOf("0", "abc", "")) {
-            val result =
-                GradleRunner.create()
-                    .withProjectDir(workDir)
-                    .withPluginClasspath()
-                    .withArguments("help", "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=$invalid")
-                    .buildAndFail()
+            val result = runner(workDir, "help", "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=$invalid").buildAndFail()
 
             assertThat(result.output, containsString(MAX_PARALLEL_MAKE_TASKS_PROPERTY))
             assertThat(result.output, containsString("'$invalid'"))
@@ -110,8 +105,7 @@ class MakeParallelismTest {
     fun `logs resolved parallelism cap and source at info level`(@TempDir workDir: File) {
         writePluginProject(workDir, projectName = "cap-log")
 
-        val defaultResult =
-            GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("help", "--info").build()
+        val defaultResult = runner(workDir, "help", "--info").build()
         assertThat(
             defaultResult.output,
             matchesPattern(
@@ -119,12 +113,7 @@ class MakeParallelismTest {
             ),
         )
 
-        val overrideResult =
-            GradleRunner.create()
-                .withProjectDir(workDir)
-                .withPluginClasspath()
-                .withArguments("help", "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=4", "--info")
-                .build()
+        val overrideResult = runner(workDir, "help", "-P$MAX_PARALLEL_MAKE_TASKS_PROPERTY=4", "--info").build()
         assertThat(
             overrideResult.output,
             containsString(
