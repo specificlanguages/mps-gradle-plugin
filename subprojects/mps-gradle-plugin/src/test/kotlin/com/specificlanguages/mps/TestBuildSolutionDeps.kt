@@ -36,6 +36,10 @@ internal fun writeSolutionDeps(
 ) {
     val effectiveModelId = modelId ?: "r:$name"
     val buildProjects = projects.mapIndexed { idx, bp -> toBuildProjectDeps(effectiveModelId, idx, bp, imports) }
+    writeSolutionDeps(descriptor, name, buildProjects)
+}
+
+internal fun writeSolutionDeps(descriptor: File, name: String, buildProjects: List<BuildProjectDeps>) {
     val solution =
         SolutionDeps(
             name,

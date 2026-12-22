@@ -87,6 +87,146 @@
                 "4fc5434b-5dd0-4d45-8eb6-6bfd583228c7"
               ]
             }
+          ],
+          "buildInputs": [
+            {
+              "file": "../../solutions/com.specificlanguages.dependencies/lib/commons-lang3.jar"
+            },
+            {
+              "file": "../../solutions/com.specificlanguages.dependencies/lib/fastdoubleparser.jar"
+            },
+            {
+              "file": "../../solutions/com.specificlanguages.dependencies/lib/jackson-annotations.jar"
+            },
+            {
+              "file": "../../solutions/com.specificlanguages.dependencies/lib/jackson-core.jar"
+            },
+            {
+              "file": "../../solutions/com.specificlanguages.dependencies/lib/jackson-databind.jar"
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.metamodel2java",
+              "includes": [
+                "icons/**"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.metamodel2java/generator/templates",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.metamodel2java/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.metamodel2jsonschema",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.metamodel2jsonschema/generator/templates",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.metamodel2jsonschema/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.model2json",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.model2json/generator/templates",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.model2json/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.dependencies",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.dependencies/lib"
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.metamodel2java.runtime",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.metamodel2java.runtime/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.metamodel2json.genplan",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.metamodel2json.genplan/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.mps-to-json-exporter.build",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.mps-to-json-exporter.build/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            }
           ]
         }
       ]

@@ -53,6 +53,30 @@
               "kind": "language",
               "descriptor": "../../languages/com.specificlanguages.json/com.specificlanguages.json.mpl"
             }
+          ],
+          "buildInputs": [
+            {
+              "dir": "../../languages/com.specificlanguages.json",
+              "includes": [
+                "icons/**"
+              ]
+            },
+            {
+              "dir": "../../languages/com.specificlanguages.json/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../solutions/com.specificlanguages.json.build/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            }
           ]
         }
       ]

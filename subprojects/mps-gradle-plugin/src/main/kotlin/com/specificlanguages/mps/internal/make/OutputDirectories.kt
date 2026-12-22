@@ -21,11 +21,35 @@ internal class OutputDirectories(
     private val resolvedExtraOutputs = IdentityHashMap<LoadedModule, List<ResolvedExtraOutput>>()
 
     /** The directories that MPS writes when it makes [module], resolved on disk. */
-    fun of(module: LoadedModule): List<Path> =
-        (module.resolveOutputs(pathVariables) + extraOutputsOf(module).map { it.directory }).distinct()
+    fun of(module: LoadedModule): List<Path> = outputsOf(module, includeCaches = true, includeClasses = true).distinct()
 
     /** [of] each of [modules], in that order and without duplicates. */
-    fun of(modules: Collection<LoadedModule>): List<File> = modules.flatMap(::of).map { it.toFile() }.distinct()
+    fun of(modules: Collection<LoadedModule>): List<File> =
+        outputsOf(modules, includeCaches = true, includeClasses = true)
+
+    /**
+     * The non-cache directories that MPS writes for [modules] and that an Ant assemble or check step reads: non-cache
+     * facet outputs, non-cache configured extra outputs, and (only when [includeClasses] is true, i.e.
+     * `BuildMPSPlugin.useMakeTask`) compiled `classes_gen` directories.
+     */
+    fun assembleInputsOf(modules: Collection<LoadedModule>, includeClasses: Boolean): List<File> =
+        outputsOf(modules, includeCaches = false, includeClasses = includeClasses)
+
+    private fun outputsOf(
+        modules: Collection<LoadedModule>,
+        includeCaches: Boolean,
+        includeClasses: Boolean,
+    ): List<File> =
+        modules
+            .flatMap { outputsOf(it, includeCaches = includeCaches, includeClasses = includeClasses) }
+            .map { it.toFile() }
+            .distinct()
+
+    private fun outputsOf(module: LoadedModule, includeCaches: Boolean, includeClasses: Boolean): List<Path> =
+        (module.resolveOutputs(pathVariables) + extraOutputsOf(module).map { it.directory }).filter { dir ->
+            val name = dir.fileName?.toString().orEmpty()
+            (includeCaches || !name.endsWith(".caches")) && (includeClasses || name != "classes_gen")
+        }
 
     /** The directories that MPS writes for [modules], canonical and deduplicated per module, each with its module. */
     fun writtenDirectories(modules: Collection<LoadedModule>): List<Pair<File, LoadedModule>> =

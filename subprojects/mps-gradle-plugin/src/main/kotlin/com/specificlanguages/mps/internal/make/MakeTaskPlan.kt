@@ -2,6 +2,7 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.ExtraOutputRules
+import com.specificlanguages.mps.MPS_HOME_BUILD_PROJECT_MACROS
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.deps.LanguageDeps
@@ -45,6 +46,8 @@ internal class MakeTaskPlan(
     val moduleCyclePlans: List<ModuleCycleMakeTaskPlan>,
     /** The published module variants of published main builds, with their export closures and building tasks. */
     val moduleVariantPlans: List<ModuleVariantPlan>,
+    /** Inputs, test report files, and unknown build concepts for `assemble<Name>` / `check<Name>` tasks. */
+    val mpsBuildAntTaskPlans: Map<String, MpsBuildAntTaskPlan> = emptyMap(),
     /**
      * Checked-in `<descriptor>.deps.json` files missing for existing descriptors. Non-empty when a Gradle project opted
      * into `makeModulesSeparately()` before running `updateModuleDeps`; configuration still succeeds so
@@ -62,6 +65,7 @@ internal class MakeTaskPlan(
 private class ModulePlans(
     val cyclePlans: List<ModuleCycleMakeTaskPlan>,
     val variantPlans: List<ModuleVariantPlan>,
+    val mpsBuildAntTaskPlans: Map<String, MpsBuildAntTaskPlan>,
 )
 
 /** Plan for the build solution make task (`generateBuildScripts`) and the `buildSolutions` variant exports. */
@@ -120,15 +124,15 @@ internal class ModuleCycleMakeTaskPlan(
     val extraOutputPathsByModule: Map<ModuleId, List<String>>,
     /** Extra output directories resolved for the modules to make, for cleaning. */
     val extraOutputDirectories: List<File>,
-    private val moduleDirectories: ModuleDirectories,
+    private val bundledDependencyMatcher: BundledDependencyMatcher,
 ) {
     /** Whether [directory] is in the directory of a module that the task makes or loads. */
-    fun hasModuleDirectoryContaining(directory: File): Boolean = moduleDirectories.contains(directory)
+    fun hasModuleDirectoryContaining(directory: File): Boolean = bundledDependencyMatcher.matches(directory)
 
     /** The resolve tasks of [bundledDependencies] whose destination is in a module that the task makes or loads. */
     fun bundledDependencyTasks(
         bundledDependencies: Collection<BundledDependency>
-    ): List<NamedDomainObjectProvider<Sync>> = moduleDirectories.resolveTasksOf(bundledDependencies)
+    ): List<NamedDomainObjectProvider<Sync>> = bundledDependencyMatcher.resolveTasksOf(bundledDependencies)
 }
 
 /**
@@ -142,12 +146,12 @@ internal class ModuleVariantPlan(
     val makeTaskNames: List<String>,
     val includesBuildSolutions: Boolean,
     val externalModuleIds: List<ModuleId>,
-    private val moduleDirectories: ModuleDirectories,
+    private val bundledDependencyMatcher: BundledDependencyMatcher,
 ) {
     /** The resolve tasks of [bundledDependencies] whose destination is in a module included in this variant. */
     fun bundledDependencyTasks(
         bundledDependencies: Collection<BundledDependency>
-    ): List<NamedDomainObjectProvider<Sync>> = moduleDirectories.resolveTasksOf(bundledDependencies)
+    ): List<NamedDomainObjectProvider<Sync>> = bundledDependencyMatcher.resolveTasksOf(bundledDependencies)
 }
 
 /**
@@ -185,11 +189,16 @@ internal fun planMakeTasks(
         planBuildSolutionMakeTask(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs)
     val missingDeps = moduleDepsReader.missingDepsFiles
     return if (missingDeps.isNotEmpty()) {
-        MakeTaskPlan(buildSolutionPlan, emptyList(), emptyList(), missingDeps)
+        MakeTaskPlan(buildSolutionPlan, emptyList(), emptyList(), emptyMap(), missingDeps)
     } else {
         val modulePlans =
             ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs).plan()
-        MakeTaskPlan(buildSolutionPlan, modulePlans.cyclePlans, modulePlans.variantPlans)
+        MakeTaskPlan(
+            buildSolutionPlan,
+            modulePlans.cyclePlans,
+            modulePlans.variantPlans,
+            modulePlans.mpsBuildAntTaskPlans,
+        )
     }
 }
 
@@ -292,13 +301,38 @@ private class ModuleCyclePlanner(
                     externalModuleIds = closure.external.sortedBy { it.value() },
                     extraOutputPathsByModule = outputs.extraOutputPathsByModuleOf(targets),
                     extraOutputDirectories = outputs.extraOutputDirectoriesOf(targets),
-                    moduleDirectories = ModuleDirectories(targets + loaded),
+                    bundledDependencyMatcher = BundledDependencyMatcher(targets + loaded),
                 )
             cyclePlans.add(plan)
             targets.forEach { taskByModule[it.id] = plan }
         }
         val variantPlans = planModuleVariants(buildOf, madeIds, buildSolutionIds, taskByModule)
-        return ModulePlans(cyclePlans, variantPlans)
+        val mpsBuildAntTaskPlans = planMpsBuildAntTasks(buildProjects, buildOf)
+        return ModulePlans(cyclePlans, variantPlans, mpsBuildAntTaskPlans)
+    }
+
+    private fun planMpsBuildAntTasks(
+        buildProjects: Map<String, LoadedBuildProject>,
+        buildOf: Map<ModuleId, String>,
+    ): Map<String, MpsBuildAntTaskPlan> {
+        val modulesByBuild = linkedMapOf<String, MutableList<LoadedModule>>()
+        for ((moduleId, buildName) in buildOf) {
+            modulesByBuild.getOrPut(buildName) { mutableListOf() }.add(graph.module(moduleId)!!)
+        }
+        return buildProjects.mapValues { (buildName, buildProject) ->
+            val modules = modulesByBuild[buildName].orEmpty()
+            val moduleSources = modules.map { sourcesOf(it, pathVariables) }
+            val buildInputs = buildProject.buildInputs(pathVariables, MPS_HOME_BUILD_PROJECT_MACROS)
+            MpsBuildAntTaskPlan(
+                moduleDescriptors = modules.map { it.file.toFile() }.distinct(),
+                moduleSources = moduleSources,
+                moduleOutputs = outputs.assembleInputsOf(modules, includeClasses = buildProject.useMakeTask),
+                buildInputs = buildInputs,
+                testReportFiles = buildProject.testReportFiles(pathVariables).map { it.toFile() },
+                unknownConcepts = buildProject.unknownConcepts,
+                bundledDependencyMatcher = BundledDependencyMatcher(modules),
+            )
+        }
     }
 
     private fun generatorOptionsOf(buildProject: LoadedBuildProject): GeneratorOptions =
@@ -335,7 +369,7 @@ private class ModuleCyclePlanner(
                     makeTaskNames = closedModules.mapNotNull { taskByModule[it.id]?.gradleTaskName }.distinct(),
                     includesBuildSolutions = closedModules.any { it.id in buildSolutionIds },
                     externalModuleIds = closure.external.sortedBy { it.value() },
-                    moduleDirectories = ModuleDirectories(closedModules),
+                    bundledDependencyMatcher = BundledDependencyMatcher(closedModules),
                 )
             }
     }
@@ -417,22 +451,4 @@ private fun checkOutputsOutsideSources(
             throw GradleException(message)
         }
     }
-}
-
-/**
- * Canonical directories of MPS modules, to match directories such as `bundledDependencies` destinations against them.
- */
-internal class ModuleDirectories(modules: Collection<LoadedModule>) {
-    private val directories: List<File> = modules.map { it.moduleDirectory.toFile().canonicalFile }.distinct()
-
-    fun contains(directory: File): Boolean {
-        val canonical = directory.canonicalFile
-        return directories.any(canonical::startsWith)
-    }
-
-    /** The resolve tasks of [bundledDependencies] whose destination directory is inside a directory of this set. */
-    fun resolveTasksOf(bundledDependencies: Collection<BundledDependency>): List<NamedDomainObjectProvider<Sync>> =
-        bundledDependencies
-            .filter { dependency -> dependency.destinationDir.orNull?.asFile?.let(::contains) ?: false }
-            .map { it.resolveTask }
 }

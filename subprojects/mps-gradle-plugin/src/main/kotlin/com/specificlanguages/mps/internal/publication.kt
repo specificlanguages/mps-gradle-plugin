@@ -80,7 +80,11 @@ private fun Project.registerZipTask(mpsBuilds: DomainObjectCollection<MpsBuild>)
 
             task.dependsOn(build.published.map { if (it) build.assembleTask else emptyList<Task>() })
 
-            task.into(build.published.map { if (it) build.artifactsDirectory.asFile.map(File::getName) else "" }) {
+            task.into(
+                build.published.map {
+                    if (it) build.artifactsDirectory.locationOnly.map { dir -> dir.asFile.name } else ""
+                }
+            ) {
                 from(
                     build.published.map {
                         if (it) build.artifactsDirectory else project.layout.buildDirectory.dir("nonexistent")

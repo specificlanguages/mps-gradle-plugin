@@ -2,7 +2,7 @@ package com.specificlanguages.mps
 
 import java.io.File
 
-private const val ANT_VERSION = "1.10.15"
+internal const val ANT_VERSION = "1.10.15"
 
 /** Gradle build-script snippet declaring an `antLibraries` configuration with real Ant from Maven Central. */
 internal fun antLibrariesDeclaration(): String =

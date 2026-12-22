@@ -68,7 +68,7 @@ internal fun configureArtifactsDirectories(
     mpsBuilds.configureEach {
         val build = this
         val buildDependenciesArtifacts = providers.provider {
-            transitiveDependencies(build).mapNotNull { it.artifactsDirectory.orNull?.asFile }
+            transitiveDependencies(build).mapNotNull { it.artifactsDirectory.locationOnly.orNull?.asFile }
         }
 
         antTasks().forEach { task ->
@@ -111,7 +111,7 @@ private class MainBuildArtifactsDirectory(private val build: MainBuild) : Publis
 
     override fun getClassifier(): String? = null
 
-    override fun getFile(): File = build.artifactsDirectory.get().asFile
+    override fun getFile(): File = build.artifactsDirectory.locationOnly.get().asFile
 
     override fun getDate(): Date? = null
 

@@ -1,0 +1,1229 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "kind": "solution",
+      "id": "9a5b6c7d-1111-4222-8333-444455556666",
+      "name": "test.build.extraction",
+      "made": true,
+      "sources": [
+        "models"
+      ],
+      "outputRoot": "source_gen",
+      "outputs": [
+        "source_gen",
+        "source_gen.caches"
+      ],
+      "usedLanguages": [
+        "0cf935df-4699-4e9c-a132-fa109541cba3",
+        "3600cb0a-44dd-4a5b-9968-22924406419e",
+        "479c7a8c-02f9-43b5-9139-d910cb22f298",
+        "698a8d22-a104-47a0-ba8d-10e3ec237f13",
+        "798100da-4f0a-421a-b991-71f8c50ce5d2",
+        "d5033cee-f632-44b6-b308-89d4fbde34ff"
+      ],
+      "buildProjects": [
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504",
+          "name": "buildA",
+          "antBuildScript": "samples/buildA/buildA.xml",
+          "javaLevel": "21",
+          "buildInputs": [
+            {
+              "file": "samples/buildA/abcde.jar"
+            },
+            {
+              "file": "samples/testdata/a.txt"
+            },
+            {
+              "dir": "samples/buildA/src"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541508",
+          "name": "buildB",
+          "antBuildScript": "samples/subprojects/buildB/buildB.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504"
+          ],
+          "buildInputs": [
+            {
+              "file": "samples/build.xml"
+            },
+            {
+              "file": "samples/subprojects/buildB/buildB.xml"
+            },
+            {
+              "dir": "samples/subprojects/buildB/moduleB/src"
+            },
+            {
+              "dir": "samples/subprojects/buildB/moduleB/src/jetbrains/moduleB"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/3364920969597702860",
+          "name": "buildC",
+          "antBuildScript": "samples/buildC/buildC.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541508"
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4993211115183387839",
+          "name": "buildCore",
+          "antBuildScript": "samples/buildCore/buildCore.xml",
+          "macros": {
+            "build_langs": {
+              "macro": "mps_home",
+              "path": "languages/build"
+            },
+            "mps_home": "../../.."
+          },
+          "buildInputs": [
+            {
+              "file": {
+                "macro": "build_langs",
+                "path": "build.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "MPS.ipr"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "about.txt"
+              }
+            },
+            {
+              "dir": "samples/source_gen",
+              "includes": [
+                "**/*.java"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": ""
+              },
+              "includes": [
+                "**/*.jar"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "core/source"
+              }
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "core/source_gen"
+              }
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "core/tests"
+              }
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/2569834391840042514",
+          "name": "buildD",
+          "antBuildScript": "samples/buildD/buildD.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504"
+          ],
+          "buildInputs": [
+            {
+              "dir": "samples/buildD/src"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/5610619299013213201",
+          "name": "buildE",
+          "antBuildScript": "samples/buildE/buildE.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504"
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4993211115183416028",
+          "name": "buildPlugin",
+          "antBuildScript": "samples/buildPlugin/buildPlugin.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504",
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541508",
+            "r:9a5b6c7d-0001-4000-8000-000000000001/4993211115183387839"
+          ],
+          "macros": {
+            "ds": "samples"
+          },
+          "unknownConcepts": [
+            "jetbrains.mps.build.structure.BuildCustomWorkflow"
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343431",
+          "name": "buildY",
+          "antBuildScript": "samples/buildY.xml",
+          "buildInputs": [
+            {
+              "file": "samples/buildA/abcde.jar"
+            },
+            {
+              "dir": "samples/buildA"
+            },
+            {
+              "dir": "samples/buildA/src"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343454",
+          "name": "buildZ",
+          "antBuildScript": "samples/buildZ.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343431"
+          ],
+          "buildInputs": [
+            {
+              "dir": "samples/subprojects/buildB/moduleB"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171382310",
+          "name": "buildZZ",
+          "antBuildScript": "samples/buildZZ.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343454"
+          ],
+          "buildInputs": [
+            {
+              "dir": "samples/buildD/src"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/8192",
+          "name": "edgeNoMakeTask",
+          "antBuildScript": "build.xml",
+          "listedModules": [
+            {
+              "id": "sol-edge-2",
+              "name": "my.sol",
+              "kind": "solution",
+              "descriptor": "my.sol.msd"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/12288",
+          "name": "edgeTestReports",
+          "antBuildScript": "../../build.xml",
+          "testBuild": true,
+          "testReports": [
+            {
+              "reportsDir": "../.."
+            },
+            {
+              "reportsDir": "../../build/dyn",
+              "openTestReport": "dynamic"
+            },
+            {
+              "reportsDir": "../../build/reports",
+              "openTestReport": "opentest"
+            }
+          ],
+          "unknownConcepts": [
+            "com.example.custom.structure.CustomPath"
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/16384",
+          "name": "edgeUnknownConcepts",
+          "antBuildScript": "build.xml",
+          "buildInputs": [
+            {
+              "file": "README.md"
+            },
+            {
+              "dir": "sel-dir"
+            }
+          ],
+          "unknownConcepts": [
+            "com.example.custom.structure.CustomLayout",
+            "com.example.custom.structure.CustomMacro",
+            "com.example.custom.structure.CustomPlugin",
+            "com.example.custom.structure.CustomSelector"
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/4096",
+          "name": "edgeUseMakeTask",
+          "antBuildScript": "../../build.xml",
+          "useMakeTask": true,
+          "macros": {
+            "ext": "../../default-ext"
+          },
+          "listedModules": [
+            {
+              "id": "sol-edge-1",
+              "name": "my.sol",
+              "kind": "solution",
+              "descriptor": "../../solutions/my.sol/my.sol.msd"
+            }
+          ],
+          "buildInputs": [
+            {
+              "file": "../../gen/standalone.gen.msd"
+            },
+            {
+              "file": {
+                "macro": "ext",
+                "path": "lib/dep.jar"
+              }
+            },
+            {
+              "dir": "../../extra",
+              "excludes": [
+                "tmp/**"
+              ]
+            },
+            {
+              "dir": "../../gen/src"
+            },
+            {
+              "dir": "../../models1"
+            },
+            {
+              "dir": "../../models2"
+            },
+            {
+              "dir": "../../solutions/my.sol",
+              "includes": [
+                "extra/*.svg",
+                "icons/**",
+                "res/*.txt"
+              ],
+              "excludes": [
+                "**/*.tmp"
+              ]
+            },
+            {
+              "dir": "../../solutions/my.sol/classes_gen"
+            },
+            {
+              "dir": "../../src"
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/4301118715654192646",
+          "name": "mps",
+          "antBuildScript": "../../../../build/mps.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0004-4000-8000-000000000004/1100402468214742160",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/1392391688312941958",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/1432730276628307864",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/1545517825663017278",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/1583398502926411284",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/2002671966457711287",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/2405506926871158265",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/4218078887717256532",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/4301118715654819483",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/4305752832749937830",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/4481132555457191249",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/5412100053808926057",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/5548512857136492214",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6164334420696839314",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/618786790401812237",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6265574260762011003",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6361939271669846483",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6391307088354381121",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6503539749405386437",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/7375832234660265597",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/7735258172337199450",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/8006829063600512192",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/8214399919540084172",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/8214399919540087303",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/8227093612176368028",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/8524659923334108558"
+          ],
+          "macros": {
+            "mps_home": "../../../.."
+          },
+          "buildInputs": [
+            {
+              "file": "../../../../about.txt"
+            },
+            {
+              "file": "../../../../build.txt"
+            },
+            {
+              "file": "../../../../build/dependencies/dependencies.properties"
+            },
+            {
+              "file": "../../../../euaMps.html"
+            },
+            {
+              "file": "../../../../lib/build.txt"
+            },
+            {
+              "file": "../../../../readme.txt"
+            },
+            {
+              "file": "../../../../releaseNotes.txt"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/MPS.ico"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/MPS_welcomeScreen.png"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/MPS_welcomeScreen@2x.png"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/about@2x.png"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/mps.svg"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/mps_16.svg"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/splash.png"
+            },
+            {
+              "file": "../../../../workbench/mps-icons/source/splash@2x.png"
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "workbench/mps-icons/source/mps.svg"
+              }
+            },
+            {
+              "dir": "../../../../samples",
+              "excludes": [
+                "**/*.history",
+                "**/vcs.xml"
+              ]
+            },
+            {
+              "dir": "../../../../workbench/mps-tips/source/tips"
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": ""
+              },
+              "includes": [
+                "MPSPlugin/**/*.java",
+                "core/**/*.java",
+                "plugins/**/*.java",
+                "testbench/**/*.java",
+                "workbench/**/*.java"
+              ],
+              "excludes": [
+                "**/languages/**",
+                "**/sandbox/**"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "bin"
+              },
+              "excludes": [
+                "**/*.dll",
+                "**/*.exe",
+                "**/linux/",
+                "**/mac/",
+                "**/nix/",
+                "**/win/"
+              ]
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/1432730276628307864",
+          "name": "mpsKotlinPlugin",
+          "antBuildScript": "../../../../build/mpsKotlinPlugin.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0004-4000-8000-000000000004/2569834391839970845",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6265574260762011003",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6503539749405386437",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/7926701909975931624",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/8006829063600512192"
+          ],
+          "javaLevel": "21",
+          "macros": {
+            "kotlinc_home": {
+              "macro": "mps_home",
+              "path": "plugins/mps-kotlin/kotlinc"
+            },
+            "mps_home": "../../../..",
+            "plugin_home": {
+              "macro": "mps_home",
+              "path": "plugins/mps-kotlin"
+            }
+          },
+          "listedModules": [
+            {
+              "id": "2405a196-e75d-462c-938b-ae8e3fac20aa",
+              "name": "jetbrains.mps.baseLanguage.kotlinRefs",
+              "kind": "language",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "languages/baseLanguage.kotlinRefs/jetbrains.mps.baseLanguage.kotlinRefs.mpl"
+              },
+              "generators": [
+                "a3a83e36-5b27-4750-b637-9459331c4d9b"
+              ]
+            },
+            {
+              "id": "3605c367-b661-48bf-8131-d9bd75494e4d",
+              "name": "jetbrains.mps.devkit.kotlin",
+              "kind": "devkit",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "devkits/kotlin.devkit/jetbrains.mps.devkit.kotlin.devkit"
+              }
+            },
+            {
+              "id": "398d67d2-c2e9-11e2-ad49-6cf049e62ea4",
+              "name": "jetbrains.mps.kotin.ui.dsl",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.ui.dsl/jetbrains.mps.kotlin.ui.dsl.msd"
+              }
+            },
+            {
+              "id": "4866b4b4-6ecd-49f3-ae68-c62248cc4306",
+              "name": "jetbrains.mps.devkit.kotlin.jvm",
+              "kind": "devkit",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "devkits/kotlin.devkit.jvm/jetbrains.mps.devkit.kotlin.jvm.devkit"
+              }
+            },
+            {
+              "id": "6944825c-ddc2-4099-8cc7-5e6dbbf7f0be",
+              "name": "jetbrains.mps.kotlin.stubs",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "mps_home",
+                "path": "core/kotlin-stub/jetbrains.mps.kotlin.stubs.msd"
+              }
+            },
+            {
+              "id": "6b3888c1-9802-44d8-8baf-f8e6c33ed689",
+              "name": "jetbrains.mps.kotlin",
+              "kind": "language",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin/jetbrains.mps.kotlin.mpl"
+              },
+              "generators": [
+                "d3337a44-d215-4189-8a03-b5053e6ae21d"
+              ]
+            },
+            {
+              "id": "752ec1fc-1315-4539-b3f4-f4a0589c2d68",
+              "name": "jetbrains.mps.kotlin.idePlugin",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "ide/jetbrains.mps.kotlin.idePlugin/jetbrains.mps.kotlin.idePlugin.msd"
+              }
+            },
+            {
+              "id": "9e4ff22b-60f1-43ef-a50b-f9f0fcec22e0",
+              "name": "jetbrains.mps.kotlin.javaRefs",
+              "kind": "language",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.javaRefs/jetbrains.mps.kotlin.javaRefs.mpl"
+              }
+            },
+            {
+              "id": "b17a9ec8-44a5-40a1-9216-058d277424eb",
+              "name": "jetbrains.mps.kotlin.internal",
+              "kind": "language",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.internal/jetbrains.mps.kotlin.internal.mpl"
+              },
+              "generators": [
+                "1cc0e391-aafd-4f08-82fd-6126dbe80644"
+              ]
+            },
+            {
+              "id": "b50d89c0-0fb9-4105-b652-222148c26a9b",
+              "name": "jetbrains.mps.kotlin.stdlib",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.stdlib/jetbrains.mps.kotlin.stdlib.msd"
+              }
+            },
+            {
+              "id": "d23a40f1-3b52-44c2-822a-4d3bb398ef15",
+              "name": "jetbrains.mps.kotlin.smodel.runtime",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.smodel.runtime/jetbrains.mps.kotlin.smodel.runtime.msd"
+              }
+            },
+            {
+              "id": "d2c5f31a-2aac-440d-a15c-2d8cba42bf3d",
+              "name": "jetbrains.mps.kotlin.stdlib.jvm",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.stdlib.jvm/jetbrains.mps.kotlin.stdlib.jvm.msd"
+              }
+            },
+            {
+              "id": "eb56ebf4-df56-438e-af06-fc1cd08b495a",
+              "name": "jetbrains.mps.kotlin.smodel",
+              "kind": "language",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.smodel/jetbrains.mps.kotlin.smodel.mpl"
+              },
+              "generators": [
+                "ed434957-2618-495b-849a-555505ee9617"
+              ]
+            },
+            {
+              "id": "ee552a53-f5a7-42c7-b209-42227f41a990",
+              "name": "jetbrains.mps.kotlin.baseLanguage.runtime",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.baseLanguage.runtime/jetbrains.mps.kotlin.baseLanguage.runtime.msd"
+              }
+            }
+          ],
+          "buildInputs": [
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "plugins/mps-kotlin/lib/kotlin-stdlib-2.3.0-all.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "plugins/mps-kotlin/lib/kotlin-stdlib-2.3.0.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "plugin_home",
+                "path": "META-INF/plugin.xml"
+              }
+            },
+            {
+              "file": {
+                "macro": "plugin_home",
+                "path": "lib/kotlin-builtins.jar"
+              }
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "core/kotlin-stub/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "ide/jetbrains.mps.kotlin.idePlugin/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "ide/jetbrains.mps.kotlin.idePlugin/source"
+              }
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "ide/jetbrains.mps.kotlin.idePlugin/source_gen"
+              }
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "kotlinc"
+              }
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/baseLanguage.kotlinRefs/generator/templates"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/baseLanguage.kotlinRefs/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin"
+              },
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.internal/generator/templates"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.internal/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.javaRefs/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.smodel/generator/templates"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin.smodel/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin/generator/templates"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "languages/kotlin/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.baseLanguage.runtime/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "plugin_home",
+                "path": "solutions/kotlin.smodel.runtime/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/4481132555457191249",
+          "name": "mpsSpellCheckPlugin",
+          "antBuildScript": "../../../../build/mpsSpellCheckPlugin.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0004-4000-8000-000000000004/2569834391839970845",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/7926701909975931624"
+          ],
+          "javaLevel": "21",
+          "macros": {
+            "kotlinc_home": {
+              "macro": "mps_home",
+              "path": "plugins/mps-kotlin/kotlinc"
+            },
+            "mps_home": "../../../.."
+          },
+          "listedModules": [
+            {
+              "id": "8df3c35e-ad4c-4481-b54b-da424bcb0bc0",
+              "name": "jetbrains.mps.editor.spellcheck",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/modules/spellcheck/jetbrains.mps.editor.spellcheck.msd"
+              }
+            },
+            {
+              "id": "9979803b-18d3-440b-8a74-99cec41fc78e",
+              "name": "jetbrains.mps.spellchecker.idea.stubs",
+              "kind": "solution",
+              "descriptor": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/modules/jetbrains.mps.spellchecker.idea.stubs/jetbrains.mps.spellchecker.idea.stubs.msd"
+              }
+            }
+          ],
+          "buildInputs": [
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "lib/intellij.spellchecker.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "lib/intellij.spellchecker.xml.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "plugins/grazie/lib/grazie.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "plugins/grazie/lib/org.jetbrains.intellij.deps.languagetool-languagetool-core.jar"
+              }
+            },
+            {
+              "file": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/META-INF/plugin.xml"
+              }
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/modules/spellcheck"
+              },
+              "includes": [
+                "startup.properties"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/modules/spellcheck/models"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/modules/spellcheck/source_gen"
+              },
+              "excludes": [
+                "**/*.mps",
+                "**/checkpoints",
+                "**/exports",
+                "**/trace.info"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-spellcheck/modules/spellcheck/source_gen"
+              },
+              "includes": [
+                "**/*.mps",
+                "**/checkpoints",
+                "**/exports",
+                "**/trace.info"
+              ]
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0003-4000-8000-000000000003/8806036443185005266",
+          "name": "mpsTestModules",
+          "antBuildScript": "../../../../build/tests/mpsTestModules.xml",
+          "testBuild": true,
+          "dependencies": [
+            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
+          ],
+          "javaLevel": "21",
+          "macros": {
+            "idea_home": {
+              "macro": "mps_home",
+              "path": ""
+            }
+          },
+          "listedModules": [
+            {
+              "id": "744e8fdc-be86-476c-90fa-c51c36b899e5",
+              "name": "jetbrains.mps.persistence.transients.tests",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/testsolutions/smodel.transient/transients.test/jetbrains.mps.persistence.transients.tests.msd"
+            },
+            {
+              "id": "7cb9725f-b441-49fd-97a7-f8cc78dc90bd",
+              "name": "testModelRenaming",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/modules/testModelRenaming/testModelRenaming.msd"
+            },
+            {
+              "id": "8a1d24e1-cf4e-440a-9855-08a714a1c1f3",
+              "name": "jetbrains.mps.persistence.transients",
+              "kind": "language",
+              "descriptor": "../../../../testbench/testsolutions/smodel.transient/transients.lang/jetbrains.mps.persistence.transients.mpl"
+            },
+            {
+              "id": "99305b9b-aa2f-490a-a517-130cdd46b087",
+              "name": "CloneModule.test",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/testsolutions/clone.module.test/clone.module.test.msd"
+            },
+            {
+              "id": "9ebe73c6-437b-4a56-95a7-1d7eec081f24",
+              "name": "mps.test.findusages",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/modules/testFindUsages/mps.test.findusages.msd"
+            },
+            {
+              "id": "b0a89157-db40-4955-b2ac-edf8fcc90dde",
+              "name": "JavaCompilationXmlConflict.test",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/testsolutions/JavaCompilationXmlConflict.test/JavaCompilationXmlConflict.test.msd"
+            },
+            {
+              "id": "f2f32c65-17db-4e68-ad2f-8b0e2554dbd6",
+              "name": "tests.testPersistence",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/modules/testPersistence/tests.testPersistence.msd"
+            }
+          ],
+          "buildInputs": [
+            {
+              "dir": "../../../../testbench/modules/testFindUsages",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/modules/testFindUsages/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/modules/testModelRenaming",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/modules/testModelRenaming/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/modules/testPersistence",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/modules/testPersistence/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/JavaCompilationXmlConflict.test",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/JavaCompilationXmlConflict.test/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/clone.module.test",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/clone.module.test/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/smodel.transient/transients.lang",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/smodel.transient/transients.lang/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/smodel.transient/transients.test",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/smodel.transient/transients.test/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            }
+          ],
+          "testReports": [
+            {
+              "reportsDir": "../../../.."
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0003-4000-8000-000000000003/8806036443185005938",
+          "name": "mpsTestRefactoring",
+          "antBuildScript": "../../../../build/tests/mpsTestRefactoring.xml",
+          "testBuild": true,
+          "dependencies": [
+            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
+          ],
+          "javaLevel": "21",
+          "macros": {
+            "idea_home": {
+              "macro": "mps_home",
+              "path": ""
+            }
+          },
+          "listedModules": [
+            {
+              "id": "64b24ebe-97a2-466e-83d8-bd3afefcbb41",
+              "name": "refactoring.test",
+              "kind": "solution",
+              "descriptor": "../../../../testbench/testsolutions/refactoring.test/refactoring.test.msd"
+            }
+          ],
+          "buildInputs": [
+            {
+              "dir": "../../../../testbench/testsolutions/refactoring.test",
+              "includes": [
+                "icons/**",
+                "resources/**"
+              ]
+            },
+            {
+              "dir": "../../../../testbench/testsolutions/refactoring.test/models",
+              "includes": [
+                "**/*.mps",
+                "**/*.mpsr",
+                "**/.model"
+              ]
+            }
+          ],
+          "testReports": [
+            {
+              "reportsDir": "../../../.."
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/7246064732104303799",
+          "name": "mpsVcsPlatform",
+          "antBuildScript": "../../../../build/mpsVcsPlatform.xml",
+          "dependencies": [
+            "r:9a5b6c7d-0004-4000-8000-000000000004/6503539749405386437",
+            "r:9a5b6c7d-0004-4000-8000-000000000004/7926701909975931624"
+          ],
+          "javaLevel": "21",
+          "macros": {
+            "kotlinc_home": {
+              "macro": "mps_home",
+              "path": "plugins/mps-kotlin/kotlinc"
+            },
+            "mps_home": "../../../.."
+          },
+          "listedModules": [
+            {
+              "id": "f35cbfcb-ea50-4f20-9d5c-c765fbd8fd3b",
+              "name": "jetbrains.mps.vcs.idea.stubs",
+              "kind": "solution",
+              "descriptor": "../../../../plugins/mps-vcs/vcs-core/modules/jetbrains.mps.vcs.idea.stubs/jetbrains.mps.vcs.idea.stubs.msd"
+            },
+            {
+              "id": "f57286e3-4e19-4d8d-8045-3900761f6530",
+              "name": "jetbrains.mps.git4idea.stubs",
+              "kind": "solution",
+              "descriptor": "../../../../plugins/mps-git4idea/stubs/jetbrains.mps.git4idea.stubs.msd"
+            }
+          ],
+          "buildInputs": [
+            {
+              "dir": "../../../../plugins/vcs-git",
+              "excludes": [
+                "**/*.zip"
+              ]
+            },
+            {
+              "dir": "../../../../plugins/vcs-svn",
+              "excludes": [
+                "**/*.zip"
+              ]
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-vcs/vcs-core/modules/jetbrains.mps.ide.vcs.core/source_gen"
+              }
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-vcs/vcs-core/modules/mergehints.runtime/source_gen"
+              }
+            },
+            {
+              "dir": {
+                "macro": "mps_home",
+                "path": "plugins/mps-vcs/vcs-platform/solutions/jetbrains.mps.ide.vcs.platform/source_gen"
+              }
+            }
+          ]
+        },
+        {
+          "nodeRef": "r:9a5b6c7d-0002-4000-8000-000000000002/867429721720070735",
+          "name": "testjarpath",
+          "antBuildScript": "../jetbrains.mps.build.sandbox/samples/testjarpath.xml",
+          "buildInputs": [
+            {
+              "file": "../../../../../lib/annotations.jar"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

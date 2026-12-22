@@ -342,4 +342,31 @@ class OutputDirectoriesTest {
         assertEquals(emptyList<Path>(), outputs.of(facetLess))
         assertEquals(emptyList<Path>(), outputs.of(devKit))
     }
+
+    @Test
+    fun `assembleInputsOf excludes caches and gates classes_gen on includeClasses`() {
+        val rules = ExtraOutputRules(byModule = mapOf(language.id to listOf("doc_gen", "doc_gen.caches")))
+        val outputs = OutputDirectories(extraOutputsFor = { rules.directoriesFor(it.id, emptyList(), emptyList()) })
+
+        assertEquals(
+            listOf(
+                directory.resolve("source_gen"),
+                directory.resolve("test_gen"),
+                directory.resolve("doc_gen"),
+                directory.resolve("generator/source_gen"),
+            ),
+            outputs.assembleInputsOf(listOf(language, gen1), includeClasses = false),
+        )
+        assertEquals(
+            listOf(
+                directory.resolve("classes_gen"),
+                directory.resolve("source_gen"),
+                directory.resolve("test_gen"),
+                directory.resolve("doc_gen"),
+                directory.resolve("generator/classes_gen"),
+                directory.resolve("generator/source_gen"),
+            ),
+            outputs.assembleInputsOf(listOf(language, gen1), includeClasses = true),
+        )
+    }
 }

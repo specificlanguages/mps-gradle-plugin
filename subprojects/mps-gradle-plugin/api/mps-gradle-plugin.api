@@ -9,6 +9,7 @@ public abstract class com/specificlanguages/mps/BundledDependency : org/gradle/a
 
 public abstract interface class com/specificlanguages/mps/CachingOptions {
 	public abstract fun extraOutputs (Lorg/gradle/api/Action;)V
+	public abstract fun ignoreBuildConcepts ([Ljava/lang/String;)V
 }
 
 public abstract interface class com/specificlanguages/mps/ExtraOutputDirectories {

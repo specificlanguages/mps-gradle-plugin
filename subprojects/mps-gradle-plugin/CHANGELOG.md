@@ -54,6 +54,15 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   across repeated calls before `makeModulesSeparately()`) for make tasks to delete before running, cache, forward across
   Gradle project dependencies, and clean in `cleanMpsGenerated`. See
   [Extra output directories](../../docs/learn/06-making-modules-separately.md#extra-output-directories).
+- Incremental `UP-TO-DATE` tracking for `assemble<Name>` and `check<Name>` when `mps.makeModulesSeparately()` is enabled
+  (while keeping `RunAnt` `@DisableCachingByDefault`): `assemble<Name>` declares `artifactsDirectory` as its output
+  (enabling `from(build.assembleTask)` and keeping `zip` and unchanged upstream MPS builds `UP-TO-DATE`), `check<Name>`
+  declares individual JUnit XML report files extracted from `BuildAspect_MpsTestModules`, and both track
+  `mpsDistribution`, `artifactsDirectories` contents, listed module sources and non-cache make task outputs, and file
+  inputs extracted into `<descriptor>.deps.json` from the MPS build project. Unrecognized build-language concepts emit a
+  one-time warning and can be silenced with `mps.caching { ignoreBuildConcepts(...) }`
+  (`CachingOptions.ignoreBuildConcepts`, experimental). See
+  [Incremental assemble and check tasks](../../docs/learn/06-making-modules-separately.md#incremental-assemble-and-check-tasks).
 - `MakeTask`, `MakeBuildSolutions`, `MakeModuleCycle`, and `MakeGeneratorOptions` (experimental): public task and option
   types for configuring make tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).
 - `MpsAttributes`: public Gradle attribute constants (`CONTENTS`, `CONTENTS_ARTIFACTS`, `CONTENTS_BUILD_SOLUTIONS`) for

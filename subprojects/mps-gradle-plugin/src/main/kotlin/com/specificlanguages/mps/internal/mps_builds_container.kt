@@ -260,7 +260,7 @@ private fun configureLayoutAntTask(
     ) {
         group = "build"
         dependsOn(build.generateTask)
-        pathProperties.put("build.layout", build.artifactsDirectory.asFile)
+        pathProperties.put("build.layout", build.artifactsDirectory.locationOnly.map { it.asFile })
         configure()
     }
 }

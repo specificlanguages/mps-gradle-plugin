@@ -87,9 +87,24 @@ class ModuleDepsTasksTest {
         val jsonBuildDeps = ModuleDepsJson.read(jsonBuildDepsFile.toPath())
         val buildSol = jsonBuildDeps.modules().single() as SolutionDeps
         assertEquals("com.specificlanguages.json.build", buildSol.name())
+        val jsonBuildProject = buildSol.buildProjects().single { it.name() == "com.specificlanguages.json" }
+        assertEquals(emptyList<String>(), jsonBuildProject.unknownConcepts())
         assertTrue(
-            buildSol.buildProjects().any { it.name() == "com.specificlanguages.json" },
-            "Build solution deps should contain com.specificlanguages.json build project",
+            jsonBuildProject.buildInputs().isNotEmpty(),
+            "Expected extracted buildInputs for com.specificlanguages.json",
+        )
+        val exporterBuildDepsFile =
+            workDir.resolve(
+                "mps-to-json-exporter/solutions/com.specificlanguages.mps-to-json-exporter.build/" +
+                    "com.specificlanguages.mps-to-json-exporter.build.msd.deps.json"
+            )
+        val exporterBuildSol = ModuleDepsJson.read(exporterBuildDepsFile.toPath()).modules().single() as SolutionDeps
+        val exporterBuildProject =
+            exporterBuildSol.buildProjects().single { it.name() == "com.specificlanguages.mps-to-json-exporter" }
+        assertEquals(emptyList<String>(), exporterBuildProject.unknownConcepts())
+        assertTrue(
+            exporterBuildProject.buildInputs().isNotEmpty(),
+            "Expected extracted buildInputs for com.specificlanguages.mps-to-json-exporter",
         )
 
         // Modifying a .deps.json file makes checkModuleDeps fail with a line-level drift report.
@@ -236,6 +251,51 @@ class ModuleDepsTasksTest {
         val failure = runner(rootDir, ":mps-json:make_com.specificlanguages.json").buildAndFail()
         assertThat(failure.output, containsString("missing.custom.devkit"))
         assertThat(failure.output, containsString("updateModuleDeps"))
+    }
+
+    /**
+     * Exercises `BuildProjectNodeExtractor` and `BuildProjectDetailsExtractor` end-to-end through `updateModuleDeps` on
+     * build models copied from JetBrains MPS (`mpsBuild` and `jetbrains.mps.build.sandbox`, Apache-2.0) plus a small
+     * `edgeCases.mps` model for `useMakeTask`, `openTestReport` modes, and unknown concepts, comparing the full output
+     * against the checked-in golden `.deps.json`.
+     */
+    @Test
+    fun `updateModuleDeps extracts build inputs, test reports, and unknown concepts from real MPS build models`(
+        @TempDir workDir: File
+    ) {
+        val fixtureDir = File("src/test/resources/build-extraction-project")
+        val goldenDepsRelPath = "solutions/test.build.extraction/test.build.extraction.msd.deps.json"
+        fixtureDir.copyRecursively(workDir)
+        val generatedDeps = workDir.resolve(goldenDepsRelPath)
+        assertTrue(generatedDeps.delete(), "Expected checked-in golden file $goldenDepsRelPath to exist")
+
+        workDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"build-extraction-test\"\n")
+        workDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                plugins {
+                    id("com.specificlanguages.mps")
+                }
+
+                repositories {
+                    maven("https://artifacts.itemis.cloud/repository/maven-mps/")
+                    mavenCentral()
+                }
+
+                dependencies {
+                    mps("com.jetbrains:mps:2025.1.6")
+                    jbr("com.jetbrains.mps:mps-jbr:2025.1.6")
+                }
+                """
+                    .trimIndent()
+            )
+        writeGradleProperties(workDir)
+
+        val updateResult = runner(workDir, "updateModuleDeps").build()
+        assertEquals(TaskOutcome.SUCCESS, updateResult.task(":updateModuleDeps")?.outcome)
+        assertTrue(generatedDeps.isFile, "Expected $generatedDeps to be generated")
+        assertEquals(fixtureDir.resolve(goldenDepsRelPath).readText(), generatedDeps.readText())
     }
 
     private fun writeGradleProperties(rootDir: File) {

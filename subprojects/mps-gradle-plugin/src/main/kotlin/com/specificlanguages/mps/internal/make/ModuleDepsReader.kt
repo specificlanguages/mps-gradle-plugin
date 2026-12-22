@@ -60,8 +60,20 @@ internal data class LoadedBuildProject(val buildSolutionDirectory: Path, val dep
     val antBuildScript: Path
         get() = deps.antBuildScript(buildSolutionDirectory)
 
+    val useMakeTask: Boolean
+        get() = deps.useMakeTask()
+
+    val unknownConcepts: List<String>
+        get() = deps.unknownConcepts()
+
     fun listedModules(pathVariables: Map<String, Path>) =
         deps.resolveListedModules(buildSolutionDirectory, pathVariables)
+
+    fun buildInputs(pathVariables: Map<String, Path>, externallyTrackedMacros: Set<String>) =
+        deps.resolveBuildInputs(buildSolutionDirectory, pathVariables, externallyTrackedMacros)
+
+    fun testReportFiles(pathVariables: Map<String, Path>) =
+        deps.resolveTestReportFiles(buildSolutionDirectory, pathVariables)
 }
 
 /**

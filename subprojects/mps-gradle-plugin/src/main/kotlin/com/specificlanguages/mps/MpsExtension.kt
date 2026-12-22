@@ -2,6 +2,7 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.DerivedBuildRegistry
 import com.specificlanguages.mps.internal.MpsLibraries
+import com.specificlanguages.mps.internal.MutableCachingState
 import com.specificlanguages.mps.internal.enableMakingModulesSeparatelyInPublication
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.enableMakingModulesSeparatelyInMakeTasks
@@ -97,7 +98,7 @@ interface MpsExtension {
 
     /**
      * Settings that describe MPS module inputs, outputs, and caching boundaries beyond what module descriptors record
-     * (for example [CachingOptions.extraOutputs]).
+     * (for example [CachingOptions.extraOutputs] and [CachingOptions.ignoreBuildConcepts]).
      */
     @get:Incubating val caching: CachingOptions
 
@@ -106,9 +107,10 @@ interface MpsExtension {
 
     /**
      * Replaces the Ant `generate` step of the main and test MPS builds of this Gradle project with one task per MPS
-     * module (or module cycle), named `make_<module name>`. Each task makes (generates and compiles) its modules in a
-     * long-lived worker process running MPS. The `generate<Name>` task of each MPS build then depends on the make tasks
-     * of the MPS build and on `generateBuildScripts`, which makes the build solutions.
+     * module (or module cycle), named `make_<module name>`, and enables incremental `UP-TO-DATE` tracking on
+     * `assemble<Name>` and `check<Name>`. Each make task makes (generates and compiles) its modules in a long-lived
+     * worker process running MPS. The `generate<Name>` task of each MPS build then depends on the make tasks of the MPS
+     * build and on `generateBuildScripts`, which makes the build solutions.
      *
      * Call it after all [MpsBuild]s, [caching] rules, and [pathVariables] of the Gradle project have been configured;
      * afterwards MPS builds cannot be added or removed, [caching] rules are frozen, and snapshotted properties
@@ -133,6 +135,15 @@ interface CachingOptions {
      * [MpsExtension.makeModulesSeparately] is called.
      */
     fun extraOutputs(configure: Action<in ExtraOutputs>)
+
+    /**
+     * Silences the one-time warning emitted when an unrecognized MPS build-language concept is encountered while
+     * tracking inputs of `assemble<Name>` or `check<Name>` tasks. Each entry is the qualified concept name as logged in
+     * the warning (for example `"com.example.build.structure.CustomPlugin"`). Repeated calls before
+     * [MpsExtension.makeModulesSeparately] add to earlier entries; entries have no effect unless
+     * [MpsExtension.makeModulesSeparately] is called.
+     */
+    fun ignoreBuildConcepts(vararg concepts: String)
 }
 
 internal abstract class DefaultMpsExtension
@@ -151,11 +162,11 @@ constructor(
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
-    private val extraOutputRules = MutableExtraOutputRules()
+    private val cachingState = MutableCachingState()
     private val derivedBuildRegistry = DerivedBuildRegistry()
 
     override val caching: CachingOptions by lazy {
-        objects.newInstance(DefaultCachingOptions::class.java, extraOutputRules)
+        objects.newInstance(DefaultCachingOptions::class.java, cachingState)
     }
 
     internal var makesModulesSeparately = false
@@ -202,20 +213,29 @@ constructor(
             throw GradleException("mps.makeModulesSeparately() was already called.")
         }
         makesModulesSeparately = true
-        val rules = extraOutputRules.snapshot()
-        val plan = planMakeTasks(resolvedMpsBuilds(builds), pathVariables.get(), moduleDepsReader, rules)
-        project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries)
+        val cachingConfig = cachingState.snapshot()
+        val plan =
+            planMakeTasks(
+                resolvedMpsBuilds(builds),
+                pathVariables.get(),
+                moduleDepsReader,
+                cachingConfig.extraOutputRules,
+            )
+        project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries, cachingConfig.ignoredBuildConcepts)
         cleanMpsGeneratedExtraOutputs.set(plan.extraOutputDirectories)
         project.enableMakingModulesSeparatelyInPublication(apiElements, plan, builds, libraries, bundledDependencies)
     }
 }
 
-internal abstract class DefaultCachingOptions @Inject constructor(private val rules: MutableExtraOutputRules) :
+internal abstract class DefaultCachingOptions @Inject constructor(private val state: MutableCachingState) :
     CachingOptions {
     @get:Inject protected abstract val objects: ObjectFactory
 
     override fun extraOutputs(configure: Action<in ExtraOutputs>) {
-        rules.checkMutable()
-        configure.execute(objects.newInstance(DefaultExtraOutputs::class.java, rules))
+        configure.execute(objects.newInstance(DefaultExtraOutputs::class.java, state.mutableExtraOutputRules()))
+    }
+
+    override fun ignoreBuildConcepts(vararg concepts: String) {
+        state.ignoreBuildConcepts(concepts)
     }
 }

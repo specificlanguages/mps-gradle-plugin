@@ -40,6 +40,8 @@ import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
+internal val MPS_HOME_BUILD_PROJECT_MACROS: Set<String> = setOf("mps_home", "mps.home")
+
 @Suppress("unused")
 open class MpsPlugin
 @Inject
@@ -177,8 +179,9 @@ constructor(
             mustRunAfterCleanTasks()
 
             javaLauncher.convention(mps.javaLauncher)
-            pathProperties.put("mps_home", mps.mpsHome.asFile)
-            pathProperties.put("mps.home", mps.mpsHome.asFile)
+            for (property in MPS_HOME_BUILD_PROJECT_MACROS) {
+                pathProperties.put(property, mps.mpsHome.asFile)
+            }
             pathProperties.put(
                 "build.jna.library.path",
                 mps.mpsHome.zip(providers.systemProperty("os.arch")) { home, osArch ->

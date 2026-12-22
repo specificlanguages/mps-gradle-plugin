@@ -19,7 +19,6 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
-import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
@@ -104,12 +103,14 @@ internal fun Project.registerGenerateBuildScriptsTask(
 
 /**
  * Switches `generateBuildScripts` to the make worker, wires `mpsDistribution` onto make tasks, registers the per-module
- * `make_<module>` tasks for [plan], and points each MPS build's `generate<Name>` task at them instead of Ant.
+ * `make_<module>` tasks for [plan], configures incremental `assemble<Name>` / `check<Name>` tracking, and points each
+ * MPS build's `generate<Name>` task at the make tasks instead of Ant.
  */
 internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     plan: MakeTaskPlan,
     mps: MpsExtension,
     libraries: MpsLibraries,
+    ignoredBuildConcepts: Set<String>,
 ) {
     val generateBuildScriptsTask = tasks.named(GENERATE_BUILD_SCRIPTS_TASK_NAME, MakeBuildSolutions::class.java)
     val workerConfiguration = configurations.named(ConfigurationNames.MPS_MAKE_WORKER)
@@ -148,6 +149,13 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
                     nonOptedInArtifacts,
                 )
             }
+            configureMpsBuildAntTaskTracking(
+                mps,
+                plan.mpsBuildAntTaskPlans,
+                ignoredBuildConcepts,
+                mpsDistributionFiles,
+                sources,
+            )
             registerModuleCycleMakeTasks(
                 plan.moduleCyclePlans,
                 generateBuildScriptsTask,
@@ -271,19 +279,4 @@ private fun MakeTask.declareInputs(files: MakeTaskFiles, sources: SourceFileColl
     moduleSources.from(files.moduleSources.map(sources::of))
     dependencySources.from(files.dependencySources.map(sources::of))
     dependencyOutputs.from(files.dependencyOutputs)
-}
-
-private class SourceFileCollections(private val objects: ObjectFactory) {
-    private val byModule = mutableMapOf<ModuleId, FileCollection>()
-
-    fun of(sources: ModuleSourceFiles): FileCollection =
-        byModule.getOrPut(sources.moduleId) {
-            objects
-                .fileCollection()
-                .from(
-                    sources.locations.map { location ->
-                        if (location.name.endsWith(".jar")) location else objects.fileTree().from(location)
-                    }
-                )
-        }
 }
