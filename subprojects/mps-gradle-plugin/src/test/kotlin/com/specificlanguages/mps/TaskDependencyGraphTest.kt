@@ -144,9 +144,8 @@ class TaskDependencyGraphTest {
             artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
         }
 
-        bundledDependencies.create("myLib") {
-            destinationDir.set(project.layout.projectDirectory.dir("libs"))
-        }
+        val libsDir = project.layout.projectDirectory.dir("libs")
+        bundledDependencies.create("myLib") { destinationDir.set(libsDir) }
 
         project.evaluate()
 

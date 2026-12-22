@@ -1,4 +1,4 @@
-public abstract class com/specificlanguages/mps/BundledDependency : org/gradle/api/Named {
+public abstract class com/specificlanguages/mps/BundledDependency : org/gradle/api/Named, org/gradle/api/artifacts/dsl/Dependencies {
 	public fun <init> (Ljava/lang/String;Lorg/gradle/api/NamedDomainObjectProvider;Lorg/gradle/api/NamedDomainObjectProvider;)V
 	public final fun getConfiguration ()Lorg/gradle/api/NamedDomainObjectProvider;
 	public abstract fun getDependency ()Lorg/gradle/api/artifacts/dsl/DependencyCollector;
