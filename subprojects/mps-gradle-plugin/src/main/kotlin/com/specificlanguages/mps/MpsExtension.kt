@@ -1,5 +1,6 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.DerivedBuildRegistry
 import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.enableMakingModulesSeparatelyInPublication
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
@@ -82,8 +83,9 @@ interface MpsExtension {
      * `Project.files`) and populates [builds] with one [MpsBuild] per MPS build project root under its verbatim name:
      * [TestBuild] when the MPS build project applies `jetbrains.mps.build.mps.tests`, otherwise [MainBuild].
      *
-     * Must be called while [builds] is empty and before [makeModulesSeparately]. Leaves [builds] open so the derived
-     * entries can be adjusted or additional builds created afterwards.
+     * Must be called before [makeModulesSeparately]. May be called more than once and alongside manually declared MPS
+     * builds; dependencies between MPS build projects derived across calls are wired automatically, and [builds] stays
+     * open so the derived entries can be adjusted or additional MPS builds created afterwards.
      */
     @Incubating fun buildsFromBuildSolutions(vararg descriptors: Any)
 
@@ -146,6 +148,8 @@ constructor(
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
+    private val derivedBuildRegistry = DerivedBuildRegistry()
+
     internal var makesModulesSeparately = false
         private set
 
@@ -160,6 +164,7 @@ constructor(
                 throw GradleException("MPS build $name cannot be created after mps.makeModulesSeparately() was called.")
             }
         }
+        builds.whenObjectRemoved { derivedBuildRegistry.remove(this) }
     }
 
     override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)
@@ -170,6 +175,7 @@ constructor(
         }
         populateMpsBuildsFromBuildSolutions(
             builds,
+            derivedBuildRegistry,
             descriptors,
             project.layout,
             moduleDepsReader,

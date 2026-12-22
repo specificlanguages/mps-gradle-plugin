@@ -34,25 +34,55 @@ internal fun createMpsBuildsContainer(
 }
 
 /**
+ * Tracks MPS builds derived by [populateMpsBuildsFromBuildSolutions] across calls so duplicate MPS build project
+ * references are rejected and cross-call `BuildProjectDependency` edges are wired in either call order.
+ */
+internal class DerivedBuildRegistry {
+    private val buildsByReference = mutableMapOf<NodeReference, MpsBuild>()
+    private val derivedBuilds = mutableListOf<DerivedBuild>()
+
+    fun register(buildProject: LoadedBuildProject, create: () -> MpsBuild) {
+        val ref = buildProject.deps.reference()
+        val existing = buildsByReference[ref]
+        if (existing != null) {
+            throw GradleException(
+                "Duplicate MPS build project reference $ref " +
+                    "(already registered for MPS build '${existing.name}', also found for '${buildProject.name}')."
+            )
+        }
+        val build = create()
+        buildsByReference[ref] = build
+        derivedBuilds.add(DerivedBuild(build, buildProject))
+    }
+
+    fun remove(build: MpsBuild) {
+        buildsByReference.values.removeIf { it === build }
+        derivedBuilds.removeIf { it.build === build }
+    }
+
+    fun wireDependencies() {
+        for (derived in derivedBuilds) {
+            wireBuildDependencies(derived, buildsByReference)
+        }
+    }
+}
+
+/**
  * Populates [builds] from the `<descriptor>.deps.json` files of [descriptors]. Records every discovered MPS project
  * directory in [discoveredMpsProjects] and delegates missing `.deps.json` tracking to [moduleDepsReader] so
  * `updateModuleDeps` can run even before `.deps.json` files exist.
  */
 internal fun populateMpsBuildsFromBuildSolutions(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
+    derivedBuildRegistry: DerivedBuildRegistry,
     descriptors: Array<out Any>,
     layout: ProjectLayout,
     moduleDepsReader: ModuleDepsReader,
     discoveredMpsProjects: MutableSet<File>,
     logger: Logger,
 ) {
-    if (builds.isNotEmpty()) {
-        throw GradleException("mps.buildsFromBuildSolutions() requires the mps.builds container to be empty.")
-    }
     val descriptorFiles = resolveBuildSolutionFiles(descriptors, layout)
     val settingsDir = layout.settingsDirectory.asFile.canonicalFile
-    val buildsByReference = mutableMapOf<NodeReference, MpsBuild>()
-    val derivedBuilds = mutableListOf<DerivedBuild>()
 
     for (descriptor in descriptorFiles) {
         val mpsProjectDir = findMpsProjectDirectory(descriptor, settingsDir)
@@ -73,25 +103,20 @@ internal fun populateMpsBuildsFromBuildSolutions(
             logger.warn("Build solution {} contains no MPS build projects.", descriptor)
         }
         for (buildProject in buildProjects) {
-            val existing = buildsByReference[buildProject.deps.reference()]
-            if (existing != null) {
-                throw GradleException(
-                    "Duplicate MPS build project reference ${buildProject.deps.reference()} " +
-                        "(already registered for MPS build '${existing.name}', also found for '${buildProject.name}')."
-                )
+            derivedBuildRegistry.register(buildProject) {
+                createDerivedBuild(builds, buildProject, descriptor, mpsProjectDir, layout)
             }
-            val build = createDerivedBuild(builds, buildProject, descriptor, mpsProjectDir, layout)
-            buildsByReference[buildProject.deps.reference()] = build
-            derivedBuilds.add(DerivedBuild(build, buildProject))
         }
     }
 
-    for (derived in derivedBuilds) {
-        wireBuildDependencies(derived.build, derived.buildProject, buildsByReference)
-    }
+    derivedBuildRegistry.wireDependencies()
 }
 
-private class DerivedBuild(val build: MpsBuild, val buildProject: LoadedBuildProject)
+private class DerivedBuild(
+    val build: MpsBuild,
+    val buildProject: LoadedBuildProject,
+    val wiredTargets: MutableSet<NodeReference> = mutableSetOf(),
+)
 
 private fun resolveBuildSolutionFiles(descriptors: Array<out Any>, layout: ProjectLayout): List<File> {
     val files = layout.files(*descriptors).files.map { it.canonicalFile }.distinct()
@@ -140,12 +165,13 @@ private fun createDerivedBuild(
 }
 
 private fun wireBuildDependencies(
-    build: MpsBuild,
-    buildProject: LoadedBuildProject,
+    derived: DerivedBuild,
     buildsByReference: Map<NodeReference, MpsBuild>,
 ) {
+    val build = derived.build
     val dependencies =
-        buildProject.deps.dependencies().mapNotNull { targetRef ->
+        derived.buildProject.deps.dependencies().mapNotNull { targetRef ->
+            if (targetRef in derived.wiredTargets) return@mapNotNull null
             val target = buildsByReference[targetRef] ?: return@mapNotNull null
             if (target === build) {
                 throw GradleException("MPS build '${build.name}' depends on itself.")
@@ -156,6 +182,7 @@ private fun wireBuildDependencies(
                         "An MPS build can only depend on a MainBuild."
                 )
             }
+            derived.wiredTargets.add(targetRef)
             target
         }
     if (dependencies.isNotEmpty()) {

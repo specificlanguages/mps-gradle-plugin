@@ -101,7 +101,7 @@ class BuildsFromBuildSolutionsTest {
         @TempDir projectDir: File
     ) {
         projectDir.resolve(".mps").mkdirs()
-        writeSolutionModel(
+        writeBuildSolutionModelAndDeps(
             projectDir.resolve("solutions/build/build.msd"),
             "build",
             modelId = "r:11111111-1111-1111-1111-111111111111",
@@ -176,7 +176,7 @@ class BuildsFromBuildSolutionsTest {
 
         val withMps = settingsDir.resolve("withMps")
         withMps.resolve("mps-root/.mps").mkdirs()
-        writeSolutionModel(
+        writeBuildSolutionModelAndDeps(
             withMps.resolve("mps-root/solutions/build/build.msd"),
             "with-mps-build",
             modelId = "r:22222222-2222-2222-2222-222222222222",
@@ -197,7 +197,7 @@ class BuildsFromBuildSolutionsTest {
             )
 
         val withoutMps = settingsDir.resolve("withoutMps")
-        writeSolutionModel(
+        writeBuildSolutionModelAndDeps(
             withoutMps.resolve("solutions/build/build.msd"),
             "without-mps-build",
             modelId = "r:33333333-3333-3333-3333-333333333333",
@@ -232,7 +232,7 @@ class BuildsFromBuildSolutionsTest {
         @TempDir projectDir: File
     ) {
         projectDir.resolve(".mps").mkdirs()
-        writeSolutionModel(
+        writeBuildSolutionModelAndDeps(
             projectDir.resolve("solutions/build/build.msd"),
             "build",
             modelId = "r:44444444-4444-4444-4444-444444444444",
@@ -295,7 +295,7 @@ class BuildsFromBuildSolutionsTest {
     @Test
     fun `can be called before configuring pathVariables and without makeModulesSeparately`(@TempDir projectDir: File) {
         val sol = TestModules(projectDir).solution("sample.sol")
-        writeSolutionModel(
+        writeBuildSolutionModelAndDeps(
             projectDir.resolve("build/build.msd"),
             "build",
             modelId = "r:55555555-5555-5555-5555-555555555555",
@@ -413,19 +413,8 @@ class BuildsFromBuildSolutionsTest {
 
     @Test
     fun `rejects invalid container state and invalid descriptor inputs`(@TempDir rootDir: File) {
-        assertFailsWithMessage(rootDir.resolve("nonEmpty"), "builds container to be empty") { dir ->
-            writeSolutionModel(dir.resolve("b/b.msd"), "b")
-            """
-            import com.specificlanguages.mps.MainBuild
-            plugins { id("com.specificlanguages.mps") }
-            mps {
-                builds { create<MainBuild>("manual") }
-                buildsFromBuildSolutions("b/b.msd")
-            }
-            """
-        }
-        assertFailsWithMessage(rootDir.resolve("afterMake"), "makeModulesSeparately") { dir ->
-            writeSolutionModel(dir.resolve("b/b.msd"), "b")
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("afterMake"), "makeModulesSeparately") { dir ->
+            writeBuildSolutionModelAndDeps(dir.resolve("b/b.msd"), "b")
             """
             plugins { id("com.specificlanguages.mps") }
             mps {
@@ -434,32 +423,32 @@ class BuildsFromBuildSolutionsTest {
             }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("emptyArgs"), "At least one build solution") {
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("emptyArgs"), "At least one build solution") {
             """
             plugins { id("com.specificlanguages.mps") }
             mps { buildsFromBuildSolutions() }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("emptyFiles"), "At least one build solution") {
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("emptyFiles"), "At least one build solution") {
             """
             plugins { id("com.specificlanguages.mps") }
             mps { buildsFromBuildSolutions(files()) }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("missing"), "does not exist") {
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("missing"), "does not exist") {
             """
             plugins { id("com.specificlanguages.mps") }
             mps { buildsFromBuildSolutions("missing/b.msd") }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("directory"), "not a file") { dir ->
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("directory"), "not a file") { dir ->
             dir.resolve("aDir").mkdirs()
             """
             plugins { id("com.specificlanguages.mps") }
             mps { buildsFromBuildSolutions("aDir") }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("nonSolution"), "not a solution descriptor") { dir ->
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("nonSolution"), "not a solution descriptor") { dir ->
             TestModules(dir).language("lang")
             """
             plugins { id("com.specificlanguages.mps") }
@@ -472,14 +461,14 @@ class BuildsFromBuildSolutionsTest {
     fun `rejects duplicate build projects and invalid dependencies while warning on empty solutions`(
         @TempDir rootDir: File
     ) {
-        assertFailsWithMessage(rootDir.resolve("dupName"), "already exists") { dir ->
-            writeSolutionModel(
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("dupName"), "already exists") { dir ->
+            writeBuildSolutionModelAndDeps(
                 dir.resolve("b1/b1.msd"),
                 "b1",
                 "r:aaaa0000-0000-0000-0000-000000000001",
                 listOf(BuildModelXml.MpsBuildProject(name = "dup")),
             )
-            writeSolutionModel(
+            writeBuildSolutionModelAndDeps(
                 dir.resolve("b2/b2.msd"),
                 "b2",
                 "r:aaaa0000-0000-0000-0000-000000000002",
@@ -490,14 +479,15 @@ class BuildsFromBuildSolutionsTest {
             mps { buildsFromBuildSolutions("b1/b1.msd", "b2/b2.msd") }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("dupRef"), "Duplicate MPS build project reference") { dir ->
-            writeSolutionModel(
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("dupRef"), "Duplicate MPS build project reference") {
+            dir ->
+            writeBuildSolutionModelAndDeps(
                 dir.resolve("b1/b1.msd"),
                 "b1",
                 "r:bbbb0000-0000-0000-0000-000000000001",
                 listOf(BuildModelXml.MpsBuildProject(id = "same", name = "name1")),
             )
-            writeSolutionModel(
+            writeBuildSolutionModelAndDeps(
                 dir.resolve("b2/b2.msd"),
                 "b2",
                 "r:bbbb0000-0000-0000-0000-000000000001",
@@ -508,8 +498,8 @@ class BuildsFromBuildSolutionsTest {
             mps { buildsFromBuildSolutions("b1/b1.msd", "b2/b2.msd") }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("selfDep"), "depends on itself") { dir ->
-            writeSolutionModel(
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("selfDep"), "depends on itself") { dir ->
+            writeBuildSolutionModelAndDeps(
                 dir.resolve("b/b.msd"),
                 "b",
                 "r:cccc0000-0000-0000-0000-000000000001",
@@ -526,8 +516,8 @@ class BuildsFromBuildSolutionsTest {
             mps { buildsFromBuildSolutions("b/b.msd") }
             """
         }
-        assertFailsWithMessage(rootDir.resolve("depOnTest"), "TestBuild") { dir ->
-            writeSolutionModel(
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("depOnTest"), "TestBuild") { dir ->
+            writeBuildSolutionModelAndDeps(
                 dir.resolve("b/b.msd"),
                 "b",
                 "r:dddd0000-0000-0000-0000-000000000001",
@@ -548,8 +538,8 @@ class BuildsFromBuildSolutionsTest {
 
         val emptyDir = rootDir.resolve("emptySolution").apply { mkdirs() }
         emptyDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "empty"""")
-        writeSolutionModel(emptyDir.resolve("empty/empty.msd"), "empty")
-        writeSolutionModel(
+        writeBuildSolutionModelAndDeps(emptyDir.resolve("empty/empty.msd"), "empty")
+        writeBuildSolutionModelAndDeps(
             emptyDir.resolve("b/b.msd"),
             "b",
             "r:eeee0000-0000-0000-0000-000000000001",
@@ -639,14 +629,18 @@ class BuildsFromBuildSolutionsTest {
     }
 }
 
-private fun assertFailsWithMessage(dir: File, expectedMessage: String, buildScript: (File) -> String) {
+internal fun assertBuildsFromSolutionsFailsWithMessage(
+    dir: File,
+    expectedMessage: String,
+    buildScript: (File) -> String,
+) {
     dir.mkdirs()
     dir.resolve("settings.gradle.kts").writeText("""rootProject.name = "${dir.name}"""")
     dir.resolve("build.gradle.kts").writeText(buildScript(dir).trimIndent())
     assertThat(runner(dir, "help").buildAndFail().output, containsString(expectedMessage))
 }
 
-private fun writeSolutionModel(
+internal fun writeBuildSolutionModelAndDeps(
     descriptor: File,
     name: String,
     modelId: String? = null,
