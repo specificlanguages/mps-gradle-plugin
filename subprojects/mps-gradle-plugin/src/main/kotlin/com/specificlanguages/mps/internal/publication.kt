@@ -3,6 +3,7 @@ package com.specificlanguages.mps.internal
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
+import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
@@ -42,7 +43,7 @@ internal fun Project.configurePublication(
         configurations.consumable(ConfigurationNames.API_ELEMENTS) {
             extendsFrom(libraries.api.get())
             outgoing.artifact(zipTask)
-            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
+            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_ARTIFACTS)
         }
     registerArtifactDirectoriesVariant(apiElements, mpsBuilds, optIn, providers)
     registerBuildSolutionsVariant(apiElements, mpsBuilds, optIn, plan, bundledDependencies)

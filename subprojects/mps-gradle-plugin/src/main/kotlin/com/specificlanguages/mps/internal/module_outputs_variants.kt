@@ -2,6 +2,7 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
+import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import com.specificlanguages.mps.internal.make.ModuleVariantPlan
@@ -41,7 +42,7 @@ internal fun Project.registerModuleOutputsVariants(
                     description.set(
                         "Outputs and sources of MPS module ${variant.moduleName} (${variant.moduleId.value()})."
                     )
-                    attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_MODULE_OUTPUTS)
+                    attributes.attribute(MpsAttributes.CONTENTS, MPS_CONTENTS_MODULE_OUTPUTS)
                     attributes.attribute(MPS_MODULE_ATTRIBUTE, variant.moduleId.value())
                     val ownBuildDependencies = TaskDependency {
                         buildSet {

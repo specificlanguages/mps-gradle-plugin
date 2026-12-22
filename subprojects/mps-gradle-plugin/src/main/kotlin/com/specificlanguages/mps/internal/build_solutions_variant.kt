@@ -3,6 +3,7 @@ package com.specificlanguages.mps.internal
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
+import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
@@ -49,7 +50,7 @@ internal fun registerBuildSolutionsVariant(
 ) {
     apiElements.configure {
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
-            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_BUILD_SOLUTIONS)
+            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_BUILD_SOLUTIONS)
             val resolveDependencies = TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
             artifacts.addAllLater(
                 plan.map { plan ->

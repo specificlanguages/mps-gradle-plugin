@@ -95,6 +95,13 @@ public abstract class com/specificlanguages/mps/MakeTask : org/gradle/api/Defaul
 	protected abstract fun getWorkerExecutor ()Lorg/gradle/workers/WorkerExecutor;
 }
 
+public final class com/specificlanguages/mps/MpsAttributes {
+	public static final field CONTENTS Lorg/gradle/api/attributes/Attribute;
+	public static final field CONTENTS_ARTIFACTS Ljava/lang/String;
+	public static final field CONTENTS_BUILD_SOLUTIONS Ljava/lang/String;
+	public static final field INSTANCE Lcom/specificlanguages/mps/MpsAttributes;
+}
+
 public abstract class com/specificlanguages/mps/MpsBuild : org/gradle/api/Named {
 	public fun <init> (Lorg/gradle/api/tasks/TaskProvider;Lorg/gradle/api/tasks/TaskProvider;)V
 	public final fun dependsOn ([Lcom/specificlanguages/mps/MainBuild;)V

@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
+import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.deps.ModuleId
 import java.util.concurrent.Callable
@@ -47,7 +48,11 @@ internal class MpsLibraries(
 
     /** The artifacts directories of the published main builds of the Gradle project dependencies. */
     val gradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
-        get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_ARTIFACTS, ArtifactTypeDefinition.DIRECTORY_TYPE)
+        get() =
+            gradleProjectDependencyArtifacts(
+                MpsAttributes.CONTENTS_ARTIFACTS,
+                ArtifactTypeDefinition.DIRECTORY_TYPE,
+            )
 
     /**
      * The artifacts directories of the published main builds of the Gradle project dependencies that don't opt in to
@@ -56,7 +61,7 @@ internal class MpsLibraries(
     val nonOptedInGradleProjectDependencyArtifactsDirectories: Provider<FileCollection>
         get() =
             gradleProjectDependencyArtifacts(
-                MPS_CONTENTS_ARTIFACTS,
+                MpsAttributes.CONTENTS_ARTIFACTS,
                 ArtifactTypeDefinition.DIRECTORY_TYPE,
                 makesModulesSeparately = false,
             )
@@ -66,13 +71,13 @@ internal class MpsLibraries(
      * and the modules that they depend on: their descriptors, model roots and Java libraries.
      */
     val gradleProjectDependencyBuildSolutions: Provider<FileCollection>
-        get() = gradleProjectDependencyArtifacts(MPS_CONTENTS_BUILD_SOLUTIONS)
+        get() = gradleProjectDependencyArtifacts(MpsAttributes.CONTENTS_BUILD_SOLUTIONS)
 
     /** The build solution sources published by Gradle project dependencies that opt in to `makeModulesSeparately()`. */
     val optedInGradleProjectDependencyBuildSolutions: Provider<FileCollection>
         get() =
             gradleProjectDependencyArtifacts(
-                MPS_CONTENTS_BUILD_SOLUTIONS,
+                MpsAttributes.CONTENTS_BUILD_SOLUTIONS,
                 makesModulesSeparately = true,
             )
 
@@ -102,7 +107,7 @@ internal class MpsLibraries(
         moduleId: ModuleId,
     ): Provider<FileCollection> =
         projectArtifactView(configuration) {
-            attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_MODULE_OUTPUTS)
+            attribute(MpsAttributes.CONTENTS, MPS_CONTENTS_MODULE_OUTPUTS)
             attribute(MPS_MODULE_ATTRIBUTE, moduleId.value())
         }
 
@@ -115,7 +120,7 @@ internal class MpsLibraries(
         artifactType: String? = null,
         makesModulesSeparately: Boolean? = null,
     ): Provider<FileCollection> = projectArtifactView {
-        attribute(MPS_CONTENTS_ATTRIBUTE, contents)
+        attribute(MpsAttributes.CONTENTS, contents)
         artifactType?.let { attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, it) }
         makesModulesSeparately?.let {
             attribute(
@@ -157,12 +162,12 @@ internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
         configurations.resolvable(ConfigurationNames.MPS_LIBRARIES) {
             extendsFrom(*dependencyScopes.map { it.get() }.toTypedArray())
             // Packaged modules. Artifact views ask for other contents, or pick the form by artifact type.
-            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
+            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_ARTIFACTS)
         }
     val exportedMpsLibraries =
         configurations.resolvable(ConfigurationNames.EXPORTED_MPS_LIBRARIES) {
             extendsFrom(*exportedScopes.map { it.get() }.toTypedArray())
-            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
+            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_ARTIFACTS)
         }
 
     val resolveTask =

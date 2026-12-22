@@ -2,6 +2,7 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
+import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import java.io.File
 import java.util.Date
@@ -28,7 +29,7 @@ internal fun registerArtifactDirectoriesVariant(
 ) {
     apiElements.configure {
         outgoing.variants.create(ARTIFACT_DIRECTORIES_VARIANT) {
-            attributes.attribute(MPS_CONTENTS_ATTRIBUTE, MPS_CONTENTS_ARTIFACTS)
+            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_ARTIFACTS)
             attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
             artifacts.addAllLater(
                 providers.provider {
