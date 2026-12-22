@@ -4,7 +4,6 @@ import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
@@ -641,9 +640,6 @@ private fun assertFailsWithMessage(dir: File, expectedMessage: String, buildScri
     dir.resolve("build.gradle.kts").writeText(buildScript(dir).trimIndent())
     assertThat(runner(dir, "help").buildAndFail().output, containsString(expectedMessage))
 }
-
-private fun runner(projectDir: File, vararg arguments: String): GradleRunner =
-    GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 
 internal fun writeSolutionDescriptor(descriptor: File, name: String) {
     descriptor.parentFile.mkdirs()

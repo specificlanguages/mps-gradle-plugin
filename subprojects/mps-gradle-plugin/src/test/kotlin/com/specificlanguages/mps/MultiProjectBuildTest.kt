@@ -3,7 +3,6 @@ package com.specificlanguages.mps
 import java.io.File
 import java.util.Properties
 import java.util.zip.ZipFile
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
@@ -295,9 +294,6 @@ class MultiProjectBuildTest {
             ),
         )
     }
-
-    private fun runner(projectDir: File, vararg arguments: String): GradleRunner =
-        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 
     /**
      * Writes the property through [Properties] rather than as plain text: a Windows path contains backslashes, which
