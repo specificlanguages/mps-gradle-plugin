@@ -92,10 +92,11 @@ class ModuleGraphTest {
             listOf(lang, sharedDesign, sharedTarget).sorted(),
             graph.runtimeClosure(generator).files(),
         )
-        assertEquals(ids("shared-target", "only-target"), graph.reachableFrom(ids("lang")))
+        val makeOrder = MakeOrder(graph)
+        assertEquals(ids("shared-target", "only-target"), makeOrder.reachableFrom(ids("lang")))
         assertEquals(
             ids("lang", "shared-target", "only-target", "shared-design", "only-design"),
-            graph.reachableFrom(ids("lang-generator")),
+            makeOrder.reachableFrom(ids("lang-generator")),
         )
 
         val descriptors =
@@ -136,7 +137,7 @@ class ModuleGraphTest {
             listOf(explicitDefault, extended, custom).sorted(),
             graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
         )
-        assertEquals(ids("explicit-default", "extended", "custom"), graph.reachableFrom(ids("user")))
+        assertEquals(ids("explicit-default", "extended", "custom"), MakeOrder(graph).reachableFrom(ids("user")))
     }
 
     @Test
@@ -163,7 +164,7 @@ class ModuleGraphTest {
             listOf(kit, plan, baseKit, basePlan).sorted(),
             graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
         )
-        assertEquals(ids("kit", "plan", "base-kit", "base-plan"), graph.reachableFrom(ids("1")))
+        assertEquals(ids("kit", "plan", "base-kit", "base-plan"), MakeOrder(graph).reachableFrom(ids("1")))
     }
 
     @Test
@@ -225,7 +226,7 @@ class ModuleGraphTest {
         assertEquals(listOf(runtime), graph.runtimeClosure(users).files())
         assertEquals(listOf(engaged, runtime, helper).sorted(), graph.generationClosure(users).files())
         assertEquals(listOf(ModuleId("engaged-generator")), graph.generationClosure(users).generators())
-        assertEquals(ids("engaged", "engaged-generator", "rt", "helper"), graph.reachableFrom(ids("user")))
+        assertEquals(ids("engaged", "engaged-generator", "rt", "helper"), MakeOrder(graph).reachableFrom(ids("user")))
     }
 
     @Test
@@ -338,11 +339,12 @@ class ModuleGraphTest {
         val generatedRt = modules.solution("generated-rt", "generated-rt")
         val graph = graph(user, lang, base, rt, baseRt, generated, generatedRt)
 
-        assertEquals(ids("lang", "base", "rt", "base-rt"), graph.reachableFrom(ids("user")))
-        assertEquals(ids("base"), graph.reachableFrom(ids("lang")))
-        assertEquals(ids("lang", "base", "base-rt"), graph.reachableFrom(ids("rt")))
-        assertEquals(emptySet<ModuleId>(), graph.reachableFrom(ids("generated")))
-        assertEquals(ids("generated", "generated-rt"), graph.reachableFrom(ids("generated-generator")))
+        val makeOrder = MakeOrder(graph)
+        assertEquals(ids("lang", "base", "rt", "base-rt"), makeOrder.reachableFrom(ids("user")))
+        assertEquals(ids("base"), makeOrder.reachableFrom(ids("lang")))
+        assertEquals(ids("lang", "base", "base-rt"), makeOrder.reachableFrom(ids("rt")))
+        assertEquals(emptySet<ModuleId>(), makeOrder.reachableFrom(ids("generated")))
+        assertEquals(ids("generated", "generated-rt"), makeOrder.reachableFrom(ids("generated-generator")))
     }
 
     @Test
@@ -362,10 +364,11 @@ class ModuleGraphTest {
                 modules.language("templates", generator = true),
             )
 
-        assertEquals(ids("target"), graph.reachableFrom(ids("lang")))
+        val makeOrder = MakeOrder(graph)
+        assertEquals(ids("target"), makeOrder.reachableFrom(ids("lang")))
         assertEquals(
             ids("lang", "target", "design", "templates", "templates-generator"),
-            graph.reachableFrom(ids("lang-generator")),
+            makeOrder.reachableFrom(ids("lang-generator")),
         )
     }
 
@@ -410,8 +413,9 @@ class ModuleGraphTest {
         val plan = modules.solution("plan", "plan")
         val graph = graph(user, kit, plan)
 
-        assertEquals(ids("kit", "plan"), graph.reachableFrom(ids("1")))
-        assertEquals(listOf("plan", "kit", "1").map { listOf(ModuleId(it)) }, graph.stronglyConnectedComponents())
+        val makeOrder = MakeOrder(graph)
+        assertEquals(ids("kit", "plan"), makeOrder.reachableFrom(ids("1")))
+        assertEquals(listOf("plan", "kit", "1").map { listOf(ModuleId(it)) }, makeOrder.stronglyConnectedComponents())
     }
 
     @Test
@@ -442,7 +446,7 @@ class ModuleGraphTest {
                         .flatMap { listOf(it, "$it-rt") }
                         .toTypedArray()
                 ),
-            graph.reachableFrom(ids("1")),
+            MakeOrder(graph).reachableFrom(ids("1")),
         )
     }
 

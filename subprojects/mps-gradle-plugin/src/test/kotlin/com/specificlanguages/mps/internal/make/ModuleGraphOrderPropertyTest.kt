@@ -21,8 +21,9 @@ import org.junit.jupiter.api.Test
 private const val ORDER_ITERATIONS = 200
 
 /**
- * Property-based tests for [ModuleGraph]'s make-order queries (`stronglyConnectedComponents`, `reachableFrom`),
- * cross-query scheduling invariants with `generationClosure`, and shared language/generator descriptor lookup.
+ * Property-based tests for [MakeOrder]'s make-order queries (`stronglyConnectedComponents`, `reachableFrom`),
+ * cross-query scheduling invariants with [ModuleGraph.generationClosure], and shared language/generator descriptor
+ * lookup.
  *
  * On failure, Kotest prints a seed that can be replayed via `-Dkotest.proptest.default.seed=<seed>`.
  */
@@ -48,8 +49,8 @@ class ModuleGraphOrderPropertyTest {
     fun `stronglyConnectedComponents is a dependencies-first topological partition of all own modules`() =
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbModuleGraph(), Arb.long()) { data, seed ->
-                val graph = data.toGraph()
-                val components = graph.stronglyConnectedComponents()
+                val makeOrder = MakeOrder(data.toGraph())
+                val components = makeOrder.stronglyConnectedComponents()
                 val ownIds = data.modules.map { it.id() }.toSet()
 
                 assertTrue(components.all { it.isNotEmpty() }, "Every SCC must be non-empty")
@@ -58,7 +59,7 @@ class ModuleGraphOrderPropertyTest {
                 assertEquals(ownIds, flat.toSet(), "Union of SCCs must equal all own modules")
 
                 val componentIndex = componentIndexMap(components)
-                val reachableByNode = ownIds.associateWith { id -> graph.reachableFrom(listOf(id)) }
+                val reachableByNode = ownIds.associateWith { id -> makeOrder.reachableFrom(listOf(id)) }
 
                 for (u in ownIds) {
                     val uIndex = componentIndex.getValue(u)
@@ -81,7 +82,7 @@ class ModuleGraphOrderPropertyTest {
                     }
                 }
 
-                val shuffled = data.toGraph(data.modules.shuffled(Random(seed)))
+                val shuffled = MakeOrder(data.toGraph(data.modules.shuffled(Random(seed))))
                 assertEquals(
                     components.map { it.toSet() }.toSet(),
                     shuffled.stronglyConnectedComponents().map { it.toSet() }.toSet(),
@@ -109,25 +110,25 @@ class ModuleGraphOrderPropertyTest {
     fun `reachableFrom is own-only, start-excluding, idempotent, union-distributive, and order-invariant`() =
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbGraphWithTwoRootSets(), Arb.long()) { (data, firstRoots, secondRoots), seed ->
-                val graph = data.toGraph()
+                val makeOrder = MakeOrder(data.toGraph())
                 val ownIds = data.modules.map { it.id() }.toSet()
                 val firstIds = firstRoots.map { it.id() }.toSet()
                 val secondIds = secondRoots.map { it.id() }.toSet()
 
-                val rFirst = graph.reachableFrom(firstIds)
-                val rSecond = graph.reachableFrom(secondIds)
+                val rFirst = makeOrder.reachableFrom(firstIds)
+                val rSecond = makeOrder.reachableFrom(secondIds)
                 val combinedIds = firstIds + secondIds
-                val rCombined = graph.reachableFrom(combinedIds)
+                val rCombined = makeOrder.reachableFrom(combinedIds)
 
                 assertTrue(rCombined.all { it in ownIds }, "reachableFrom must return only own module IDs")
                 assertTrue(rCombined.none { it in combinedIds }, "reachableFrom must exclude start modules")
-                assertEquals(emptySet<ModuleId>(), graph.reachableFrom(emptyList()))
-                assertEquals(emptySet<ModuleId>(), graph.reachableFrom(combinedIds + rCombined))
+                assertEquals(emptySet<ModuleId>(), makeOrder.reachableFrom(emptyList()))
+                assertEquals(emptySet<ModuleId>(), makeOrder.reachableFrom(combinedIds + rCombined))
                 assertEquals((firstIds + rFirst) + (secondIds + rSecond), combinedIds + rCombined)
 
                 val rng = Random(seed)
-                val shuffledGraph = data.toGraph(data.modules.shuffled(rng))
-                assertEquals(rCombined, shuffledGraph.reachableFrom(combinedIds.toList().shuffled(rng)))
+                val shuffledOrder = MakeOrder(data.toGraph(data.modules.shuffled(rng)))
+                assertEquals(rCombined, shuffledOrder.reachableFrom(combinedIds.toList().shuffled(rng)))
             }
         }
 
@@ -154,10 +155,11 @@ class ModuleGraphOrderPropertyTest {
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbModuleGraph()) { data ->
                 val graph = data.toGraph()
+                val makeOrder = MakeOrder(graph)
                 val ownIds = data.modules.map { it.id() }.toSet()
 
                 for (module in data.modules) {
-                    assertMakeOrderEdgesCovered(module, data, graph, ownIds)
+                    assertMakeOrderEdgesCovered(module, data, graph, makeOrder, ownIds)
                 }
 
                 assertFreshLanguageNotOrderedAfterOwnRuntimeOrGenerator(data)
@@ -183,15 +185,16 @@ class ModuleGraphOrderPropertyTest {
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbGraphWithRoots()) { (data, roots) ->
                 val graph = data.toGraph()
+                val makeOrder = MakeOrder(graph)
                 val generationIds = graph.generationClosure(roots).modules.map { it.id() }.toSet()
-                val reachableIds = graph.reachableFrom(roots.map { it.id() })
+                val reachableIds = makeOrder.reachableFrom(roots.map { it.id() })
 
                 assertTrue(
                     reachableIds.containsAll(generationIds),
                     "Every own module in generationClosure (${generationIds - reachableIds}) must be reachable in make order",
                 )
 
-                val components = graph.stronglyConnectedComponents()
+                val components = makeOrder.stronglyConnectedComponents()
                 val componentIndex = componentIndexMap(components)
                 for ((index, component) in components.withIndex()) {
                     val componentModules = component.map { graph.module(it)!! }
@@ -269,9 +272,10 @@ class ModuleGraphOrderPropertyTest {
         module: ModuleDescriptor,
         data: GeneratedModuleGraph,
         graph: ModuleGraph,
+        makeOrder: MakeOrder,
         ownIds: Set<ModuleId>,
     ) {
-        val reachedOrSelf = graph.reachableFrom(listOf(module.id())) + module.id()
+        val reachedOrSelf = makeOrder.reachableFrom(listOf(module.id())) + module.id()
         val expectedDirect = buildList {
             addAll(directNeedsOf(module, data, graph))
             when (module) {
@@ -300,7 +304,7 @@ class ModuleGraphOrderPropertyTest {
 
     private fun assertFreshLanguageNotOrderedAfterOwnRuntimeOrGenerator(data: GeneratedModuleGraph) {
         val fixture = withFreshLanguageFixture(data)
-        val reachable = fixture.graph.reachableFrom(listOf(fixture.language.id()))
+        val reachable = MakeOrder(fixture.graph).reachableFrom(listOf(fixture.language.id()))
         assertFalse(
             fixture.generator.id() in reachable,
             "Language ${fixture.language.id()} must not be made after its own generator",

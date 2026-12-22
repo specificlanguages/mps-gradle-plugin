@@ -313,9 +313,10 @@ private class ModuleCyclePlanner(
         checkOutputsOutsideSources(graph.modules, outputsWritten)
         checkOutputsDontOverlap(outputsWritten)
 
+        val makeOrder = MakeOrder(graph)
         val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
         val cyclePlans = mutableListOf<ModuleCycleMakeTaskPlan>()
-        for (component in graph.stronglyConnectedComponents()) {
+        for (component in makeOrder.stronglyConnectedComponents()) {
             val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name() }
             if (targets.isEmpty()) continue
             val buildNames = targets.map { buildOf.getValue(it.id()) }.toSet()
@@ -329,7 +330,7 @@ private class ModuleCyclePlanner(
             // Components come dependencies first, so the make tasks of the modules that this one is made after exist.
             // The generation closure needs nothing that MPS makes later: its modules are all reachable in the make
             // order.
-            val madeBefore = graph.reachableFrom(targets.map { it.id() }).map { graph.module(it)!! }
+            val madeBefore = makeOrder.reachableFrom(targets.map { it.id() }).map { graph.module(it)!! }
             val closure = graph.generationClosure(targets)
             val loaded = (closure.modules + madeBefore).distinct().filter { it !in targets }
             val predecessors =
