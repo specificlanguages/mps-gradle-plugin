@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import java.io.File
@@ -24,7 +23,6 @@ internal const val ARTIFACT_DIRECTORIES_VARIANT = "artifactDirectories"
 internal fun registerArtifactDirectoriesVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: DomainObjectCollection<MpsBuild>,
-    optIn: MakeModulesSeparatelyOptIn,
     providers: ProviderFactory,
 ) {
     apiElements.configure {
@@ -41,7 +39,7 @@ internal fun registerArtifactDirectoriesVariant(
             )
         }
     }
-    markVariantMakesModulesSeparately(apiElements, ARTIFACT_DIRECTORIES_VARIANT, optIn)
+    markVariantMakesModulesSeparately(apiElements, ARTIFACT_DIRECTORIES_VARIANT, false)
 }
 
 /**

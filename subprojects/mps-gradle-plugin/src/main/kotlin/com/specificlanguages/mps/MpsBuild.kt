@@ -6,6 +6,7 @@ import org.gradle.api.Task
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.TaskProvider
@@ -26,8 +27,12 @@ abstract class MpsBuild(
     /** The MPS project that contains the build solution */
     abstract val mpsProjectDirectory: DirectoryProperty
 
+    /** Tasks that perform this MPS build's generate step (`antGenerate<Name>` by default, make tasks once opted in). */
+    internal abstract val generateStepTasks: ListProperty<Any>
+
     init {
         mpsProjectDirectory.convention(layout.projectDirectory)
+        generateStepTasks.convention(listOf(antGenerateTask))
     }
 
     /** The .msd file of the build solution. */

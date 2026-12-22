@@ -1,8 +1,6 @@
 package com.specificlanguages.mps.internal
 
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
-import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
 import java.nio.file.Files
 import org.gradle.api.DomainObjectCollection
@@ -10,7 +8,7 @@ import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.plugins.BasePlugin
-import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ListProperty
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 private const val CLEAN_MPS_GENERATED_TASK_NAME = "cleanMpsGenerated"
@@ -26,19 +24,17 @@ internal fun Task.mustRunAfterCleanTasks() {
 
 /**
  * Registers the `cleanMpsGenerated` task, which deletes the directories with MPS-generated files in the MPS projects of
- * [mpsBuilds] plus any planned extra output directories when [optIn] is requested, and makes `clean` depend on it.
+ * [mpsBuilds] plus any extra output directories added via the returned property when making modules separately, and
+ * makes `clean` depend on it.
  *
  * The standard directories are searched for when the task runs, so that the search does not make the files of the MPS
  * projects inputs of the configuration cache. Directories of subprojects are skipped, they belong to the subprojects.
  */
 internal fun Project.registerCleanMpsGeneratedTask(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
-    optIn: MakeModulesSeparatelyOptIn,
-    plan: Provider<MakeTaskPlan>,
     fileSystemOperations: FileSystemOperations,
-) {
+): ListProperty<File> {
     val extraOutputDirectories = objects.listProperty(File::class.java).convention(emptyList())
-    optIn.whenRequested { extraOutputDirectories.set(plan.get().extraOutputDirectories) }
 
     val cleanMpsGeneratedTask =
         tasks.register(CLEAN_MPS_GENERATED_TASK_NAME) {
@@ -64,6 +60,7 @@ internal fun Project.registerCleanMpsGeneratedTask(
     tasks.named(BasePlugin.CLEAN_TASK_NAME) {
         dependsOn(cleanMpsGeneratedTask)
     }
+    return extraOutputDirectories
 }
 
 /**

@@ -1,6 +1,11 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.MpsLibraries
+import com.specificlanguages.mps.internal.enableMakingModulesSeparatelyInPublication
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
+import com.specificlanguages.mps.internal.make.enableMakingModulesSeparatelyInMakeTasks
+import com.specificlanguages.mps.internal.make.planMakeTasks
+import com.specificlanguages.mps.internal.make.resolvedMpsBuilds
 import com.specificlanguages.mps.internal.populateMpsBuildsFromBuildSolutions
 import java.io.File
 import javax.inject.Inject
@@ -8,12 +13,14 @@ import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.Incubating
 import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.PolymorphicDomainObjectContainer
+import org.gradle.api.Project
+import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.file.ProjectLayout
-import org.gradle.api.logging.Logger
 import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
@@ -126,39 +133,81 @@ interface MakeModulesSeparatelyOptions {
 internal abstract class DefaultMpsExtension
 @Inject
 constructor(
+    override val externalLibraryDirectories: ConfigurableFileCollection,
     override val builds: PolymorphicDomainObjectContainer<MpsBuild>,
     override val bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
     override val parallelismService: Provider<out BuildService<*>>,
-    private val makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
-    private val layout: ProjectLayout,
+    private val project: Project,
+    private val libraries: MpsLibraries,
+    private val apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
+    private val cleanMpsGeneratedExtraOutputs: ListProperty<File>,
     private val moduleDepsReader: ModuleDepsReader,
     private val discoveredMpsProjects: MutableSet<File>,
-    private val logger: Logger,
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
+    internal var makesModulesSeparately = false
+        private set
+
+    private var optInInProgress = false
+
+    private val isOptInLocked: Boolean
+        get() = makesModulesSeparately || optInInProgress
+
+    init {
+        builds.whenObjectAdded {
+            if (isOptInLocked) {
+                throw GradleException("MPS build $name cannot be created after mps.makeModulesSeparately() was called.")
+            }
+        }
+    }
+
     override fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>) = action.execute(builds)
 
-    override fun buildsFromBuildSolutions(vararg descriptors: Any) =
+    override fun buildsFromBuildSolutions(vararg descriptors: Any) {
+        if (isOptInLocked) {
+            throw GradleException("mps.buildsFromBuildSolutions() must be called before mps.makeModulesSeparately().")
+        }
         populateMpsBuildsFromBuildSolutions(
             builds,
-            makeModulesSeparatelyOptIn,
             descriptors,
-            layout,
+            project.layout,
             moduleDepsReader,
             discoveredMpsProjects,
-            logger,
+            project.logger,
         )
+    }
 
     override fun bundledDependencies(action: Action<in NamedDomainObjectContainer<BundledDependency>>) =
         action.execute(bundledDependencies)
 
-    override fun makeModulesSeparately() = makeModulesSeparatelyOptIn.request()
+    override fun makeModulesSeparately() = requestMakeModulesSeparately {}
 
     override fun makeModulesSeparately(configure: Action<in MakeModulesSeparatelyOptions>) =
-        makeModulesSeparatelyOptIn.request { rules ->
+        requestMakeModulesSeparately { rules ->
             configure.execute(objects.newInstance(DefaultMakeModulesSeparatelyOptions::class.java, rules))
         }
+
+    private fun requestMakeModulesSeparately(configure: (MutableExtraOutputRules) -> Unit) {
+        if (isOptInLocked) {
+            throw GradleException("mps.makeModulesSeparately() was already called.")
+        }
+        optInInProgress = true
+        val rules = MutableExtraOutputRules()
+        val snapshot =
+            try {
+                configure(rules)
+                rules.snapshot()
+            } finally {
+                rules.freeze()
+                optInInProgress = false
+            }
+        makesModulesSeparately = true
+        val plan = planMakeTasks(resolvedMpsBuilds(builds), pathVariables.get(), moduleDepsReader, snapshot)
+        project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries)
+        cleanMpsGeneratedExtraOutputs.set(plan.extraOutputDirectories)
+        project.enableMakingModulesSeparatelyInPublication(apiElements, plan, builds, libraries, bundledDependencies)
+    }
 }
 
 internal abstract class DefaultMakeModulesSeparatelyOptions
@@ -169,44 +218,5 @@ constructor(private val rules: MutableExtraOutputRules) : MakeModulesSeparatelyO
     override fun extraOutputs(configure: Action<in ExtraOutputs>) {
         rules.checkMutable()
         configure.execute(objects.newInstance(DefaultExtraOutputs::class.java, rules))
-    }
-}
-
-/** Whether the Gradle project makes its modules separately, and what to do once it opts in. */
-internal class MakeModulesSeparatelyOptIn {
-    var requested = false
-        private set
-
-    var extraOutputRules: ExtraOutputRules = ExtraOutputRules.EMPTY
-        private set
-
-    private var inProgress = false
-    private val actions = mutableListOf<() -> Unit>()
-
-    /** Whether [request] has been entered or completed, locking `mps.builds` against further changes. */
-    val isLocked: Boolean
-        get() = requested || inProgress
-
-    fun request(configure: (MutableExtraOutputRules) -> Unit = {}) {
-        if (isLocked) {
-            throw GradleException("mps.makeModulesSeparately() was already called.")
-        }
-        inProgress = true
-        val rules = MutableExtraOutputRules()
-        try {
-            configure(rules)
-            extraOutputRules = rules.snapshot()
-            requested = true
-        } finally {
-            rules.freeze()
-            inProgress = false
-        }
-        actions.forEach { it() }
-    }
-
-    /** Runs [action] when the Gradle project opts in, or right away if it already has. */
-    fun whenRequested(action: () -> Unit) {
-        actions.add(action)
-        if (requested) action()
     }
 }

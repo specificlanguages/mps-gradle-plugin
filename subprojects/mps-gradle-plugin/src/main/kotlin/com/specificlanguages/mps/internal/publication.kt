@@ -2,7 +2,6 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
@@ -16,7 +15,6 @@ import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.Dependency
 import org.gradle.api.artifacts.PublishArtifact
 import org.gradle.api.component.SoftwareComponentFactory
-import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskDependency
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
@@ -32,11 +30,8 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 internal fun Project.configurePublication(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     libraries: MpsLibraries,
-    optIn: MakeModulesSeparatelyOptIn,
-    plan: Provider<MakeTaskPlan>,
-    bundledDependencies: DomainObjectCollection<BundledDependency>,
     softwareComponentFactory: SoftwareComponentFactory,
-) {
+): NamedDomainObjectProvider<ConsumableConfiguration> {
     val zipTask = registerZipTask(mpsBuilds)
 
     val apiElements =
@@ -45,9 +40,8 @@ internal fun Project.configurePublication(
             outgoing.artifact(zipTask)
             attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_ARTIFACTS)
         }
-    registerArtifactDirectoriesVariant(apiElements, mpsBuilds, optIn, providers)
-    registerBuildSolutionsVariant(apiElements, mpsBuilds, optIn, plan, bundledDependencies)
-    registerModuleOutputsVariants(apiElements, optIn, plan, libraries, bundledDependencies)
+    registerArtifactDirectoriesVariant(apiElements, mpsBuilds, providers)
+    registerBuildSolutionsVariant(apiElements)
 
     configurations[Dependency.DEFAULT_CONFIGURATION].apply {
         extendsFrom(apiElements.get())
@@ -55,6 +49,24 @@ internal fun Project.configurePublication(
     }
 
     registerMpsComponent(apiElements, softwareComponentFactory)
+    return apiElements
+}
+
+/**
+ * Updates the secondary variants of [apiElements] once the Gradle project opts into `makeModulesSeparately()`: marks
+ * `artifactDirectories` and `buildSolutions` as making modules separately, populates `buildSolutions` from [plan], and
+ * registers the per-module `mpsModule_*` variants.
+ */
+internal fun Project.enableMakingModulesSeparatelyInPublication(
+    apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
+    plan: MakeTaskPlan,
+    mpsBuilds: Collection<MpsBuild>,
+    libraries: MpsLibraries,
+    bundledDependencies: DomainObjectCollection<BundledDependency>,
+) {
+    markVariantMakesModulesSeparately(apiElements, ARTIFACT_DIRECTORIES_VARIANT, true)
+    populateBuildSolutionsVariant(apiElements, mpsBuilds, plan.buildSolutionPlan, bundledDependencies, providers)
+    addModuleOutputsVariants(apiElements, plan.moduleVariantPlans, libraries, bundledDependencies)
 }
 
 private fun Project.registerZipTask(mpsBuilds: DomainObjectCollection<MpsBuild>): TaskProvider<Zip> =

@@ -354,8 +354,9 @@ class MakeTaskTest {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as TaskInternal
-        assertTrue(generateBuildScripts.reasonNotToTrackState.isPresent)
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        assertTrue((generateBuildScripts as TaskInternal).reasonNotToTrackState.isPresent)
+        assertTrue(generateBuildScripts.workerClasspath.isEmpty)
     }
 
     @Test

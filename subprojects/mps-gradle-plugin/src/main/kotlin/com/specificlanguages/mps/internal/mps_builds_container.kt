@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.RunAnt
 import com.specificlanguages.mps.TestBuild
@@ -41,14 +40,15 @@ internal fun createMpsBuildsContainer(
  */
 internal fun populateMpsBuildsFromBuildSolutions(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
-    optIn: MakeModulesSeparatelyOptIn,
     descriptors: Array<out Any>,
     layout: ProjectLayout,
     moduleDepsReader: ModuleDepsReader,
     discoveredMpsProjects: MutableSet<File>,
     logger: Logger,
 ) {
-    validateContainerState(builds, optIn)
+    if (builds.isNotEmpty()) {
+        throw GradleException("mps.buildsFromBuildSolutions() requires the mps.builds container to be empty.")
+    }
     val descriptorFiles = resolveBuildSolutionFiles(descriptors, layout)
     val settingsDir = layout.settingsDirectory.asFile.canonicalFile
     val buildsByReference = mutableMapOf<NodeReference, MpsBuild>()
@@ -92,18 +92,6 @@ internal fun populateMpsBuildsFromBuildSolutions(
 }
 
 private class DerivedBuild(val build: MpsBuild, val buildProject: LoadedBuildProject)
-
-private fun validateContainerState(
-    builds: PolymorphicDomainObjectContainer<MpsBuild>,
-    optIn: MakeModulesSeparatelyOptIn,
-) {
-    if (optIn.isLocked) {
-        throw GradleException("mps.buildsFromBuildSolutions() must be called before mps.makeModulesSeparately().")
-    }
-    if (builds.isNotEmpty()) {
-        throw GradleException("mps.buildsFromBuildSolutions() requires the mps.builds container to be empty.")
-    }
-}
 
 private fun resolveBuildSolutionFiles(descriptors: Array<out Any>, layout: ProjectLayout): List<File> {
     val files = layout.files(*descriptors).files.map { it.canonicalFile }.distinct()
@@ -218,6 +206,7 @@ private fun configureGenerateTasks(build: MpsBuild, parallelismService: Provider
     build.generateTask.configure {
         group = "build"
         description = "Generates and compiles the modules of the '${build.name}' build."
+        dependsOn(build.generateStepTasks)
     }
 
     configureAntTask(

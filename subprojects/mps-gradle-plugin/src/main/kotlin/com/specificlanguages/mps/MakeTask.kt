@@ -243,6 +243,9 @@ abstract class MakeBuildSolutions : MakeTask() {
     /** Missing `.deps.json` files recorded during configuration. Set by the plugin. */
     @get:Internal abstract val missingDepsFiles: ListProperty<File>
 
+    /** Whether `doNotTrackState` was called on this task when it was realized before `makeModulesSeparately()`. */
+    @get:Internal internal var stateTrackingDisabled = false
+
     @TaskAction
     fun make() {
         val missing = missingDepsFiles.get()

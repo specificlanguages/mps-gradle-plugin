@@ -2,15 +2,14 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
-import com.specificlanguages.mps.internal.make.MakeTaskPlan
+import com.specificlanguages.mps.internal.make.BuildSolutionMakeTaskPlan
 import java.io.File
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
-import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskDependency
 
 internal const val BUILD_SOLUTIONS_VARIANT = "buildSolutions"
@@ -28,12 +27,26 @@ private val MODULE_DESCRIPTOR_EXTENSIONS = setOf("msd", "mpl", "devkit")
 internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_DESCRIPTOR_EXTENSIONS
 
 /**
- * Adds a secondary variant to [apiElements] that exposes the sources of the build solutions of published main builds
- * and of the modules of the Gradle project that loading them needs, for other projects that depend on this one and load
- * these modules as source modules. The files are the exports of the build solution make task of [plan] for the
- * published main builds among [mpsBuilds]. The artifacts are built by the tasks that resolve [bundledDependencies],
- * because the MPS build projects in the build solutions refer to their files. The variant must not be published because
- * its artifacts are files of the project's sources.
+ * Registers the empty `buildSolutions` secondary variant on [apiElements] (marked as not making modules separately).
+ * Its artifacts are populated by [populateBuildSolutionsVariant] if the Gradle project opts into
+ * `makeModulesSeparately()`. The variant must not be published because its artifacts are files of the Gradle project's
+ * sources.
+ */
+internal fun registerBuildSolutionsVariant(apiElements: NamedDomainObjectProvider<ConsumableConfiguration>) {
+    apiElements.configure {
+        outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
+            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_BUILD_SOLUTIONS)
+        }
+    }
+    markVariantMakesModulesSeparately(apiElements, BUILD_SOLUTIONS_VARIANT, false)
+}
+
+/**
+ * Populates the `buildSolutions` secondary variant of [apiElements] with the sources of the build solutions of
+ * published main builds and of the modules of the Gradle project that loading them needs, for other Gradle projects
+ * that depend on this one and load these modules as source modules. The files are the exports of [buildSolutionPlan]
+ * for the published main builds among [mpsBuilds]. The artifacts are built by the tasks that resolve
+ * [bundledDependencies], because the MPS build projects in the build solutions refer to their files.
  *
  * Known to be incomplete: loading a module as a source module also needs the languages that its models use, with their
  * compiled classes and runtimes, as in the design-time closure of the MPS build language
@@ -41,31 +54,26 @@ internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_
  * published module that uses a language of this Gradle project. Publishing them needs the classes that the make tasks
  * of this project build.
  */
-internal fun registerBuildSolutionsVariant(
+internal fun populateBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: Collection<MpsBuild>,
-    optIn: MakeModulesSeparatelyOptIn,
-    plan: Provider<MakeTaskPlan>,
+    buildSolutionPlan: BuildSolutionMakeTaskPlan,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
+    providers: ProviderFactory,
 ) {
+    markVariantMakesModulesSeparately(apiElements, BUILD_SOLUTIONS_VARIANT, true)
     apiElements.configure {
-        outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
-            attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_BUILD_SOLUTIONS)
+        outgoing.variants.named(BUILD_SOLUTIONS_VARIANT) {
             val resolveDependencies = TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
             artifacts.addAllLater(
-                plan.map { plan ->
-                    if (!optIn.requested) {
-                        emptyList()
-                    } else {
-                        plan.buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
-                            FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies)
-                        }
+                providers.provider {
+                    buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds)).map { file ->
+                        FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies)
                     }
                 }
             )
         }
     }
-    markVariantMakesModulesSeparately(apiElements, BUILD_SOLUTIONS_VARIANT, optIn)
 }
 
 /** The build solution descriptors of the published main builds among [mpsBuilds]. */

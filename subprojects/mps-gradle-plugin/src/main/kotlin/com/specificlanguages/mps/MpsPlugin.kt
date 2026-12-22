@@ -3,39 +3,37 @@ package com.specificlanguages.mps
 import com.specificlanguages.jbrtoolchain.JbrToolchainExtension
 import com.specificlanguages.jbrtoolchain.JbrToolchainPlugin
 import com.specificlanguages.mps.internal.ConfigurationNames
+import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.configureArtifactsDirectories
 import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configurePublication
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
-import com.specificlanguages.mps.internal.make.configureMakeTasks
+import com.specificlanguages.mps.internal.make.configureMakeTaskDefaults
 import com.specificlanguages.mps.internal.make.gradleFileReader
-import com.specificlanguages.mps.internal.make.projectMakeTaskPlan
+import com.specificlanguages.mps.internal.make.registerExecuteGeneratorsConfiguration
+import com.specificlanguages.mps.internal.make.registerGenerateBuildScriptsTask
+import com.specificlanguages.mps.internal.make.registerModuleDepsTasks
+import com.specificlanguages.mps.internal.make.registerWorkerConfiguration
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
 import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mps.internal.registerMpsParallelismService
-import com.specificlanguages.mpsplatformcache.MpsPlatformCache
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import java.io.File
 import java.util.concurrent.Callable
 import javax.inject.Inject
 import org.gradle.api.DomainObjectCollection
-import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Plugin
-import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.component.SoftwareComponentFactory
-import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.plugins.BasePlugin
-import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
-import org.gradle.api.services.BuildService
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.toolchain.JavaToolchainService
@@ -60,58 +58,67 @@ constructor(
             val mpsConfiguration = registerMpsConfiguration(configurations)
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
             val parallelismService = registerMpsParallelismService(project)
-            val makeModulesSeparatelyOptIn = MakeModulesSeparatelyOptIn()
             val moduleDepsReader = ModuleDepsReader(gradleFileReader(providers, objects))
             val discoveredMpsProjects = linkedSetOf<File>()
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, parallelismService)
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
+            val externalLibraryDirectories = objects.fileCollection()
+
+            val libraries: MpsLibraries = registerMpsLibraries(externalLibraryDirectories, bundledDependencies)
+            val cleanMpsGeneratedExtraOutputs = registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
+            val apiElements = configurePublication(mpsBuilds, libraries, softwareComponentFactory)
+
             val mps =
-                registerMpsExtension(
-                    mpsConfiguration,
-                    mpsPlatformCache,
-                    mpsBuilds,
-                    bundledDependencies,
-                    parallelismService,
-                    makeModulesSeparatelyOptIn,
-                    moduleDepsReader,
-                    discoveredMpsProjects,
-                )
+                extensions
+                    .create(
+                        MpsExtension::class.java,
+                        "mps",
+                        DefaultMpsExtension::class.java,
+                        externalLibraryDirectories,
+                        mpsBuilds,
+                        bundledDependencies,
+                        parallelismService,
+                        project,
+                        libraries,
+                        apiElements,
+                        cleanMpsGeneratedExtraOutputs,
+                        moduleDepsReader,
+                        discoveredMpsProjects,
+                    )
+                    .apply {
+                        mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
+                        javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
+                        antClasspath.convention(
+                            mpsHome.dir("lib/ant/lib").map {
+                                it.asFileTree.matching {
+                                    include("*.jar")
+                                    exclude("ant-mps.jar")
+                                }
+                            }
+                        )
+                    } as DefaultMpsExtension
 
-            val libraries = registerMpsLibraries(mps)
+            val workerConfiguration = registerWorkerConfiguration()
+            val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
+
             configureTaskDefaults(tasks, providers, mps)
-            configureArtifactsDirectories(mpsBuilds, libraries, providers)
-            val makeTaskPlan =
-                projectMakeTaskPlan(
-                    mpsBuilds,
-                    mps.pathVariables,
-                    providers,
-                    moduleDepsReader,
-                    makeModulesSeparatelyOptIn,
-                )
-            configureMbeddrIntegration(project, mps)
-
+            configureMakeTaskDefaults(mps, libraries)
             val generateBuildScriptsTask =
-                configureMakeTasks(
-                    makeTaskPlan,
-                    mps,
-                    makeModulesSeparatelyOptIn,
-                    libraries,
-                    mpsDistribution(mps, mpsConfiguration, mpsPlatformCache),
-                    moduleDepsReader,
-                    discoveredMpsProjects,
-                )
-            registerCleanMpsGeneratedTask(mpsBuilds, makeModulesSeparatelyOptIn, makeTaskPlan, fileSystemOperations)
-            configurePublication(
-                mpsBuilds,
-                libraries,
-                makeModulesSeparatelyOptIn,
-                makeTaskPlan,
-                bundledDependencies,
-                softwareComponentFactory,
-            )
+                registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, moduleDepsReader)
+            registerModuleDepsTasks(mps, libraries, workerConfiguration, discoveredMpsProjects)
+            configureArtifactsDirectories(mpsBuilds, libraries, providers)
+            configureMbeddrIntegration(project, mps)
             configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask, moduleDepsReader)
         }
     }
+
+    private fun registerMpsConfiguration(
+        configurations: ConfigurationContainer
+    ): NamedDomainObjectProvider<Configuration> =
+        configurations.register(ConfigurationNames.MPS) {
+            isCanBeResolved = true
+            isCanBeConsumed = false
+        }
 
     private fun configureLifecycleTasks(
         tasks: TaskContainer,
@@ -160,67 +167,6 @@ constructor(
         tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn(test) }
     }
 
-    private fun registerMpsConfiguration(
-        configurations: ConfigurationContainer
-    ): NamedDomainObjectProvider<Configuration> =
-        configurations.register(ConfigurationNames.MPS) {
-            isCanBeResolved = true
-            isCanBeConsumed = false
-        }
-
-    private fun Project.mpsDistribution(
-        mps: MpsExtension,
-        mpsConfiguration: Provider<out Configuration>,
-        mpsPlatformCache: MpsPlatformCache,
-    ): FileCollection =
-        files(
-            mps.mpsHome.map { home ->
-                val directory = home.asFile
-                val extractedByPlatformCache =
-                    directory.startsWith(mpsPlatformCache.cacheRoot.get().asFile) &&
-                        directory == mpsPlatformCache.getMpsRoot(mpsConfiguration).get()
-                if (extractedByPlatformCache) mpsPlatformCache.getMpsDistribution(mpsConfiguration).get()
-                else home.asFileTree.matching { include("lib/**", "plugins/**", "languages/**") }
-            }
-        )
-
-    private fun Project.registerMpsExtension(
-        mpsConfiguration: Provider<out Configuration>,
-        mpsPlatformCache: MpsPlatformCache,
-        mpsBuilds: PolymorphicDomainObjectContainer<MpsBuild>,
-        bundledDependencies: NamedDomainObjectContainer<BundledDependency>,
-        parallelismService: Provider<out BuildService<*>>,
-        makeModulesSeparatelyOptIn: MakeModulesSeparatelyOptIn,
-        moduleDepsReader: ModuleDepsReader,
-        discoveredMpsProjects: MutableSet<File>,
-    ): MpsExtension =
-        extensions
-            .create(
-                MpsExtension::class.java,
-                "mps",
-                DefaultMpsExtension::class.java,
-                mpsBuilds,
-                bundledDependencies,
-                parallelismService,
-                makeModulesSeparatelyOptIn,
-                layout,
-                moduleDepsReader,
-                discoveredMpsProjects,
-                logger,
-            )
-            .apply {
-                mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
-                javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
-                antClasspath.convention(
-                    mpsHome.dir("lib/ant/lib").map {
-                        it.asFileTree.matching {
-                            include("*.jar")
-                            exclude("ant-mps.jar")
-                        }
-                    }
-                )
-            }
-
     private fun configureTaskDefaults(
         tasks: TaskContainer,
         providers: ProviderFactory,
@@ -234,14 +180,14 @@ constructor(
             pathProperties.put("mps.home", mps.mpsHome.asFile)
             pathProperties.put(
                 "build.jna.library.path",
-                mps.mpsHome.zip(providers.systemProperty("os.arch")) { mpsHome, osArch ->
+                mps.mpsHome.zip(providers.systemProperty("os.arch")) { home, osArch ->
                     val jnaArch =
                         when (osArch) {
                             "x86_64" -> "amd64"
                             else -> osArch
                         }
 
-                    mpsHome.dir("lib/jna/$jnaArch").asFile
+                    home.dir("lib/jna/$jnaArch").asFile
                 },
             )
             pathProperties.put("build.mps.config.path", temporaryDir.resolve("config"))

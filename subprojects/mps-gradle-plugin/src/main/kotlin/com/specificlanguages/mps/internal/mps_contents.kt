@@ -1,6 +1,5 @@
 package com.specificlanguages.mps.internal
 
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.attributes.Attribute
@@ -27,18 +26,10 @@ internal const val MPS_MAKES_MODULES_SEPARATELY_FALSE = "false"
 internal fun markVariantMakesModulesSeparately(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     variantName: String,
-    optIn: MakeModulesSeparatelyOptIn,
+    makesModulesSeparately: Boolean,
 ) {
+    val value = if (makesModulesSeparately) MPS_MAKES_MODULES_SEPARATELY_TRUE else MPS_MAKES_MODULES_SEPARATELY_FALSE
     apiElements.configure {
-        outgoing.variants.named(variantName) {
-            attributes.attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, MPS_MAKES_MODULES_SEPARATELY_FALSE)
-        }
-    }
-    optIn.whenRequested {
-        apiElements.configure {
-            outgoing.variants.named(variantName) {
-                attributes.attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, MPS_MAKES_MODULES_SEPARATELY_TRUE)
-            }
-        }
+        outgoing.variants.named(variantName) { attributes.attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, value) }
     }
 }

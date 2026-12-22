@@ -2,10 +2,10 @@ package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.MpsAttributes
-import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.deps.ModuleId
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.Task
@@ -15,6 +15,7 @@ import org.gradle.api.artifacts.ResolvableConfiguration
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.attributes.AttributeContainer
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.FileCollection
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Sync
@@ -141,9 +142,12 @@ internal class MpsLibraries(
 /**
  * Registers the dependency scopes, the `mpsLibraries` configuration and the `resolveMpsLibraries` and `setup` tasks of
  * the Gradle project. The `setup` task also runs `setup` of the Gradle project dependencies and resolves
- * [MpsExtension.bundledDependencies] of [mps].
+ * [bundledDependencies].
  */
-internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
+internal fun Project.registerMpsLibraries(
+    externalLibraryDirectories: ConfigurableFileCollection,
+    bundledDependencies: DomainObjectCollection<BundledDependency>,
+): MpsLibraries {
     val api = configurations.dependencyScope(ConfigurationNames.API)
     val testImplementation =
         configurations.dependencyScope(ConfigurationNames.TEST_IMPLEMENTATION) {
@@ -184,12 +188,12 @@ internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
             description = "Downloads and extracts all external MPS libraries."
         }
 
-    mps.externalLibraryDirectories.convention(resolveTask.flatMap { it.destinationDirectory })
+    externalLibraryDirectories.convention(resolveTask.flatMap { it.destinationDirectory })
 
     val setupTask =
         tasks.register("setup") {
-            dependsOn(mps.externalLibraryDirectories)
-            dependsOn(Callable { mps.bundledDependencies.map(BundledDependency::resolveTask) })
+            dependsOn(externalLibraryDirectories)
+            dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
             dependsOn(
                 Callable {
                     dependencyScopes
@@ -210,6 +214,6 @@ internal fun Project.registerMpsLibraries(mps: MpsExtension): MpsLibraries {
         mpsLibraries,
         exportedMpsLibraries,
         setupTask,
-        mps.externalLibraryDirectories,
+        externalLibraryDirectories,
     )
 }

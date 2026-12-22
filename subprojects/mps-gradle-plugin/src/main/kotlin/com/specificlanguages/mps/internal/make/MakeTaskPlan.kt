@@ -3,18 +3,14 @@ package com.specificlanguages.mps.internal.make
 import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.ExtraOutputRules
 import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MakeModulesSeparatelyOptIn
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.deps.LanguageDeps
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import java.io.File
 import java.nio.file.Path
-import org.gradle.api.DomainObjectCollection
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectProvider
-import org.gradle.api.provider.Provider
-import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.Sync
 
 /** An **MPS build** with the values of its properties that planning the make tasks uses. */
@@ -228,28 +224,6 @@ internal fun planMakeTasks(
         val moduleOutputs = outputDirectories(graph, extraOutputs, pathVariablePaths)
         ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, moduleOutputs).plan()
     }
-}
-
-/**
- * The make task plan of the Gradle project with [mpsBuilds] (see [planMakeTasks]), made the first time it is queried.
- * `.deps.json` files are read through Gradle providers, so that the configuration cache sees them.
- */
-internal fun projectMakeTaskPlan(
-    mpsBuilds: DomainObjectCollection<MpsBuild>,
-    pathVariables: Provider<Map<String, File>>,
-    providers: ProviderFactory,
-    moduleDepsReader: ModuleDepsReader,
-    optIn: MakeModulesSeparatelyOptIn,
-): Provider<MakeTaskPlan> {
-    val plan by lazy {
-        planMakeTasks(
-            resolvedMpsBuilds(mpsBuilds),
-            pathVariables.get(),
-            moduleDepsReader,
-            optIn.extraOutputRules,
-        )
-    }
-    return providers.provider { plan }
 }
 
 private fun planBuildSolutionMakeTask(
