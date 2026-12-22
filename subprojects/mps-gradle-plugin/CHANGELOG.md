@@ -58,6 +58,8 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by `--max-workers`) and overridable with
   `com.specificlanguages.mps.maxParallelMakeTasks`. See
   [Parallel make workers](../../docs/learn/06-making-modules-separately.md#parallel-make-workers).
+- `BundledDependency` now implements Gradle's `Dependencies` interface, allowing `dependency(project(":..."))` directly
+  in `mps.bundledDependencies`. See [Bundled dependencies](../../docs/learn/04-dependencies.md#bundled-dependencies).
 
 ### Changed
 
@@ -96,6 +98,8 @@ For step-by-step upgrade instructions and a full before/after checklist, see
 
 - Applying the plugin no longer emits a deprecation warning about the `by registering` property delegate syntax removed
   in Gradle 10.
+- `BundledDependency.resolveTask` leaves filenames outside `configuration` unchanged during version stripping, so adding
+  extra `from(...)` sources or custom `rename(...)` rules to `resolveTask` no longer throws a `NullPointerException`.
 
 ### Dependency updates
 

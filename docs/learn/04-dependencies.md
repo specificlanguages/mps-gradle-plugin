@@ -79,8 +79,12 @@ mps {
 ```
 
 Each entry requires a unique `destinationDir`. The plugin registers a `resolve<Name>` task (for example
-`resolveCommonsLang`) that downloads the files into `destinationDir` with version numbers stripped, so upgrading a
-version does not require editing stub model paths.
+`resolveCommonsLang`) that downloads external module files into `destinationDir` with version numbers stripped, so
+upgrading a version does not require editing stub model paths. `BundledDependency` implements Gradle's `Dependencies`
+mixin, so you can also declare a Gradle project dependency with `dependency(project(":helper"))` (whose artifact
+filenames are kept as-is); when targeting a multi-variant Gradle project, select the desired variant on `configuration`
+(see Gradle's
+[variant-aware dependency management documentation](https://docs.gradle.org/current/userguide/variant_model.html)).
 
 ## Gradle project dependencies
 

@@ -86,7 +86,7 @@ abstract class TestBuild : MpsBuild {
 One bundled dependency entry in [`MpsExtension.bundledDependencies`](extension.md#mpsextension).
 
 ```kotlin
-abstract class BundledDependency : Named {
+abstract class BundledDependency : Named, Dependencies {
     val configuration: NamedDomainObjectProvider<Configuration>
     val resolveTask: NamedDomainObjectProvider<Sync>
 
@@ -98,9 +98,12 @@ abstract class BundledDependency : Named {
 - `name` – entry name (from `Named`), used for the Gradle configuration name and capitalized to form `resolve<Name>`.
 - `destinationDir` – directory inside the source tree where downloaded files are synced. Must be unique across entries.
 - `configuration` – non-consumable Gradle configuration named `<name>`. Configure it to change transitivity, attributes,
-  or resolution rules.
+  or resolution rules. When targeting a multi-variant Gradle project, configure variant attributes as described in
+  Gradle's
+  [variant-aware dependency management documentation](https://docs.gradle.org/current/userguide/variant_model.html).
 - `dependency` – Gradle `DependencyCollector` attached to `configuration`; invoke it as
-  `dependency("group:name:version")` to add artifacts.
+  `dependency("group:name:version")` or `dependency(project(":helper"))` (using Gradle's `Dependencies` mixin) to add
+  artifacts.
 - `resolveTask` – `Sync` task `resolve<Name>` that resolves `configuration` into `destinationDir`, stripping version
   numbers from downloaded module artifact filenames (keeping classifiers when present).
 
