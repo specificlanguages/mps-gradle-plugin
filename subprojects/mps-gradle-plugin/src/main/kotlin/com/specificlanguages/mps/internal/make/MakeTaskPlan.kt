@@ -1,38 +1,13 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.ExtraOutputRules
 import com.specificlanguages.mps.MPS_HOME_BUILD_PROJECT_MACROS
-import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.deps.LanguageDeps
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import java.io.File
 import java.nio.file.Path
 import org.gradle.api.GradleException
-import org.gradle.api.NamedDomainObjectProvider
-import org.gradle.api.tasks.Sync
-
-/** An **MPS build** with the values of its properties that planning the make tasks uses. */
-internal class ResolvedMpsBuild(
-    val name: String,
-    val buildSolutionDescriptor: File,
-    /** The `antBuildScript` of the MPS build, if set. Without it, the modules of the MPS build can't be planned. */
-    val antBuildScript: File?,
-    /** Whether consumers may depend on the build's modules: published main builds only. */
-    val published: Boolean = true,
-)
-
-/** The **MPS builds** [mpsBuilds] with the values of their properties. */
-internal fun resolvedMpsBuilds(mpsBuilds: Collection<MpsBuild>): List<ResolvedMpsBuild> = mpsBuilds.map { build ->
-    ResolvedMpsBuild(
-        build.name,
-        build.buildSolutionDescriptor.get().asFile,
-        build.antBuildScript.orNull?.asFile,
-        published = (build as? MainBuild)?.published?.get() ?: false,
-    )
-}
 
 /**
  * The make tasks and published module variants of a Gradle project, planned by [planMakeTasks]: the build solution make
@@ -67,89 +42,6 @@ private class ModulePlans(
     val variantPlans: List<ModuleVariantPlan>,
     val mpsBuildAntTaskPlans: Map<String, MpsBuildAntTaskPlan>,
 )
-
-/** Plan for the build solution make task (`generateBuildScripts`) and the `buildSolutions` variant exports. */
-internal class BuildSolutionMakeTaskPlan(
-    val files: MakeTaskFiles,
-    /** The IDs of the build solutions to make. */
-    val moduleIds: List<ModuleId>,
-    /** Sorted IDs of external modules in the generation closure of the build solutions. */
-    val externalModuleIds: List<ModuleId>,
-    private val graph: ModuleGraph,
-    private val pathVariables: Map<String, Path>,
-    /** Normalized relative paths of extra output directories for the build solutions, keyed by module ID. */
-    val extraOutputPathsByModule: Map<ModuleId, List<String>>,
-    /** Extra output directories resolved for the build solutions, for cleaning. */
-    val extraOutputDirectories: List<File>,
-) {
-    /**
-     * The files exported for other Gradle projects to load the build solutions [published] as source modules: the
-     * descriptors of [published] and their runtime closure, together with their source files.
-     */
-    fun exports(published: Collection<File>): List<File> {
-        val descriptors = published.distinct()
-        val publishedModules = graph.modulesOf(descriptors)
-        val closure = graph.runtimeClosure(publishedModules)
-        return descriptors +
-            closure.files +
-            (publishedModules + closure.modules).flatMap { sourcesOf(it, pathVariables).locations }.distinct()
-    }
-}
-
-/**
- * A module cycle make task: makes one module, or the modules of one module cycle. A language and its generators are
- * made by separate make tasks, unless they are in one module cycle.
- */
-internal class ModuleCycleMakeTaskPlan(
-    /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
-    val gradleTaskName: String,
-    /** The name of the MPS build that lists the modules, or the languages of the generators. */
-    val mpsBuildName: String,
-    /** The names of the modules to make, sorted. */
-    val moduleNames: List<String>,
-    /** The IDs of the modules to make, in the order of [moduleNames]. */
-    val moduleIds: List<ModuleId>,
-    val files: MakeTaskFiles,
-    /** The generator options of the MPS build. */
-    val generatorOptions: GeneratorOptions,
-    /** The Java level of the MPS build, if it sets one. */
-    val javaLevel: String?,
-    /** The names of the module cycle make tasks that make modules that this one loads, which run before it. */
-    val predecessors: List<String>,
-    /** Whether the task loads a build solution, which the build solution make task makes and must run before it. */
-    val runsAfterBuildSolutionMakeTask: Boolean,
-    /** Sorted IDs of external modules in the generation closure of the modules to make. */
-    val externalModuleIds: List<ModuleId>,
-    /** Normalized relative paths of extra output directories for the modules to make, keyed by module ID. */
-    val extraOutputPathsByModule: Map<ModuleId, List<String>>,
-    /** Extra output directories resolved for the modules to make, for cleaning. */
-    val extraOutputDirectories: List<File>,
-    private val bundledDependencyMatcher: BundledDependencyMatcher,
-) {
-    /** The resolve tasks of [bundledDependencies] whose destination is in a module that the task makes or loads. */
-    fun bundledDependencyTasks(
-        bundledDependencies: Collection<BundledDependency>
-    ): List<NamedDomainObjectProvider<Sync>> = bundledDependencyMatcher.resolveTasksOf(bundledDependencies)
-}
-
-/**
- * What a published module exposes to other Gradle projects: the descriptors, sources and make outputs of the module and
- * its export closure, the tasks that build them, and external modules to forward from upstream Gradle projects.
- */
-internal class ModuleVariantPlan(
-    val moduleId: ModuleId,
-    val moduleName: String,
-    val files: List<File>,
-    val makeTaskNames: List<String>,
-    val includesBuildSolutions: Boolean,
-    val externalModuleIds: List<ModuleId>,
-    private val bundledDependencyMatcher: BundledDependencyMatcher,
-) {
-    /** The resolve tasks of [bundledDependencies] whose destination is in a module included in this variant. */
-    fun bundledDependencyTasks(
-        bundledDependencies: Collection<BundledDependency>
-    ): List<NamedDomainObjectProvider<Sync>> = bundledDependencyMatcher.resolveTasksOf(bundledDependencies)
-}
 
 /**
  * Plans the make tasks of a Gradle project with the MPS builds [builds]. Reads checked-in `<descriptor>.deps.json`

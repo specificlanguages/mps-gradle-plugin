@@ -1,80 +1,10 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.deps.BuildProjectDeps
-import com.specificlanguages.mps.deps.DevKitDeps
-import com.specificlanguages.mps.deps.ModelModuleDeps
-import com.specificlanguages.mps.deps.ModuleDeps
 import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.deps.ModuleDepsJson
-import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.deps.SolutionDeps
 import java.io.File
-import java.nio.file.Path
 import org.gradle.api.GradleException
-
-/**
- * A [ModuleDeps] entry paired with the descriptor file on disk ([file]) that owns it. A language and its owned
- * generators share the same `.mpl` descriptor file.
- */
-internal data class LoadedModule(val file: Path, val deps: ModuleDeps) {
-    val id: ModuleId
-        get() = deps.id()
-
-    val name: String
-        get() = deps.name()
-
-    val moduleDirectory: Path
-        get() = checkNotNull(file.parent) { "Module descriptor $file has no parent directory." }
-
-    val isMade: Boolean
-        get() = (deps as? ModelModuleDeps)?.made() ?: false
-
-    fun resolveSources(pathVariables: Map<String, Path>): List<File> =
-        when (deps) {
-            is DevKitDeps -> emptyList()
-            is ModelModuleDeps ->
-                ModuleDeps.resolvePaths(deps.sources(), moduleDirectory, pathVariables).map(Path::toFile)
-        }
-
-    fun resolveOutputRoot(pathVariables: Map<String, Path>): Path? =
-        when (deps) {
-            is DevKitDeps -> null
-            is ModelModuleDeps -> ModuleDeps.resolvePathOrNull(deps.outputRoot(), moduleDirectory, pathVariables)
-        }
-
-    fun resolveOutputs(pathVariables: Map<String, Path>): List<Path> =
-        when (deps) {
-            is DevKitDeps -> emptyList()
-            is ModelModuleDeps -> ModuleDeps.resolvePaths(deps.outputs(), moduleDirectory, pathVariables)
-        }
-}
-
-/**
- * An MPS build project ([BuildProjectDeps]) paired with the build solution directory that owns it, so its relative
- * paths can be resolved.
- */
-internal data class LoadedBuildProject(val buildSolutionDirectory: Path, val deps: BuildProjectDeps) {
-    val name: String
-        get() = deps.name()
-
-    val antBuildScript: Path
-        get() = deps.antBuildScript(buildSolutionDirectory)
-
-    val useMakeTask: Boolean
-        get() = deps.useMakeTask()
-
-    val unknownConcepts: List<String>
-        get() = deps.unknownConcepts()
-
-    fun listedModules(pathVariables: Map<String, Path>) =
-        deps.resolveListedModules(buildSolutionDirectory, pathVariables)
-
-    fun buildInputs(pathVariables: Map<String, Path>, externallyTrackedMacros: Set<String>) =
-        deps.resolveBuildInputs(buildSolutionDirectory, pathVariables, externallyTrackedMacros)
-
-    fun testReportFiles(pathVariables: Map<String, Path>) =
-        deps.resolveTestReportFiles(buildSolutionDirectory, pathVariables)
-}
 
 /**
  * Reads checked-in `<descriptor>.deps.json` files through [read], caching each file once and recording any missing

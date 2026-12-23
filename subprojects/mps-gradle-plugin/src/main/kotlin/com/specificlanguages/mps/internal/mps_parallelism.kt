@@ -57,9 +57,6 @@ private fun resolveMaxParallelMpsTasks(project: Project): ResolvedMaxParallelMps
     return ResolvedMaxParallelMpsTasks(value, "default for $cpus CPUs and $memoryDescription memory")
 }
 
-/** Caps concurrent MPS-running tasks across the Gradle build to the resolved parallelism limit. */
-internal abstract class MpsTaskSlot : BuildService<BuildServiceParameters.None>
-
 /**
  * Registers the shared build service that caps concurrent MPS-running tasks across the Gradle build. Tasks declare
  * their use of it with [usesService][Task.usesService] only: a Gradle project whose plugin classes come from another
@@ -73,3 +70,6 @@ internal fun registerMpsParallelismService(project: Project): Provider<out Build
         project.logger.info("MPS task parallelism cap set to {} ({}).", resolved.value, resolved.reason)
     }
 }
+
+/** Caps concurrent MPS-running tasks across the Gradle build to the resolved parallelism limit. */
+private abstract class MpsTaskSlot : BuildService<BuildServiceParameters.None>

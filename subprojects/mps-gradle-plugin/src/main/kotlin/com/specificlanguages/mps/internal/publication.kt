@@ -6,16 +6,13 @@ import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import java.io.File
-import java.util.Date
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.artifacts.Dependency
-import org.gradle.api.artifacts.PublishArtifact
 import org.gradle.api.component.SoftwareComponentFactory
-import org.gradle.api.tasks.TaskDependency
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.kotlin.dsl.get
@@ -106,28 +103,4 @@ private fun Project.registerMpsComponent(
         }
     }
     components.add(mpsComponent)
-}
-
-/**
- * A secondary-variant artifact wrapping an existing file or directory [file] with artifact type [type] and task
- * dependencies [buildDependencies]. Used by variants added lazily through `addAllLater`.
- */
-internal class FilePublishArtifact(
-    private val file: File,
-    private val type: String,
-    private val buildDependencies: TaskDependency,
-) : PublishArtifact {
-    override fun getName(): String = file.nameWithoutExtension.ifEmpty { file.name }
-
-    override fun getExtension(): String = file.extension
-
-    override fun getType(): String = type
-
-    override fun getClassifier(): String? = null
-
-    override fun getFile(): File = file
-
-    override fun getDate(): Date? = null
-
-    override fun getBuildDependencies(): TaskDependency = buildDependencies
 }

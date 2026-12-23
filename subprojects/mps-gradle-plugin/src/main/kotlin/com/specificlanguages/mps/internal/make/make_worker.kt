@@ -59,17 +59,6 @@ internal val DEFAULT_EXECUTE_GENERATORS_DEPENDENCY: String by lazy {
     WORKER_PROPERTIES.getProperty("executeGenerators")
 }
 
-/** How the make worker is started. Make requests with the same spec share a worker process. */
-internal class MakeWorkerSpec(
-    val identity: WorkerIdentity,
-    /** The worker code and project-loader. */
-    val workerClasspath: Set<File>,
-    val javaLauncher: Provider<JavaLauncher>,
-    val maxHeapSize: String,
-    /** Base directory holding per-worker MPS configuration, system, and log directories. */
-    val workerDirectory: File,
-)
-
 /** Builds a [MakeWorkerSpec] from the common worker-task settings. */
 internal fun makeWorkerSpec(
     mpsHome: File,
@@ -177,7 +166,8 @@ private class IgnoringWorkingDirectory(private val delegate: JavaForkOptions) : 
     override fun workingDir(dir: Any): ProcessForkOptions = this
 }
 
-internal interface MpsWorkerParameters : WorkParameters {
+/** Shared Gradle Worker API parameters for running MPS in a worker process. */
+private interface MpsWorkerParameters : WorkParameters {
     val workerClasspath: ConfigurableFileCollection
     /** The class path of MPS, in order. */
     val mpsClassPath: ListProperty<File>
@@ -185,17 +175,19 @@ internal interface MpsWorkerParameters : WorkParameters {
     val workerDirectory: Property<File>
 }
 
-internal interface MakeParameters : MpsWorkerParameters {
+/** Worker parameters for [MakeAction], carrying a make request and its declared output directories. */
+private interface MakeParameters : MpsWorkerParameters {
     val request: Property<MakeRequest>
     val outputDirectories: ListProperty<File>
 }
 
-internal interface ExtractModuleDepsParameters : MpsWorkerParameters {
+/** Worker parameters for [ExtractModuleDepsAction], carrying a module deps extraction or verification request. */
+private interface ExtractModuleDepsParameters : MpsWorkerParameters {
     val request: Property<ExtractModuleDepsRequest>
 }
 
 /** Runs one make request in the worker process. */
-internal abstract class MakeAction : WorkAction<MakeParameters> {
+private abstract class MakeAction : WorkAction<MakeParameters> {
     override fun execute() {
         val worker =
             WorkerClassLoaders.worker(
@@ -229,7 +221,7 @@ internal abstract class MakeAction : WorkAction<MakeParameters> {
 }
 
 /** Runs one module deps extraction or verification request in a worker process. */
-internal abstract class ExtractModuleDepsAction : WorkAction<ExtractModuleDepsParameters> {
+private abstract class ExtractModuleDepsAction : WorkAction<ExtractModuleDepsParameters> {
     override fun execute() {
         WorkerClassLoaders.withModuleDepsWorker(
             parameters.mpsClassPath.get(),
