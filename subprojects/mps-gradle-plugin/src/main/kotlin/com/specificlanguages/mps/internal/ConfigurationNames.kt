@@ -3,39 +3,46 @@ package com.specificlanguages.mps.internal
 /** Names of configurations defined by the plugin. */
 internal object ConfigurationNames {
     /**
-     * MPS libraries that are transitively visible to the consumers of this project (dependency scope).
+     * External libraries and Gradle project dependencies that are transitively visible to the consumers of this Gradle
+     * project (dependency scope).
      *
      * MPS does not distinguish between generation-only, runtime-only and API dependencies, but making this distinction
      * at least in this plugin could prove useful for third-party tooling.
      */
     const val API = "api"
 
-    /** MPS libraries that are only used for testing (dependency scope). Invisible to the consumers of this project. */
+    /**
+     * External libraries and Gradle project dependencies that are only used for testing (dependency scope). Invisible
+     * to the consumers of this Gradle project.
+     */
     const val TEST_IMPLEMENTATION = "testImplementation"
 
     /**
-     * MPS libraries whose modules the packaged artifacts of this project contain (dependency scope). They are used to
-     * build this project like [API] libraries but are not visible to the consumers of this project and are not
-     * published as its dependencies. Their own dependencies are not published either.
+     * External libraries and Gradle project dependencies whose packaged modules are included in the published zip of
+     * this Gradle project (dependency scope). They are used to build this Gradle project like [API] dependencies but
+     * are not visible to the consumers of this Gradle project and are not published as its dependencies. Their own
+     * dependencies are not published either.
      */
     const val EMBEDDED = "embedded"
 
     /**
-     * All MPS libraries that have to be downloaded and extracted to build this project and run its tests (resolvable).
+     * All external libraries and Gradle project dependencies needed to build this Gradle project and run its tests
+     * (resolvable).
      */
     const val MPS_LIBRARIES = "mpsLibraries"
 
     /**
-     * Non-test MPS libraries exposed or embedded by this Gradle project, forwarded across `apiElements` (resolvable).
+     * Non-test external libraries and Gradle project dependencies exposed or embedded by this Gradle project, forwarded
+     * across `apiElements` (resolvable).
      */
     const val EXPORTED_MPS_LIBRARIES = "exportedMpsLibraries"
 
     /**
-     * The packaged artifacts of this project along with all its non-test dependencies (consumable).
+     * The packaged modules of this Gradle project along with all its non-test dependencies (consumable).
      *
-     * Gradle Java plugins distinguish between 'API elements' (required to compile and run consumer projects) and
-     * 'runtime elements' (only necessary to compile consumer projects). As noted in [API], MPS does not make this
-     * distinction so we only have 'API elements' for now, but we may eventually introduce 'runtime elements' for
+     * Gradle Java plugins distinguish between 'API elements' (required to compile and run consumer Gradle projects) and
+     * 'runtime elements' (only necessary to compile consumer Gradle projects). As noted in [API], MPS does not make
+     * this distinction so we only have 'API elements' for now, but we may eventually introduce 'runtime elements' for
      * tooling.
      */
     const val API_ELEMENTS = "apiElements"
@@ -45,7 +52,7 @@ internal object ConfigurationNames {
 
     /**
      * project-loader from mps-build-backends, which the make worker uses (resolvable, dependency scope). It has a
-     * default dependency that can be overridden if the project needs a different version.
+     * default dependency that can be overridden if the Gradle project needs a different version.
      */
     const val MPS_MAKE_WORKER = "mpsMakeWorker"
 

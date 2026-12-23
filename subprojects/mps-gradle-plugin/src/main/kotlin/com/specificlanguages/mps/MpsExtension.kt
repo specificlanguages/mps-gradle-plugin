@@ -52,7 +52,7 @@ interface MpsExtension {
      */
     val javaLauncher: Property<JavaLauncher>
 
-    /** Path variables/folder macros, added to [RunAnt.pathProperties] and passed to the make worker. */
+    /** Path variables and build project macros, added to [RunAnt.pathProperties] and passed to the make worker. */
     val pathVariables: MapProperty<String, File>
 
     /**

@@ -232,7 +232,7 @@ private class TestBuildFactory(
 private fun configureGenerateTasks(build: MpsBuild, parallelismService: Provider<out BuildService<*>>) {
     build.generateTask.configure {
         group = "build"
-        description = "Generates and compiles the modules of the '${build.name}' build."
+        description = "Generates and compiles the modules of the '${build.name}' MPS build."
         dependsOn(build.generateStepTasks)
     }
 
@@ -240,7 +240,7 @@ private fun configureGenerateTasks(build: MpsBuild, parallelismService: Provider
         build.antGenerateTask,
         build,
         targets = listOf("generate"),
-        description = "Runs 'generate' target of the '${build.name}' build.",
+        description = "Runs 'generate' target of the '${build.name}' MPS build.",
     ) {
         usesService(parallelismService)
     }
@@ -256,7 +256,7 @@ private fun configureLayoutAntTask(
         task,
         build,
         targets = listOf("clean", target),
-        description = "Runs 'clean' and '$target' targets of the '${build.name}' build.",
+        description = "Runs 'clean' and '$target' targets of the '${build.name}' MPS build.",
     ) {
         group = "build"
         dependsOn(build.generateTask)

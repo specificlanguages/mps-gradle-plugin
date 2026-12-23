@@ -62,10 +62,10 @@ abstract class RunAnt : DefaultTask() {
     @get:Internal("not considered inputs") abstract val pathProperties: MapProperty<String, File>
 
     /**
-     * Artifacts directories of the build projects that the build script depends on. Each directory `X` is passed to Ant
-     * as the property `artifacts.X`, which is where MPS-generated build scripts look for the artifacts of a dependency
-     * build project named `X`. The name of each directory must therefore match the name of its build project. All other
-     * properties take precedence over these.
+     * Artifacts directories of the MPS build projects that the Ant build script depends on. Each directory `X` is
+     * passed to Ant as the property `artifacts.X`, which is where MPS-generated Ant build scripts look for the
+     * artifacts of a dependency MPS build project named `X`. The name of each directory must therefore match the name
+     * of its MPS build project. All other properties take precedence over these.
      *
      * The contents of the directories are not considered task inputs, only their paths are. The task depends on the
      * tasks that produce the directories.

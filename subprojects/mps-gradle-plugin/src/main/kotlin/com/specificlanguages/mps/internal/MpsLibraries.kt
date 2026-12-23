@@ -198,7 +198,8 @@ internal fun Project.registerMpsLibraries(
             )
 
             group = "build setup"
-            description = "Sets up the project and the projects it depends on so that it can be opened in MPS."
+            description =
+                "Sets up the Gradle project and the Gradle projects it depends on so that it can be opened in MPS."
         }
 
     return MpsLibraries(

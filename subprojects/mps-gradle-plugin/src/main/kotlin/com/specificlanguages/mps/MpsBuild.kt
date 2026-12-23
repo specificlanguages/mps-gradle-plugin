@@ -13,9 +13,9 @@ import org.gradle.api.tasks.TaskProvider
 
 abstract class MpsBuild(
     /**
-     * The lifecycle task that generates and compiles the modules of the build. It depends on a task that forks Ant to
-     * run the `generate` target of [antBuildScript] or, if the project opted in with
-     * [MpsExtension.makeModulesSeparately], on the make tasks of the build.
+     * The lifecycle task that generates and compiles the modules of the MPS build. It depends on a task that forks Ant
+     * to run the `generate` target of [antBuildScript] or, if the Gradle project opted in with
+     * [MpsExtension.makeModulesSeparately], on the make tasks of the MPS build.
      */
     val generateTask: TaskProvider<Task>,
     /** The task that forks Ant to run the `generate` target of [antBuildScript]. */
@@ -44,14 +44,14 @@ abstract class MpsBuild(
     abstract val antBuildScript: RegularFileProperty
 
     /**
-     * The artifacts directory where the build places its artifacts. Typically
-     * `$buildDir/artifacts/[build-project-name]`. `build.layout` Ant property will be set to this directory.
+     * The artifacts directory where the MPS build places its artifacts. Typically
+     * `$buildDir/artifacts/[mps-build-project-name]`. `build.layout` Ant property will be set to this directory.
      */
     abstract val artifactsDirectory: DirectoryProperty
 
     /**
-     * Other builds that this build depends on. This translates to the dependency on the
-     * [assemble task][MainBuild.assembleTask] of the corresponding build.
+     * Other MPS builds that this MPS build depends on. This translates to the dependency on the
+     * [assemble task][MainBuild.assembleTask] of the corresponding MPS build.
      */
     abstract val dependencies: SetProperty<MainBuild>
 
@@ -72,9 +72,9 @@ constructor(
 ) : MpsBuild(generateTask, antGenerateTask) {
 
     /**
-     * Indicates whether the build is internal or published (packaged). Published builds have their artifacts included
-     * in the zip produced by the `zip` task and published by `components["mps"]`. By default, all main builds are
-     * published.
+     * Indicates whether the MPS build is internal or published (packaged). Published MPS builds have their artifacts
+     * included in the zip produced by the `zip` task and published by `components["mps"]`. By default, all main MPS
+     * builds are published.
      */
     abstract val published: Property<Boolean>
 
@@ -93,7 +93,7 @@ constructor(
     antGenerateTask: TaskProvider<RunAnt>,
     /**
      * The task that forks Ant to run the `clean` and `check` targets of [antBuildScript], in that order. In
-     * MPS-generated Ant files `check` depends on `assemble` and it is not possible to run `check` alone.
+     * MPS-generated Ant build scripts `check` depends on `assemble` and it is not possible to run `check` alone.
      */
     val assembleAndCheckTask: TaskProvider<out RunAnt>,
 ) : MpsBuild(generateTask, antGenerateTask) {
