@@ -1,7 +1,6 @@
 package com.specificlanguages.mps
 
 import java.io.File
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
@@ -233,7 +232,4 @@ class BundledDependencyTest {
         val classifierSuffix = if (classifier != null) "-$classifier" else ""
         dir.resolve("$artifact-$version$classifierSuffix.$extension").writeText(content)
     }
-
-    private fun runner(projectDir: File, vararg arguments: String): GradleRunner =
-        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 }

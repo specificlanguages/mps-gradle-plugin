@@ -14,7 +14,6 @@ import org.gradle.api.attributes.Attribute
 import org.gradle.api.internal.TaskInternal
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.testfixtures.ProjectBuilder
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
@@ -284,7 +283,7 @@ class MakeTaskTest {
     ) {
         MpsJsonFixture.writeTo(workDir)
 
-        val result = GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("zip").build()
+        val result = runner(workDir, "zip").build()
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json.build.common")?.outcome)
@@ -308,7 +307,7 @@ class MakeTaskTest {
         assertThat(languageJarEntries, not(hasItem(endsWith(".deps.json"))))
 
         // Re-running zip after Ant assembleMain keeps all make tasks up to date, including modules with 0 Java files.
-        val second = GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("zip").build()
+        val second = runner(workDir, "zip").build()
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":make_com.specificlanguages.json")?.outcome)
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":make_com.specificlanguages.json.build.common")?.outcome)
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateBuildScripts")?.outcome)
@@ -615,12 +614,7 @@ class MakeTaskTest {
                 )
             )
 
-        val result =
-            GradleRunner.create()
-                .withProjectDir(workDir)
-                .withPluginClasspath()
-                .withArguments(":generateBuildScripts")
-                .buildAndFail()
+        val result = runner(workDir, ":generateBuildScripts").buildAndFail()
 
         assertEquals(TaskOutcome.FAILED, result.task(":generateBuildScripts")?.outcome)
         assertThat(result.output, containsString("Module unmade.msd is loaded but was not made."))

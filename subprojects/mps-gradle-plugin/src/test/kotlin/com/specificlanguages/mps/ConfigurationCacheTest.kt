@@ -4,7 +4,6 @@ import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
@@ -56,14 +55,14 @@ class ConfigurationCacheTest {
         source.writeText("")
         createGeneratedDirs()
 
-        val first = runner(projectDir, "clean").build()
+        val first = runner(projectDir, "clean", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":cleanMpsGenerated")?.outcome)
         generatedDirs.forEach { assertFalse(it.exists(), "$it should be deleted") }
         assertTrue(source.exists(), "$source should be kept")
 
         createGeneratedDirs()
 
-        val second = runner(projectDir, "clean").build()
+        val second = runner(projectDir, "clean", "--configuration-cache").build()
         assertThat(second.output, containsString("Reusing configuration cache."))
         generatedDirs.forEach { assertFalse(it.exists(), "$it should be deleted") }
     }
@@ -96,9 +95,9 @@ class ConfigurationCacheTest {
             )
 
         // The first build creates the build directory, so that `clean` in the second one has something to delete.
-        runner(projectDir, "runAnt").build()
+        runner(projectDir, "runAnt", "--configuration-cache").build()
 
-        val result = runner(projectDir, "clean", "runAnt").build()
+        val result = runner(projectDir, "clean", "runAnt", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":runAnt")?.outcome)
         assertThat(result.output, containsString("Hello from Ant"))
     }
@@ -181,12 +180,12 @@ class ConfigurationCacheTest {
         writeBuildModel(rootDir.resolve("producer/solutions/build/models/build.mps"), "solutions/runtime/runtime.msd")
         writeSolution(consumerBuild, "consumer-build", "producer-build", listedModulePath = null, listedModuleId = null)
 
-        runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
-        val reused = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
+        runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
+        val reused = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
         assertThat(reused.output, containsString("Reusing configuration cache."))
 
         writeSolution(producerRuntime, "runtime", "jdk")
-        val edited = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run").build()
+        val edited = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
         assertThat(edited.output, containsString("runtime.msd.deps.json' has changed"))
     }
 
@@ -196,8 +195,8 @@ class ConfigurationCacheTest {
     ) {
         writeMpsJsonProjectThatMakesModulesSeparately(projectDir)
 
-        runner(projectDir, "generateMain", "--dry-run").build()
-        val reused = runner(projectDir, "generateMain", "--dry-run").build()
+        runner(projectDir, "generateMain", "--dry-run", "--configuration-cache").build()
+        val reused = runner(projectDir, "generateMain", "--dry-run", "--configuration-cache").build()
         assertThat(reused.output, containsString("Reusing configuration cache."))
 
         val buildDeps =
@@ -205,7 +204,7 @@ class ConfigurationCacheTest {
                 "solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd.deps.json"
             )
         buildDeps.appendText("\n")
-        val edited = runner(projectDir, "generateMain", "--dry-run").build()
+        val edited = runner(projectDir, "generateMain", "--dry-run", "--configuration-cache").build()
         assertThat(edited.output, containsString("com.specificlanguages.json.build.msd.deps.json' has changed"))
     }
 
@@ -214,18 +213,18 @@ class ConfigurationCacheTest {
         @TempDir projectDir: File
     ) {
         writeMpsJsonProjectThatMakesModulesSeparately(projectDir)
-        runner(projectDir, "generateMain", "--dry-run").build()
+        runner(projectDir, "generateMain", "--dry-run", "--configuration-cache").build()
 
         val model =
             projectDir.resolve("languages/com.specificlanguages.json/models/com.specificlanguages.json.editor.mps")
         model.appendText("\n")
-        val bodyEdited = runner(projectDir, "generateMain", "--dry-run").build()
+        val bodyEdited = runner(projectDir, "generateMain", "--dry-run", "--configuration-cache").build()
         assertThat(bodyEdited.output, containsString("Reusing configuration cache."))
 
         val langDeps =
             projectDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl.deps.json")
         langDeps.appendText("\n")
-        val depsEdited = runner(projectDir, "generateMain", "--dry-run").build()
+        val depsEdited = runner(projectDir, "generateMain", "--dry-run", "--configuration-cache").build()
         assertThat(depsEdited.output, containsString("com.specificlanguages.json.mpl.deps.json' has changed"))
     }
 
@@ -365,7 +364,15 @@ class ConfigurationCacheTest {
         expectedTasks: List<String>,
         excludedTasks: List<String>,
     ) {
-        val first = runner(projectDir, "generate", "--dry-run", "-Dorg.gradle.unsafe.isolated-projects=true").build()
+        val first =
+            runner(
+                    projectDir,
+                    "generate",
+                    "--dry-run",
+                    "-Dorg.gradle.unsafe.isolated-projects=true",
+                    "--configuration-cache",
+                )
+                .build()
         for (task in expectedTasks) {
             assertThat(first.output, containsString("$task SKIPPED"))
         }
@@ -373,7 +380,15 @@ class ConfigurationCacheTest {
             assertThat(first.output, not(containsString("$task SKIPPED")))
         }
 
-        val second = runner(projectDir, "generate", "--dry-run", "-Dorg.gradle.unsafe.isolated-projects=true").build()
+        val second =
+            runner(
+                    projectDir,
+                    "generate",
+                    "--dry-run",
+                    "-Dorg.gradle.unsafe.isolated-projects=true",
+                    "--configuration-cache",
+                )
+                .build()
         assertThat(second.output, containsString("Reusing configuration cache."))
     }
 
@@ -547,10 +562,4 @@ class ConfigurationCacheTest {
             )
         )
     }
-
-    private fun runner(projectDir: File, vararg tasks: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments(*tasks, "--configuration-cache")
 }

@@ -7,7 +7,6 @@ import java.io.File
 import java.util.UUID
 import org.gradle.api.GradleException
 import org.gradle.api.internal.project.ProjectInternal
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
@@ -300,12 +299,7 @@ class ExtraOutputsDslTest {
                     .trimIndent()
             )
 
-        val result =
-            GradleRunner.create()
-                .withProjectDir(workDir)
-                .withPluginClasspath()
-                .withArguments("verifyExtraOutputs")
-                .build()
+        val result = runner(workDir, "verifyExtraOutputs").build()
 
         assertThat(result.output, containsString("extraOutputPathsByModule=[$aId:[doc_gen, extra_out, kit_gen]]"))
         assertThat(result.output, containsString("hasDocGen=true"))

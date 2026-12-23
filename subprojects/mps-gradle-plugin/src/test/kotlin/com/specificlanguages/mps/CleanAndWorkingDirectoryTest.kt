@@ -3,7 +3,6 @@ package com.specificlanguages.mps
 import com.specificlanguages.mps.internal.make.TestModules
 import java.io.File
 import java.nio.file.Files
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -62,7 +61,7 @@ class CleanAndWorkingDirectoryTest {
         val outsideGenerated = outsideDir.resolve("solutions/outside/source_gen").also { it.mkdirs() }
         Files.createSymbolicLink(projectDir.resolve("code/linked").toPath(), outsideDir.toPath())
 
-        runner(projectDir, ":cleanMpsGenerated").build()
+        runner(projectDir, ":cleanMpsGenerated", "--configuration-cache").build()
 
         assertFalse(rootGenerated.exists(), "$rootGenerated should be deleted")
         assertTrue(outsideMpsProject.exists(), "$outsideMpsProject should be kept, it is outside the MPS project")
@@ -72,7 +71,7 @@ class CleanAndWorkingDirectoryTest {
         assertTrue(plainGenerated.exists(), "$plainGenerated should be kept, it belongs to a subproject")
         assertTrue(outsideGenerated.exists(), "$outsideGenerated should be kept, it is behind a symbolic link")
 
-        val result = runner(projectDir, ":sub:clean").build()
+        val result = runner(projectDir, ":sub:clean", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":sub:cleanMpsGenerated")?.outcome)
         assertFalse(subGenerated.exists(), "$subGenerated should be deleted by the subproject's clean")
     }
@@ -152,7 +151,7 @@ class CleanAndWorkingDirectoryTest {
                 it.resolve("keep.txt").writeText("keep")
             }
 
-        runner(optedInDir, "cleanMpsGenerated").build()
+        runner(optedInDir, "cleanMpsGenerated", "--configuration-cache").build()
         assertFalse(extraDir.exists(), "$extraDir should be deleted by cleanMpsGenerated")
         assertFalse(buildExtraDir.exists(), "$buildExtraDir should be deleted by cleanMpsGenerated")
         assertTrue(unrelatedDir.exists(), "$unrelatedDir should be kept")
@@ -160,7 +159,7 @@ class CleanAndWorkingDirectoryTest {
         // Second run reuses the configuration cache and deletes recreated extra outputs too.
         extraDir.mkdirs()
         extraDir.resolve("Doc.html").writeText("html2")
-        val second = runner(optedInDir, "cleanMpsGenerated").build()
+        val second = runner(optedInDir, "cleanMpsGenerated", "--configuration-cache").build()
         assertTrue(second.output.contains("Reusing configuration cache."), second.output)
         assertFalse(extraDir.exists(), "$extraDir should be deleted on cached cleanMpsGenerated run")
 
@@ -170,7 +169,7 @@ class CleanAndWorkingDirectoryTest {
                 it.mkdirs()
                 it.resolve("Doc.html").writeText("keep")
             }
-        runner(nonOptedDir, "cleanMpsGenerated").build()
+        runner(nonOptedDir, "cleanMpsGenerated", "--configuration-cache").build()
         assertTrue(unoptedExtraDir.exists(), "$unoptedExtraDir must not be deleted when not opted in")
     }
 
@@ -207,7 +206,7 @@ class CleanAndWorkingDirectoryTest {
                     .trimIndent()
             )
 
-        runner(projectDir, "defaultWorkingDirectory").build()
+        runner(projectDir, "defaultWorkingDirectory", "--configuration-cache").build()
 
         val temporaryDir = projectDir.resolve("build/tmp/defaultWorkingDirectory")
         val workFile = temporaryDir.resolve("work/previous-run.txt").also { it.writeText("") }
@@ -218,16 +217,10 @@ class CleanAndWorkingDirectoryTest {
             }
         val buildFile = projectDir.resolve("build/keep.txt").also { it.writeText("") }
 
-        runner(projectDir, "defaultWorkingDirectory", "buildWorkingDirectory").build()
+        runner(projectDir, "defaultWorkingDirectory", "buildWorkingDirectory", "--configuration-cache").build()
 
         assertFalse(workFile.exists(), "$workFile should be deleted with the default working directory")
         assertTrue(systemFile.exists(), "$systemFile should be kept because it is outside the working directory")
         assertTrue(buildFile.exists(), "$buildFile should be kept because a custom working directory is preserved")
     }
-
-    private fun runner(projectDir: File, vararg tasks: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments(*tasks, "--configuration-cache")
 }

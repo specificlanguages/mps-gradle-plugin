@@ -1,9 +1,9 @@
 package com.specificlanguages.mps.scenario
 
 import com.specificlanguages.mps.internal.make.TestModules
+import com.specificlanguages.mps.runner
 import java.io.File
 import java.util.UUID
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
@@ -360,14 +360,7 @@ class CrossProjectMakeScenariosTest {
         }
         project.writeTo(workDir, workDir.resolve("build-cache"))
 
-        val dryRun =
-            GradleRunner.create()
-                .withProjectDir(workDir)
-                .withPluginClasspath()
-                .withArguments(":consumer:generateMain", "--dry-run")
-                .build()
-                .output
-                .lines()
+        val dryRun = runner(workDir, ":consumer:generateMain", "--dry-run").build().output.lines()
 
         assertThat(dryRun, hasItem(":lib:assembleMain SKIPPED"))
         assertThat(dryRun, not(hasItem(":lib:antGenerateMain SKIPPED")))
@@ -381,12 +374,7 @@ class CrossProjectMakeScenariosTest {
         }
         project.writeTo(workDir, workDir.resolve("build-cache"))
 
-        val result =
-            GradleRunner.create()
-                .withProjectDir(workDir)
-                .withPluginClasspath()
-                .withArguments(":app:make_a")
-                .buildAndFail()
+        val result = runner(workDir, ":app:make_a").buildAndFail()
 
         assertThat(result.output, containsString("Required external module secret is not loaded."))
     }
@@ -453,12 +441,7 @@ class CrossProjectMakeScenariosTest {
                     .trimIndent()
             )
 
-        val result =
-            GradleRunner.create()
-                .withProjectDir(workDir)
-                .withPluginClasspath()
-                .withArguments(":base:verifyVariants", ":app:make_consumer", ":app:verifyConsumerDeps")
-                .build()
+        val result = runner(workDir, ":base:verifyVariants", ":app:make_consumer", ":app:verifyConsumerDeps").build()
 
         val withDocLine = result.output.lineSequence().single { it.startsWith("withDocVariant=") }
         val emptyLine = result.output.lineSequence().single { it.startsWith("emptyVariant=") }

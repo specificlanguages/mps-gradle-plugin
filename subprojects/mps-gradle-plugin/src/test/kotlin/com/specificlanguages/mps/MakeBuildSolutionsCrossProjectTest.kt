@@ -248,6 +248,5 @@ class MakeBuildSolutionsCrossProjectTest {
         assertThat(existingScript.readText(), `is`("<project name=\"tracked\"/>"))
     }
 
-    private fun runner(vararg arguments: String): GradleRunner =
-        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
+    private fun runner(vararg arguments: String): GradleRunner = runner(projectDir, *arguments)
 }

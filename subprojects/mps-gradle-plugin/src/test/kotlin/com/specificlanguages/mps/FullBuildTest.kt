@@ -3,7 +3,6 @@ package com.specificlanguages.mps
 import java.io.File
 import java.util.Properties
 import java.util.zip.ZipFile
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
@@ -38,7 +37,7 @@ class FullBuildTest {
         TEST_PROJECT_DIR.copyRecursively(workDir)
         writeGradleProperties(workDir)
 
-        val result = GradleRunner.create().withProjectDir(workDir).withPluginClasspath().withArguments("zip").build()
+        val result = runner(workDir, "zip").build()
 
         assertEquals(
             TaskOutcome.SUCCESS,

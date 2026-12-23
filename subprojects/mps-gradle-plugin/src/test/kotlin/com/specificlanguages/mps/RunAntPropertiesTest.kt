@@ -2,7 +2,6 @@ package com.specificlanguages.mps
 
 import java.io.File
 import java.util.Properties
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.*
 import org.junit.jupiter.api.Test
@@ -24,7 +23,7 @@ class RunAntPropertiesTest {
             echoedProperties = listOf("my.path", "my.value"),
         )
 
-        val output = runner("echoProperties", "--info").build().output
+        val output = runner(projectDir, "echoProperties", "--info", "--configuration-cache").build().output
         val lines = output.lines().map { it.trim() }
 
         assertThat(
@@ -62,7 +61,7 @@ class RunAntPropertiesTest {
             targets = listOf("dump"),
         )
 
-        runner("echoProperties").build()
+        runner(projectDir, "echoProperties", "--configuration-cache").build()
 
         assertThat(loadProperties("main.properties").getProperty("my.value"), equalTo(awkwardValue))
         assertThat(loadProperties("antcall.properties").getProperty("my.value"), equalTo(awkwardValue))
@@ -90,7 +89,8 @@ class RunAntPropertiesTest {
             """,
         )
 
-        val lines = runner("echoProperties").build().output.lines().map { it.trim() }
+        val lines =
+            runner(projectDir, "echoProperties", "--configuration-cache").build().output.lines().map { it.trim() }
 
         val root = projectDir.canonicalFile
         assertThat(
@@ -134,10 +134,4 @@ class RunAntPropertiesTest {
 
         projectDir.resolve("build.xml").writeText(echoBuildXml(echoedProperties, extraTargets))
     }
-
-    private fun runner(vararg arguments: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments(*arguments, "--configuration-cache")
 }

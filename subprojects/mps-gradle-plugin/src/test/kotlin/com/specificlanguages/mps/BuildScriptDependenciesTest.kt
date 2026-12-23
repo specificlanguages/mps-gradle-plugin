@@ -2,7 +2,6 @@ package com.specificlanguages.mps
 
 import java.nio.file.Path
 import kotlin.io.path.writeText
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert
 import org.hamcrest.Matchers
 import org.junit.jupiter.api.Test
@@ -46,12 +45,7 @@ class BuildScriptDependenciesTest {
                     .trimIndent()
             )
 
-        val buildResult =
-            GradleRunner.create()
-                .withProjectDir(tempDir.toFile())
-                .withPluginClasspath()
-                .withArguments("checkTest", "--dry-run")
-                .build()
+        val buildResult = runner(tempDir.toFile(), "checkTest", "--dry-run").build()
 
         MatcherAssert.assertThat(
             buildResult.output.lines(),

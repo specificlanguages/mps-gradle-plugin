@@ -1,9 +1,9 @@
 package com.specificlanguages.mps.scenario
 
+import com.specificlanguages.mps.runner
 import java.io.File
 import java.nio.file.Files
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
@@ -178,12 +178,7 @@ internal class CacheScenarioBuilder {
         fun build(tasks: List<String>, expected: Map<String, TaskOutcome>?) {
             // A failed check shows the build output, where caching debug lists the fingerprint of each task input.
             val arguments = tasks + "--build-cache" + "--stacktrace" + "-Dorg.gradle.caching.debug=true"
-            val result =
-                GradleRunner.create()
-                    .withProjectDir(projectDir)
-                    .withPluginClasspath()
-                    .withArguments(arguments + variant.arguments)
-                    .build()
+            val result = runner(projectDir, *(arguments + variant.arguments).toTypedArray()).build()
             val firstInRelocatedCheckout = relocated && !built
             built = true
             if (expected != null) check(result, expected, firstInRelocatedCheckout)

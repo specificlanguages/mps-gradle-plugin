@@ -3,7 +3,6 @@ package com.specificlanguages.mps
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.filePerRootBuildModelXml
 import java.io.File
-import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
@@ -180,7 +179,4 @@ class FilePerRootBuildModelsTest {
             runner(projectDir, ":a:generateBuildScripts", "--dry-run").build().output.lines()
         assertThat(consumerBuildScriptsDryRun, hasItem(":a:generateBuildScripts SKIPPED"))
     }
-
-    private fun runner(projectDir: File, vararg arguments: String): GradleRunner =
-        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 }

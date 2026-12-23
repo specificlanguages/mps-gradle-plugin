@@ -1,7 +1,6 @@
 package com.specificlanguages.mps
 
 import java.io.File
-import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -21,10 +20,6 @@ class DeprecationTest {
                     .trimIndent()
             )
 
-        GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("help", "--warning-mode=fail")
-            .build()
+        runner(projectDir, "help", "--warning-mode=fail").build()
     }
 }

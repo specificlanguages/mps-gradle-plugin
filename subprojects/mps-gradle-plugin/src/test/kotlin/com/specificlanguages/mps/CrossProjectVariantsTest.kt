@@ -422,8 +422,7 @@ class CrossProjectVariantsTest {
         assertThat(projectDir.resolve("app/a/classes_gen/Generated.class").isFile, org.hamcrest.Matchers.`is`(true))
     }
 
-    private fun runner(vararg arguments: String): GradleRunner =
-        GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
+    private fun runner(vararg arguments: String): GradleRunner = runner(projectDir, *arguments)
 }
 
 internal fun gradleBuildScript(
