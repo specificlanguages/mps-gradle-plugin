@@ -10,6 +10,7 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * Fails a publication that would not resolve for consumers or would violate release-stability rules. A project
@@ -22,6 +23,7 @@ import org.gradle.api.tasks.TaskAction
  * prerelease dependencies), and that every internal dependency is available at the exact referenced version in the
  * repository consumers resolve from.
  */
+@DisableCachingByDefault(because = "Queries a remote Maven repository over HTTP")
 abstract class CheckPublishedDependenciesTask : DefaultTask() {
 
     @get:Input abstract val subprojectVersion: Property<String>

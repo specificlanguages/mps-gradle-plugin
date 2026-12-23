@@ -13,6 +13,11 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.validatePlugins {
+    enableStricterValidation = true
+    failOnWarning = true
+}
+
 // Test and validate the build logic whenever it changes, so that a failing check fails the build.
 tasks.jar {
     finalizedBy(tasks.test, tasks.validatePlugins)

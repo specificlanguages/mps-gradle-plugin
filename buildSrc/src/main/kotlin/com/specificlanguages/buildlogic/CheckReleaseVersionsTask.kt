@@ -9,6 +9,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * A subproject and the internal subprojects it depends on, captured at configuration time. [bundledPaths] are the
@@ -30,6 +31,7 @@ data class SubprojectInfo(
  * runtime locks. The runtime lock of a subproject includes the dependencies of its bundled libraries, so their
  * lockfiles are not compared.
  */
+@DisableCachingByDefault(because = "Inspects git history and tags in the local repository")
 abstract class CheckReleaseVersionsTask @Inject constructor(private val execOperations: ExecOperations) :
     DefaultTask() {
 

@@ -5,6 +5,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
 /** Parsed `group:name:version` coordinates of a project dependency, shared across release and publication checks. */
 internal data class DependencyCoordinate(val group: String, val name: String, val version: String) {
@@ -45,6 +46,7 @@ internal fun incompatibleReleaseDependencies(
 }
 
 /** Checks dependency versions without requiring the subproject itself to be ready for publication. */
+@DisableCachingByDefault(because = "In-memory version check with no outputs")
 abstract class CheckSnapshotDependenciesTask : DefaultTask() {
 
     /** Coordinates (`group:name:version`) of the subproject's project dependencies. */

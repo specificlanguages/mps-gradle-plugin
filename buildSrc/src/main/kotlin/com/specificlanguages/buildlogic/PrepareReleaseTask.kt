@@ -14,6 +14,7 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * Prepares the release of one subproject: sets the target version in the subproject's `gradle.properties`, and (for a
@@ -28,6 +29,7 @@ import org.gradle.process.ExecOperations
  *
  * Files already in their release state are left alone, so a run that was aborted halfway can be repeated.
  */
+@DisableCachingByDefault(because = "Modifies release files and creates a git commit")
 abstract class PrepareReleaseTask @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
 
     @get:Internal abstract val subprojectName: Property<String>

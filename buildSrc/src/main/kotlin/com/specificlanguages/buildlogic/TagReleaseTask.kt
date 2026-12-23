@@ -9,6 +9,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * Creates the `<subproject>-<version>` release tag on `main` after the release commit made by `prepareRelease` has been
@@ -16,6 +17,7 @@ import org.gradle.process.ExecOperations
  * different hash than the one created locally, so the tag can only be created once the commit is on `main`. Pushing the
  * tag (which triggers the publish workflow) is left to the caller.
  */
+@DisableCachingByDefault(because = "Creates a git tag in the local repository")
 abstract class TagReleaseTask @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
 
     @get:Internal abstract val subprojectName: Property<String>

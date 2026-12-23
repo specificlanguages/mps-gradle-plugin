@@ -9,8 +9,11 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * Fails if the version bump declared for this subproject is smaller than the change to its public API requires.
@@ -19,6 +22,7 @@ import org.gradle.process.ExecOperations
  * binary-compatibility-validator `.api` dump committed at that tag. Comparing it against the current `.api` dump yields
  * the required change level, which is checked against the actual `baseline -> current` bump.
  */
+@DisableCachingByDefault(because = "Compares against git tags in the local repository")
 abstract class ApiCompatibilityCheckTask @Inject constructor(private val execOperations: ExecOperations) :
     DefaultTask() {
 
@@ -26,7 +30,7 @@ abstract class ApiCompatibilityCheckTask @Inject constructor(private val execOpe
 
     @get:Input abstract val targetVersion: Property<String>
 
-    @get:InputFiles abstract val currentApiFile: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val currentApiFile: ConfigurableFileCollection
 
     /** Path of the `.api` dump relative to the repository root, used to read the baseline from a git tag. */
     @get:Input abstract val apiFilePath: Property<String>
