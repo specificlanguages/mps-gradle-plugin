@@ -36,6 +36,7 @@ interface MpsExtension {
     val externalLibraryDirectories: ConfigurableFileCollection
     val javaLauncher: Property<JavaLauncher>
     val pathVariables: MapProperty<String, File>
+    val environment: MapProperty<String, String>
     val antClasspath: ConfigurableFileCollection
 
     @get:Incubating
@@ -71,10 +72,14 @@ interface MpsExtension {
   it (for example with a shared directory or another Gradle project's task or configuration output, bypassing
   `resolveMpsLibraries`). All configured directories are wired into `setup`, MPS build [`RunAnt`](tasks.md#runant)
   tasks, [`MakeTask`](tasks.md#maketask), and [`ExtractModuleDeps`](tasks.md#extractmoduledeps).
-- `javaLauncher` – JVM used by [`RunAnt`](tasks.md#runant) and [`MakeTask`](tasks.md#maketask) by default. Defaults to
-  `jbrToolchain.javaLauncher` from the `jbr` configuration.
+- `javaLauncher` – JVM used by [`RunAnt`](tasks.md#runant), [`MakeTask`](tasks.md#maketask), and
+  [`ExtractModuleDeps`](tasks.md#extractmoduledeps) by default. Defaults to `jbrToolchain.javaLauncher` from the `jbr`
+  configuration.
 - `pathVariables` – path variables passed to the make worker and as Ant properties (`pathProperties`) to all
   [`RunAnt`](tasks.md#runant) tasks. Empty by default.
+- `environment` – additional environment variables merged on top of the current process environment for processes
+  started by this plugin's tasks ([`RunAnt`](tasks.md#runant), [`MakeTask`](tasks.md#maketask), and
+  [`ExtractModuleDeps`](tasks.md#extractmoduledeps)). Empty by default. Not a build-cache input.
 - `antClasspath` – Ant classpath used by [`RunAnt`](tasks.md#runant) by default. Defaults to
   `$mpsHome/lib/ant/lib/*.jar`, excluding `ant-mps.jar`. Call `from(...)` to append extra JARs to the default, or
   `setFrom(...)` to replace it.

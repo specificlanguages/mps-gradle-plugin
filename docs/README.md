@@ -57,9 +57,8 @@ Hand-written reference covering every public type, task, configuration, and Grad
   [`BundledDependency`](reference/builds.md#bundleddependency).
 - [Tasks](reference/tasks.md) – [`RunAnt`](reference/tasks.md#runant), [`MakeTask`](reference/tasks.md#maketask),
   [`MakeBuildSolutions`](reference/tasks.md#makebuildsolutions),
-  [`MakeModuleCycle`](reference/tasks.md#makemodulecycle),
-  [`MakeGeneratorOptions`](reference/tasks.md#makegeneratoroptions),
-  [`ExtractModuleDeps`](reference/tasks.md#extractmoduledeps), registered tasks, and the task dependency graph.
+  [`MakeModuleCycle`](reference/tasks.md#makemodulecycle), [`ExtractModuleDeps`](reference/tasks.md#extractmoduledeps),
+  registered tasks, and the task dependency graph.
 - [Configurations, component, and Gradle properties](reference/configurations-and-properties.md) – configurations,
   `components["mps"]`, and Gradle properties.
 

@@ -117,9 +117,9 @@ dependency in `mpsMakeWorker` to override its version.
 
 </details>
 
-Each make task depends on the make tasks of modules that MPS must make before it. It runs with the
-[`MakeGeneratorOptions`](../reference/tasks.md#makegeneratoroptions) and Java level of its owning MPS build project and
-loads only the modules in its generation closure.
+Each make task depends on the make tasks of modules that MPS must make before it. It runs with the generator options
+(`BuildMps_GeneratorOptions`, or MPS build-language defaults) and Java level of its owning MPS build project and loads
+only the modules in its generation closure.
 
 ## Cross-project per-module variants
 
@@ -161,7 +161,7 @@ All file inputs use relative path sensitivity, so build-cache entries are reloca
 paths for Java-only modules. Modules compiled with Kotlin are not relocatable (MPS writes absolute paths into
 `kotlin_compiled_cache.xml`), and generated LaTeX documentation embeds absolute paths. Files outside model roots that
 models reference (such as icons or module resources) are not declared as inputs. See
-[`MakeTask`](../reference/tasks.md#maketask) for the full list of task inputs.
+[`MakeTask`](../reference/tasks.md#maketask) for what inputs make tasks track.
 
 ## Incremental assemble and check tasks
 
@@ -174,13 +174,12 @@ incremental inputs and outputs on `assemble<Name>` and `check<Name>` so unchange
 keeping [`RunAnt`](../reference/tasks.md#runant) `@DisableCachingByDefault`, so build caching stays off unless opted in
 per task):
 
-- **Inputs** (on top of `RunAnt`'s built-in inputs): the MPS distribution (`mpsDistribution`), the contents of
-  `artifactsDirectories` (upstream MPS builds and extracted external libraries), listed module descriptors and sources,
-  non-cache make task outputs (the output root—`source_gen` by default—`test_gen`, plain-text, documentation, and
-  configured `extraOutputs`, plus `classes_gen` only when the MPS build project enables `useMakeTask`), and file/fileset
-  inputs extracted into `<descriptor>.deps.json` from the MPS build project's parts and layout (such as module
-  resources, hand-written Java sources, JAR dependencies, and layout `file`/`files`/`copy` entries, honoring
-  `include`/`exclude` selectors).
+- **Inputs** (on top of `RunAnt`'s built-in inputs): the MPS distribution, the contents of `artifactsDirectories`
+  (upstream MPS builds and extracted external libraries), listed module descriptors and sources, non-cache make task
+  outputs (the output root—`source_gen` by default—`test_gen`, plain-text, documentation, and configured `extraOutputs`,
+  plus `classes_gen` only when the MPS build project enables `useMakeTask`), and file/fileset inputs extracted into
+  `<descriptor>.deps.json` from the MPS build project's parts and layout (such as module resources, hand-written Java
+  sources, JAR dependencies, and layout `file`/`files`/`copy` entries, honoring `include`/`exclude` selectors).
 - **Outputs of `assemble<Name>`** ([`MainBuild`](../reference/builds.md#mainbuild)): `build.artifactsDirectory`, which
   lets downstream tasks wire `from(build.assembleTask)` directly and keeps `zip` `UP-TO-DATE` when nothing changed.
 - **Outputs of `check<Name>`** ([`TestBuild`](../reference/builds.md#testbuild)): the individual JUnit XML report files
@@ -239,11 +238,11 @@ Repeated `mps.caching { extraOutputs { ... } }` calls merge additively before
 while individual subprojects add subproject-specific ones. Rules have no effect if
 [`makeModulesSeparately()`](../reference/extension.md#mpsextension) is not called.
 
-Matched directories become part of the make task's outputs, selective cache key (`extraOutputPathsByModule`), downstream
-`dependencyOutputs` and per-module variants, and `cleanMpsGenerated`. See
-[`ExtraOutputs`](../reference/extension.md#extraoutputs) for matching rules (including own-devkit expansion and external
-devkit caveats) and [`ExtraOutputDirectories`](../reference/extension.md#extraoutputdirectories) for path resolution,
-`.caches` siblings, and validation errors.
+Matched directories become part of the make task's outputs, selective cache key, downstream make task inputs and
+per-module variants, and `cleanMpsGenerated`. See [`ExtraOutputs`](../reference/extension.md#extraoutputs) for matching
+rules (including own-devkit expansion and external devkit caveats) and
+[`ExtraOutputDirectories`](../reference/extension.md#extraoutputdirectories) for path resolution, `.caches` siblings,
+and validation errors.
 
 ## Parallel make workers
 

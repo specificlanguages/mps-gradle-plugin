@@ -50,7 +50,9 @@ abstract class RunAnt : DefaultTask() {
   libraries.
 - `options` – extra Ant command-line options (such as `-silent` or `-verbose`). Task inputs.
 - `jvmArguments` – JVM arguments passed to the forked Ant process.
-- `environment` – environment variables for the forked process. Defaults to the current process environment.
+- `environment` – environment variables for the forked process. Defaults to the current process environment, overlaid
+  with [`MpsExtension.environment`](extension.md#mpsextension) when
+  [`com.specificlanguages.mps`](extension.md#comspecificlanguagesmps) is applied.
 - `workingDirectory` – working directory of the forked process. Defaults to the `work` subdirectory of the task's
   temporary directory.
 - `preserveWorkingDirectory` – whether to preserve `workingDirectory` before running. Defaults to `false` for the
@@ -79,37 +81,20 @@ default).
 
 ## MakeTask
 
-`@Incubating`. Abstract base class of [`MakeBuildSolutions`](#makebuildsolutions) and
-[`MakeModuleCycle`](#makemodulecycle). Gradle builds should not create or subclass `MakeTask` directly; configure
-existing tasks with `tasks.withType<MakeTask>().configureEach { ... }`.
+`@Incubating`. Public task interface extending Gradle's `Task` and common supertype of
+[`MakeBuildSolutions`](#makebuildsolutions) and [`MakeModuleCycle`](#makemodulecycle). Configure existing make tasks
+with `tasks.withType<MakeTask>().configureEach { ... }`; the plugin manages all task registration and internal wiring.
 
 ```kotlin
-@DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
 @Incubating
-abstract class MakeTask : DefaultTask() {
-    // User-configurable worker JVM properties (with plugin conventions)
-    abstract val javaLauncher: Property<JavaLauncher>
-    abstract val maxHeapSize: Property<String>
-    abstract val workerDirectory: DirectoryProperty
-
-    // Plugin-managed inputs and outputs
-    abstract val modulesToLoad: ConfigurableFileCollection
-    abstract val moduleIds: ListProperty<String>
-    abstract val externalModuleIds: ListProperty<String>
-    abstract val moduleSources: ConfigurableFileCollection
-    abstract val dependencySources: ConfigurableFileCollection
-    abstract val dependencyOutputs: ConfigurableFileCollection
-    abstract val outputDirectories: ConfigurableFileCollection
-    abstract val extraOutputPathsByModule: MapProperty<String, List<String>>
-    abstract val mpsHome: DirectoryProperty
-    abstract val mpsDistribution: ConfigurableFileCollection
-    abstract val artifactRoots: ConfigurableFileCollection
-    abstract val pathVariables: MapProperty<String, File>
-    abstract val workerClasspath: ConfigurableFileCollection
+interface MakeTask : Task {
+    val javaLauncher: Property<JavaLauncher>
+    val maxHeapSize: Property<String>
+    val workerDirectory: DirectoryProperty
 }
 ```
 
-### User-configurable properties
+### Properties
 
 - `javaLauncher` – JVM of the make worker. Defaults to `mps.javaLauncher`.
 - `maxHeapSize` – maximum heap size of the make worker (`-Xmx` format). Defaults to `"2g"`.
@@ -117,27 +102,22 @@ abstract class MakeTask : DefaultTask() {
   for MPS configuration, system, and log files (cleaned on worker start). Defaults to `build/tmp/mpsMakeWorker`.
 
 Keep `javaLauncher`, `maxHeapSize`, and `workerDirectory` uniform across `MakeTask` instances so tasks share the same
-make worker processes.
+make worker processes. Additional environment variables can be configured for the Gradle project via
+[`MpsExtension.environment`](extension.md#mpsextension).
 
-### Plugin-managed properties
+### Plugin-managed inputs and outputs
 
-- `modulesToLoad` – descriptors of modules loaded into the make worker.
-- `moduleIds` – module IDs of the own modules to make.
-- `externalModuleIds` – module IDs of external modules verified as loaded at execution time (set when
-  [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled).
-- `moduleSources` – model roots and Java libraries of the modules being made.
-- `dependencySources` – model roots and Java libraries of loaded modules that are not being made.
-- `dependencyOutputs` – generated outputs of loaded own modules and per-module variant files from opted-in Gradle
-  project dependencies.
-- `outputDirectories` – directories written by MPS for the target modules, deleted before making.
-- `extraOutputPathsByModule` – sorted relative extra output paths per target module ID (selective cache key).
-- `mpsHome` – MPS home directory (`@Internal`, fingerprinted by `mpsDistribution`; if overridden per task, replace
-  `mpsDistribution` with `setFrom` to match).
-- `mpsDistribution` – MPS distribution archive (or `lib/**`, `plugins/**`, `languages/**` when `mpsHome` is overridden)
-  used to fingerprint MPS.
-- `artifactRoots` – artifact roots scanned recursively by the make worker for packaged modules.
-- `pathVariables` – path variables from `mps.pathVariables`.
-- `workerClasspath` – plugin worker code and `mpsMakeWorker` (`project-loader`).
+The plugin wires all make-worker inputs and outputs internally from [`MpsExtension`](extension.md#mpsextension) and
+checked-in `<descriptor>.deps.json` files:
+
+- **Inputs:** descriptors of loaded modules, module IDs to make, required external module IDs, model roots and Java
+  libraries of target and dependency modules, generated outputs of loaded own modules and per-module variants of
+  opted-in Gradle project dependencies, configured extra output directory rules per target module, the MPS distribution
+  (the cached archive when extracted by `mps-platform-cache`, or `lib/**`, `plugins/**`, `languages/**` when `mpsHome`
+  is overridden), artifact roots (`mps.externalLibraryDirectories` and non-opted-in Gradle project dependency artifacts
+  directories), and the worker classpath (`mpsMakeWorker`).
+- **Outputs:** the directories written by MPS for the target modules (deleted before making).
+- **Non-input configuration:** `mps.mpsHome`, `mps.pathVariables`, and `mps.environment`.
 
 All file inputs use relative path sensitivity; see
 [Build caching and relocatability](../learn/06-making-modules-separately.md#build-caching-and-relocatability) for
@@ -151,127 +131,67 @@ All `MakeTask` tasks automatically use [`MpsExtension.parallelismService`](exten
 
 ## MakeBuildSolutions
 
-`@Incubating`, `@CacheableTask`. Subtype of [`MakeTask`](#maketask) used for the `generateBuildScripts` task.
+`@Incubating`. Subtype of [`MakeTask`](#maketask) used for the `generateBuildScripts` task.
 
 ```kotlin
-@CacheableTask
 @Incubating
-abstract class MakeBuildSolutions : MakeTask() {
-    abstract val useExecuteGenerators: Property<Boolean>
-    abstract val buildSolutionDescriptorsByProject: MapProperty<Directory, List<RegularFile>>
-    abstract val generateBackendClasspath: ConfigurableFileCollection
-    abstract val environment: MapProperty<String, String>
-    abstract val listedModuleDescriptors: ConfigurableFileCollection
-    abstract val antBuildScripts: ConfigurableFileCollection
-
-    @TaskAction
-    fun make()
-}
+interface MakeBuildSolutions : MakeTask
 ```
 
-- `useExecuteGenerators` – when `true` (the default without
-  [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension)), generates Ant build scripts with
-  `execute-generators` without task state tracking (requiring no `.deps.json` files unless
-  [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) is used). When `false`, runs in the cacheable
-  make worker.
-- `buildSolutionDescriptorsByProject` – build solution descriptors grouped by MPS project directory, used in
-  `execute-generators` mode.
-- `generateBackendClasspath` – `execute-generators` backend classpath (populated from the `executeGenerators`
-  configuration in `execute-generators` mode).
-- `environment` – environment variables passed to `execute-generators`. Defaults to the current process environment.
-- `listedModuleDescriptors` – descriptors of listed modules read by MPS when generating Ant build scripts. Set by the
-  plugin when [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled.
-- `antBuildScripts` – Ant build scripts written by MPS. Declared as outputs only when
-  [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled; otherwise the task does not track state
-  and runs every time.
-- `make()` – generates Ant build scripts via `execute-generators` or the make worker.
+- **Default mode** (without [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension)): runs
+  `execute-generators` from the `executeGenerators` configuration against each MPS project without task state tracking
+  (requiring no `.deps.json` files unless [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) is used).
+- **Make-worker mode** (with [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension)): runs in the cacheable
+  make worker (`@CacheableTask`), additionally tracking listed module descriptors as inputs and generated Ant build
+  scripts as outputs.
+- Environment variables for both modes are configured via [`MpsExtension.environment`](extension.md#mpsextension).
 
 **Learn:** [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts).
 
 ## MakeModuleCycle
 
-`@Incubating`, `@CacheableTask`. Subtype of [`MakeTask`](#maketask) used for `make_<module>` and `make_<module>_cycle`
-tasks.
-
-```kotlin
-@CacheableTask
-@Incubating
-abstract class MakeModuleCycle : MakeTask() {
-    abstract val generatorOptions: MakeGeneratorOptions
-    abstract val javaLevel: Property<String>
-
-    @TaskAction
-    fun make()
-}
-```
-
-- `generatorOptions` – [`MakeGeneratorOptions`](#makegeneratoroptions) read from the owning MPS build project.
-- `javaLevel` – Java language level read from the owning MPS build project's Java options (`@Optional`).
-- `make()` – deletes `outputDirectories` and runs the make request in a make worker.
-
-**Learn:** [Make tasks and module cycles](../learn/06-making-modules-separately.md#make-tasks-and-module-cycles).
-
-## MakeGeneratorOptions
-
-`@Incubating`. Nested input of [`MakeModuleCycle`](#makemodulecycle), populated by the plugin from
-`BuildMps_GeneratorOptions` in the MPS build project (or MPS build-language defaults when omitted).
+`@Incubating`. Subtype of [`MakeTask`](#maketask) used for cacheable (`@CacheableTask`) `make_<module>` and
+`make_<module>_cycle` tasks.
 
 ```kotlin
 @Incubating
-abstract class MakeGeneratorOptions {
-    abstract val strict: Property<Boolean>
-    abstract val parallelThreads: Property<Int>
-    abstract val inplace: Property<Boolean>
-    abstract val hideWarnings: Property<Boolean>
-    abstract val createStaticRefs: Property<Boolean>
-}
+interface MakeModuleCycle : MakeTask
 ```
 
-- `strict` – whether the generator runs in strict mode. Defaults to `true`.
-- `parallelThreads` – number of generator threads (parallel generation is active when `> 1` and `strict` is `true`).
-  Defaults to `8`.
-- `inplace` – whether transformations run in place. Defaults to `false`.
-- `hideWarnings` – whether warnings about children in a wrong role are hidden. Defaults to `false`.
-- `createStaticRefs` – whether static references are created instead of dynamic references. Defaults to `true`.
+Each task deletes its module output directories and runs the make request in a make worker using the generator options
+(`BuildMps_GeneratorOptions`, or MPS build-language defaults when omitted) and Java language level read from its owning
+MPS build project.
 
 **Learn:** [Make tasks and module cycles](../learn/06-making-modules-separately.md#make-tasks-and-module-cycles).
 
 ## ExtractModuleDeps
 
-`@Incubating`. Extracts or verifies checked-in `<descriptor>.deps.json` files for one or more MPS projects using MPS's
-own APIs in `EnvironmentKind.MPS`. Used for the `updateModuleDeps` and `checkModuleDeps` tasks.
+`@Incubating`. Public task interface extending Gradle's `Task` that extracts or verifies checked-in
+`<descriptor>.deps.json` files for one or more MPS projects using MPS's own APIs in `EnvironmentKind.MPS`. Used for the
+`updateModuleDeps` and `checkModuleDeps` tasks.
 
 ```kotlin
-@DisableCachingByDefault(because = "Modifies or checks checked-in source-tree .deps.json files")
 @Incubating
-abstract class ExtractModuleDeps : DefaultTask() {
-    abstract val mpsProjectDirectories: ListProperty<File>
-    abstract val checkOnly: Property<Boolean>
-    abstract val mpsHome: DirectoryProperty
-    abstract val artifactRoots: ConfigurableFileCollection
-    abstract val pathVariables: MapProperty<String, File>
-    abstract val workerClasspath: ConfigurableFileCollection
-    abstract val javaLauncher: Property<JavaLauncher>
-    abstract val maxHeapSize: Property<String>
-    abstract val workerDirectory: DirectoryProperty
-
-    @TaskAction
-    fun run()
+interface ExtractModuleDeps : Task {
+    val mpsProjectDirectories: ListProperty<File>
+    val javaLauncher: Property<JavaLauncher>
+    val maxHeapSize: Property<String>
+    val workerDirectory: DirectoryProperty
 }
 ```
 
 - `mpsProjectDirectories` – MPS project directories to open and extract. Defaults to the MPS project directories of
   `mps.builds` and build solutions passed to [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) (or
   the Gradle project directory if it contains `.mps/`). Project library entries declared in each MPS project's
-  `.mps/libraries.xml` are also loaded alongside `artifactRoots`.
-- `checkOnly` – `false` for `updateModuleDeps` (writes updated `.deps.json` files), `true` for `checkModuleDeps` (fails
-  with a diff if any `.deps.json` file is missing or out of date).
-- `mpsHome`, `artifactRoots`, `pathVariables`, `workerClasspath`, `javaLauncher`, `maxHeapSize`, `workerDirectory` –
-  worker configuration matching [`MakeTask`](#maketask) (default `workerDirectory` is `build/tmp/mpsModuleDepsWorker`).
-- `run()` – opens each directory in `mpsProjectDirectories` inside an `EnvironmentKind.MPS` worker (using a fresh
-  classloader per invocation) and either writes changed `.deps.json` files (`checkOnly = false`) or fails with a
-  line-level diff if any file is missing or differs from disk (`checkOnly = true`). Does no work (`didWork = false`)
-  when `mpsProjectDirectories` resolves to no existing directories.
+  `.mps/libraries.xml` are also loaded alongside `mps.externalLibraryDirectories`.
+- `javaLauncher`, `maxHeapSize`, `workerDirectory` – worker JVM configuration matching [`MakeTask`](#maketask) (default
+  `workerDirectory` is `build/tmp/mpsModuleDepsWorker`).
+
+The plugin wires `mps.mpsHome`, `mps.externalLibraryDirectories`, `mps.pathVariables`, `mps.environment`, and the worker
+classpath (`mpsMakeWorker`) internally. Each invocation opens every directory in `mpsProjectDirectories` inside an
+`EnvironmentKind.MPS` worker (using a fresh classloader per invocation) and either writes changed `.deps.json` files
+(`updateModuleDeps`) or fails with a line-level diff if any file is missing or differs from disk (`checkModuleDeps`).
+Does no work (`didWork = false`) when `mpsProjectDirectories` resolves to no existing directories.
 
 All `ExtractModuleDeps` tasks automatically use [`MpsExtension.parallelismService`](extension.md#mpsextension).
 

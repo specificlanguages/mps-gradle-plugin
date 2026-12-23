@@ -26,6 +26,8 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   build-model locations, enabling transitive MPS build project dependencies on MPS versions with
   [MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies) (2026.1 and
   later).
+- `MpsExtension.environment`: additional environment variables merged on top of the current process environment for
+  processes started by `RunAnt`, `MakeTask`, and `ExtractModuleDeps`.
 - `RunAnt.artifactsDirectories`: passes each dependency artifacts directory `X` to Ant as `artifacts.X`, tracking only
   directory paths as task inputs.
 - `generate`: lifecycle task depending on `generateBuildScripts` and `generate<Name>` of every MPS build (published and
@@ -49,22 +51,22 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   builds, falling back to artifacts directories for Ant-generated Gradle project dependencies. Make tasks verify
   required external module IDs and directly imported devkit generation plans at execution time. See
   [Making modules separately](../../docs/learn/06-making-modules-separately.md).
-- `mps.caching { extraOutputs { ... } }` (`CachingOptions`, `ExtraOutputs`, `ExtraOutputDirectories`, experimental) and
-  `MakeTask.extraOutputPathsByModule`: declare extra output directories by language, devkit, or module (additively
-  across repeated calls before `makeModulesSeparately()`) for make tasks to delete before running, cache, forward across
-  Gradle project dependencies, and clean in `cleanMpsGenerated`. See
+- `mps.caching { extraOutputs { ... } }` (`CachingOptions`, `ExtraOutputs`, `ExtraOutputDirectories`, experimental):
+  declare extra output directories by language, devkit, or module (additively across repeated calls before
+  `makeModulesSeparately()`) for make tasks to delete before running, cache, forward across Gradle project dependencies,
+  and clean in `cleanMpsGenerated`. See
   [Extra output directories](../../docs/learn/06-making-modules-separately.md#extra-output-directories).
 - Incremental `UP-TO-DATE` tracking for `assemble<Name>` and `check<Name>` when `mps.makeModulesSeparately()` is enabled
   (while keeping `RunAnt` `@DisableCachingByDefault`): `assemble<Name>` declares `artifactsDirectory` as its output
   (enabling `from(build.assembleTask)` and keeping `zip` and unchanged upstream MPS builds `UP-TO-DATE`), `check<Name>`
-  declares individual JUnit XML report files extracted from `BuildAspect_MpsTestModules`, and both track
-  `mpsDistribution`, `artifactsDirectories` contents, listed module sources and non-cache make task outputs, and file
-  inputs extracted into `<descriptor>.deps.json` from the MPS build project. Unrecognized build-language concepts emit a
+  declares individual JUnit XML report files extracted from `BuildAspect_MpsTestModules`, and both track the MPS
+  distribution, `artifactsDirectories` contents, listed module sources and non-cache make task outputs, and file inputs
+  extracted into `<descriptor>.deps.json` from the MPS build project. Unrecognized build-language concepts emit a
   one-time warning and can be silenced with `mps.caching { ignoreBuildConcepts(...) }`
   (`CachingOptions.ignoreBuildConcepts`, experimental). See
   [Incremental assemble and check tasks](../../docs/learn/06-making-modules-separately.md#incremental-assemble-and-check-tasks).
-- `MakeTask`, `MakeBuildSolutions`, `MakeModuleCycle`, and `MakeGeneratorOptions` (experimental): public task and option
-  types for configuring make tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).
+- `MakeTask`, `MakeBuildSolutions`, and `MakeModuleCycle` (experimental): public task interfaces for configuring make
+  tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).
 - `MpsAttributes`: public Gradle attribute constants (`CONTENTS`, `CONTENTS_ARTIFACTS`, `CONTENTS_BUILD_SOLUTIONS`) for
   selecting MPS variants of `apiElements` in custom configurations and artifact views. See
   [Configurations, component, and Gradle properties](../../docs/reference/configurations-and-properties.md#attributes).
@@ -93,11 +95,12 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   without running `resolveMpsLibraries`.
 - **Breaking:** Renamed `MpsBuild.buildFile` to `antBuildScript` and `MpsBuild.buildArtifactsDirectory` to
   `artifactsDirectory`.
-- **Breaking:** Replaced `GenerateBuildScripts` with `MakeBuildSolutions` (subclass of `MakeTask`). By default it
-  continues to run `execute-generators` (using the `executeGenerators` configuration) as in 2.x without requiring
-  `.deps.json` files; when `mps.makeModulesSeparately()` is enabled, it runs in the cacheable MPS make worker (using the
-  `mpsMakeWorker` configuration for `project-loader`), loading only the modules needed to generate the build solutions.
-  See [Generating Ant build scripts](../../docs/learn/05-build-lifecycle.md#generating-ant-build-scripts).
+- **Breaking:** Replaced `GenerateBuildScripts` with `MakeBuildSolutions` (subtype of `MakeTask`), and moved
+  `GenerateBuildScripts.environment` to `MpsExtension.environment`. By default `generateBuildScripts` continues to run
+  `execute-generators` (using the `executeGenerators` configuration) as in 2.x without requiring `.deps.json` files;
+  when `mps.makeModulesSeparately()` is enabled, it runs in the cacheable MPS make worker (using the `mpsMakeWorker`
+  configuration for `project-loader`), loading only the modules needed to generate the build solutions. See
+  [Generating Ant build scripts](../../docs/learn/05-build-lifecycle.md#generating-ant-build-scripts).
 - **Breaking:** `generate<Name>` is now a lifecycle task (`MpsBuild.generateTask` is `TaskProvider<Task>`). The Ant
   `generate` target runs in `antGenerate<Name>`, which `generate<Name>` depends on unless the Gradle project makes
   modules separately.
