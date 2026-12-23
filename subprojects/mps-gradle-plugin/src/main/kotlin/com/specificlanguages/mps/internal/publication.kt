@@ -11,18 +11,16 @@ import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.artifacts.ConsumableConfiguration
-import org.gradle.api.artifacts.Dependency
 import org.gradle.api.component.SoftwareComponentFactory
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
-import org.gradle.kotlin.dsl.get
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 /**
- * Packages the published main builds of [mpsBuilds] into the `zip` task and publishes the zip through `apiElements` and
- * the `default` configuration, with `api` of [libraries] as its dependencies, and as the `mps` component. Other Gradle
- * projects of the Gradle build get the artifacts directories, build solutions, and per-module outputs of the published
- * main builds through secondary variants of `apiElements`, which are not published.
+ * Packages the published main builds of [mpsBuilds] into the `zip` task and publishes the zip through `apiElements`,
+ * with `api` of [libraries] as its dependencies, and as the `mps` component. Other Gradle projects of the Gradle build
+ * get the artifacts directories, build solutions, and per-module outputs of the published main builds through secondary
+ * variants of `apiElements`, which are not published.
  */
 internal fun Project.configurePublication(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
@@ -39,11 +37,6 @@ internal fun Project.configurePublication(
         }
     registerArtifactDirectoriesVariant(apiElements, mpsBuilds, providers)
     registerBuildSolutionsVariant(apiElements)
-
-    configurations[Dependency.DEFAULT_CONFIGURATION].apply {
-        extendsFrom(apiElements.get())
-        outgoing.artifact(zipTask)
-    }
 
     registerMpsComponent(apiElements, softwareComponentFactory)
     return apiElements

@@ -40,7 +40,6 @@ configuration with the same name as the entry.
     `com.specificlanguages.mps.module = "<module-id>"`; artifact type `"mps-module-output"`) – registered when
     [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is called; exposes the export closure of each
     module listed in a published [`MainBuild`](builds.md#mainbuild).
-- `default` – extends `apiElements` and carries the `zip` artifact.
 
 ## Attributes
 

@@ -137,9 +137,9 @@ tasks.withType<MakeTask>().configureEach {
   [Gradle project dependencies](../learn/04-dependencies.md#gradle-project-dependencies)).
 - Remove hardcoded `artifacts.<name>` path variables for external libraries or Gradle project dependencies unless you
   intentionally override their locations.
-- If a Gradle project in the same Gradle build does **not** apply
-  [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) and depends on one that does, request
-  the `zip` artifact type explicitly:
+- The plugin no longer configures Gradle's legacy `default` configuration. If a Gradle project in the same Gradle build
+  does **not** apply [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) and depends on one
+  that does, request the `zip` artifact type explicitly (rather than `configuration = "default"`):
 
 ```kotlin
 val myConfig = configurations.register("myConfig")
@@ -172,7 +172,7 @@ dependencies {
 | `GenerateBuildScripts`                                                                                | [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (uses `executeGenerators` by default; `mpsMakeWorker` with [`makeModulesSeparately()`](../reference/extension.md#mpsextension)) |
 | `setup` built and extracted Gradle project dependencies                                               | Add project library entries to upstream sources                                                                                                                                                  |
 | `assemble` ran `zip` and skipped `published = false` [`MainBuild`](../reference/builds.md#mainbuild)s | `assemble` builds all [`MainBuild`](../reference/builds.md#mainbuild)s and no longer runs `zip`; run `zip` or `publish` to package published MPS builds                                          |
-| Non-plugin Gradle project dependency resolved zip implicitly                                          | Specify `artifact { type = "zip" }`                                                                                                                                                              |
+| Non-plugin Gradle project dependency resolved zip implicitly (or via `configuration = "default"`)     | Specify `artifact { type = "zip" }` (`default` configuration is no longer configured)                                                                                                            |
 | [`RunAnt`](../reference/tasks.md#runant) passed properties via `-D`                                   | Passes properties via `-propertyfile`                                                                                                                                                            |
 
 After migrating, you can optionally adopt [Make modules separately (experimental)](make-modules-separately.md).
