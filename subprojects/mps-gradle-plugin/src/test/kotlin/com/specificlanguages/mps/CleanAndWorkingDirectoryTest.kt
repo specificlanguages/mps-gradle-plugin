@@ -61,7 +61,7 @@ class CleanAndWorkingDirectoryTest {
         val outsideGenerated = outsideDir.resolve("solutions/outside/source_gen").also { it.mkdirs() }
         Files.createSymbolicLink(projectDir.resolve("code/linked").toPath(), outsideDir.toPath())
 
-        runner(projectDir, ":cleanMpsGenerated", "--configuration-cache").build()
+        runner(projectDir, ":cleanMpsGenerated", *ISOLATED_PROJECTS_ARGS).build()
 
         assertFalse(rootGenerated.exists(), "$rootGenerated should be deleted")
         assertTrue(outsideMpsProject.exists(), "$outsideMpsProject should be kept, it is outside the MPS project")
@@ -71,7 +71,14 @@ class CleanAndWorkingDirectoryTest {
         assertTrue(plainGenerated.exists(), "$plainGenerated should be kept, it belongs to a subproject")
         assertTrue(outsideGenerated.exists(), "$outsideGenerated should be kept, it is behind a symbolic link")
 
-        val result = runner(projectDir, ":sub:clean", "--configuration-cache").build()
+        // Second run reuses the configuration cache under Isolated Projects and still deletes recreated outputs.
+        rootGenerated.mkdirs()
+        val secondRoot = runner(projectDir, ":cleanMpsGenerated", *ISOLATED_PROJECTS_ARGS).build()
+        assertTrue(secondRoot.output.contains("Reusing configuration cache."), secondRoot.output)
+        assertFalse(rootGenerated.exists(), "$rootGenerated should be deleted on cached cleanMpsGenerated run")
+        assertTrue(subGenerated.exists(), "$subGenerated should still be kept on cached cleanMpsGenerated run")
+
+        val result = runner(projectDir, ":sub:clean", *ISOLATED_PROJECTS_ARGS).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":sub:cleanMpsGenerated")?.outcome)
         assertFalse(subGenerated.exists(), "$subGenerated should be deleted by the subproject's clean")
     }

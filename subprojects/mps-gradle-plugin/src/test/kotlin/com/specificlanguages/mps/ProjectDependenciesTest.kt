@@ -140,6 +140,20 @@ class ProjectDependenciesTest {
     }
 
     @Test
+    fun `setup works with Isolated Projects and reuses the configuration cache`() {
+        val first = runner(":a:setup", *ISOLATED_PROJECTS_ARGS).build()
+        assertNotNull(first.task(":b:setup"), ":b:setup should run")
+        assertTrue(
+            projectDir.resolve("a/build/dependencies/ext/marker.txt").isFile,
+            "external library of :b should be extracted into :a",
+        )
+
+        val second = runner(":a:setup", *ISOLATED_PROJECTS_ARGS).build()
+        assertThat(second.output, containsString("Reusing configuration cache."))
+        assertNotNull(second.task(":b:setup"), ":b:setup should run on cached invocation")
+    }
+
+    @Test
     fun `setup leaves an empty external libraries directory once the last external library is removed`() {
         runner(":a:setup").build()
         val b = projectDir.resolve("b/build.gradle.kts")

@@ -46,6 +46,8 @@ internal fun Project.registerCleanMpsGeneratedTask(
 
             val mpsProjectDirectories = provider { mpsBuilds.map { it.mpsProjectDirectory.get().asFile }.toSet() }
             val buildDirectory = layout.buildDirectory.asFile
+            // Gradle's IsolatedProject API exposes no child-project enumeration, while reading immutable `projectDir`
+            // from `subprojects` is permitted under Isolated Projects.
             val subprojectDirectories = subprojects.map { it.projectDir }.toSet()
             doLast {
                 val generatedDirs =

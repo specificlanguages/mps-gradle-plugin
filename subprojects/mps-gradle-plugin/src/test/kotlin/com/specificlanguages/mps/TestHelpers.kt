@@ -37,6 +37,9 @@ internal fun writeMpsCacheGradleProperties(projectDir: File) {
     }
 }
 
+internal val ISOLATED_PROJECTS_ARGS: Array<String> =
+    arrayOf("--configuration-cache", "-Dorg.gradle.unsafe.isolated-projects=true")
+
 internal fun runner(projectDir: File, vararg arguments: String): GradleRunner =
     GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)
 

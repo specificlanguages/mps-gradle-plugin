@@ -210,15 +210,13 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     .trimIndent()
             )
 
-        val ccArgs = arrayOf("--configuration-cache", "-Dorg.gradle.unsafe.isolated-projects=true")
-
-        val dryRun = runner(workDir, ":downstream:make_app", "--dry-run", *ccArgs).build()
+        val dryRun = runner(workDir, ":downstream:make_app", "--dry-run", *ISOLATED_PROJECTS_ARGS).build()
         val dryRunLines = dryRun.output.lines()
         assertThat(dryRunLines, hasItems(":upstream:make_doc SKIPPED", ":upstream:make_pubSol SKIPPED"))
         assertThat(dryRunLines, not(hasItem(":upstream:assemblePub SKIPPED")))
         assertThat(dryRunLines, not(hasItem(":upstream:make_exampleSol SKIPPED")))
 
-        val dryRunCached = runner(workDir, ":downstream:make_app", "--dry-run", *ccArgs).build()
+        val dryRunCached = runner(workDir, ":downstream:make_app", "--dry-run", *ISOLATED_PROJECTS_ARGS).build()
         assertThat(dryRunCached.output, containsString("Reusing configuration cache."))
 
         val upstreamInspect = runner(workDir, ":upstream:inspectUpstream", "--warning-mode=fail").build().output.lines()
@@ -284,15 +282,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     .trimIndent()
             )
 
-        val result =
-            runner(
-                    projectDir,
-                    "updateModuleDeps",
-                    "--dry-run",
-                    "--configuration-cache",
-                    "-Dorg.gradle.unsafe.isolated-projects=true",
-                )
-                .build()
+        val result = runner(projectDir, "updateModuleDeps", "--dry-run", *ISOLATED_PROJECTS_ARGS).build()
         assertThat(result.output.lines(), hasItem(":updateModuleDeps SKIPPED"))
 
         for (task in listOf("generateBuildScripts", "assemble", "test")) {
