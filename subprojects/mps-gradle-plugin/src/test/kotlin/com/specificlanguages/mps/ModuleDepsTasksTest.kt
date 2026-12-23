@@ -6,7 +6,6 @@ import com.specificlanguages.mps.deps.ModuleDepsJson
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.deps.SolutionDeps
 import java.io.File
-import java.util.Properties
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
@@ -23,15 +22,6 @@ class ModuleDepsTasksTest {
 
     companion object {
         private val TEST_PROJECTS_DIR = File("etc/test-projects")
-
-        private val CACHE_ROOT =
-            File(
-                System.getProperty("test.mps-platform-cache.cacheRoot")
-                    ?: error(
-                        "System property 'test.mps-platform-cache.cacheRoot' is not set. " +
-                            "Configure it in subprojects/mps-gradle-plugin/build.gradle.kts."
-                    )
-            )
     }
 
     @Test
@@ -43,7 +33,7 @@ class ModuleDepsTasksTest {
         workDir.walkTopDown().filter { it.name.endsWith(ModuleDepsFile.FILE_SUFFIX) }.forEach(File::delete)
 
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
         workDir.resolve("mps-json/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
         workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
@@ -154,7 +144,7 @@ class ModuleDepsTasksTest {
             )
 
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
 
         for (task in listOf(":mps-json:generateBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
             val failure = runner(rootDir, task).buildAndFail()
@@ -203,7 +193,7 @@ class ModuleDepsTasksTest {
         )
 
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
 
         val updateResult = runner(rootDir, ":mps-to-json-exporter:updateModuleDeps").build()
         assertEquals(TaskOutcome.SUCCESS, updateResult.task(":mps-to-json-exporter:updateModuleDeps")?.outcome)
@@ -246,7 +236,7 @@ class ModuleDepsTasksTest {
         )
 
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
 
         val failure = runner(rootDir, ":mps-json:make_com.specificlanguages.json").buildAndFail()
         assertThat(failure.output, containsString("missing.custom.devkit"))
@@ -290,17 +280,11 @@ class ModuleDepsTasksTest {
                 """
                     .trimIndent()
             )
-        writeGradleProperties(workDir)
+        writeMpsCacheGradleProperties(workDir)
 
         val updateResult = runner(workDir, "updateModuleDeps").build()
         assertEquals(TaskOutcome.SUCCESS, updateResult.task(":updateModuleDeps")?.outcome)
         assertTrue(generatedDeps.isFile, "Expected $generatedDeps to be generated")
         assertEquals(fixtureDir.resolve(goldenDepsRelPath).readText(), generatedDeps.readText())
-    }
-
-    private fun writeGradleProperties(rootDir: File) {
-        val properties = Properties()
-        properties.setProperty("mps-platform-cache.cacheRoot", CACHE_ROOT.absolutePath)
-        rootDir.resolve("gradle.properties").outputStream().use { properties.store(it, null) }
     }
 }
