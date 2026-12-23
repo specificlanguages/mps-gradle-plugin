@@ -36,7 +36,6 @@ import org.gradle.api.plugins.BasePlugin
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.TaskContainer
 import org.gradle.api.tasks.TaskProvider
-import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
@@ -47,7 +46,6 @@ open class MpsPlugin
 @Inject
 constructor(
     private val softwareComponentFactory: SoftwareComponentFactory,
-    private val toolchains: JavaToolchainService,
     private val fileSystemOperations: FileSystemOperations,
 ) : Plugin<Project> {
 
