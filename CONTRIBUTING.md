@@ -55,6 +55,11 @@ full suite is slow. While working on a change, run the affected test class with
 The prek hooks also format Kotlin with [ktfmt](https://facebook.github.io/ktfmt/) (which needs Java 17 or newer) and
 format and lint Markdown; `prek run --all-files` runs those checks on demand.
 
+## Code organization
+
+Put each `internal` class in its own file named after the class, and give every `internal` class (including classes
+promoted from `private` to `internal`) a brief KDoc comment explaining its responsibility.
+
 ## Versioning
 
 Each plugin under `subprojects/` is versioned independently in its own `gradle.properties` and released by tagging
