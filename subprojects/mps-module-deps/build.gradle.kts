@@ -8,8 +8,8 @@ repositories {
     maven { url = uri("https://artifacts.itemis.cloud/repository/maven-mps/") }
 }
 
-val mpsForExtractorCompilation: Configuration =
-    configurations.create("mpsForExtractorCompilation") {
+val mpsForExtractorCompilation =
+    configurations.register("mpsForExtractorCompilation") {
         isCanBeConsumed = false
     }
 
@@ -19,8 +19,8 @@ dependencies {
     mpsForExtractorCompilation(libs.mps.worker.compilation) { artifact { type = "zip" } }
     compileOnly(
         files(
-            provider {
-                zipTree(mpsForExtractorCompilation.singleFile).matching { include("lib/*.jar") }
+            mpsForExtractorCompilation.map { cfg ->
+                zipTree(cfg.singleFile).matching { include("lib/*.jar") }
             }
         )
     )

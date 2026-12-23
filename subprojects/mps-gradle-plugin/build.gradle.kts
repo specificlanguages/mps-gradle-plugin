@@ -16,8 +16,8 @@ val worker: SourceSet = sourceSets.create("worker")
 // dependencies, compiled for both and packaged into the plugin jar.
 val protocol: SourceSet = sourceSets.create("protocol")
 
-val mpsForWorkerCompilation: Configuration =
-    configurations.create("mpsForWorkerCompilation") {
+val mpsForWorkerCompilation =
+    configurations.register("mpsForWorkerCompilation") {
         isCanBeConsumed = false
     }
 
@@ -37,8 +37,8 @@ dependencies {
     mpsForWorkerCompilation(libs.mps.worker.compilation) { artifact { type = "zip" } }
     "workerCompileOnly"(
         files(
-            provider {
-                zipTree(mpsForWorkerCompilation.singleFile).matching { include("lib/*.jar") }
+            mpsForWorkerCompilation.map { cfg ->
+                zipTree(cfg.singleFile).matching { include("lib/*.jar") }
             }
         )
     )
