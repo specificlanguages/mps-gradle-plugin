@@ -1,7 +1,7 @@
 package com.specificlanguages.mps.scenario
 
+import com.specificlanguages.mps.writeMpsCacheGradleProperties
 import java.io.File
-import java.util.Properties
 
 /**
  * The `mps-json` test project with `mps.makeModulesSeparately()`, made by the MPS that its build script declares, from
@@ -14,20 +14,10 @@ internal object MpsJsonFixture : ScenarioMpsProject {
     /** The directory of the Gradle build in the test projects. */
     val directory = File("etc/test-projects/mps-json")
 
-    private val cacheRoot =
-        File(
-            System.getProperty("test.mps-platform-cache.cacheRoot")
-                ?: error("System property 'test.mps-platform-cache.cacheRoot' is not set.")
-        )
-
     /** Writes the project into [projectDir], without a build cache. */
     fun writeTo(projectDir: File) {
         directory.copyRecursively(projectDir)
-        projectDir.resolve("gradle.properties").outputStream().use {
-            val properties = Properties()
-            properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = cacheRoot.absolutePath
-            properties.store(it, null)
-        }
+        writeMpsCacheGradleProperties(projectDir)
         projectDir.resolve("build.gradle.kts").appendText("\nmps { makeModulesSeparately() }\n")
     }
 

@@ -1,9 +1,41 @@
 package com.specificlanguages.mps
 
 import java.io.File
+import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.testkit.runner.GradleRunner
+
+/**
+ * The cache root shared with the outer Gradle build. The `mps-platform-cache` plugin in test projects uses this
+ * directory to avoid re-downloading MPS for every test run.
+ *
+ * Must be set via the `test.mps-platform-cache.cacheRoot` system property in
+ * `subprojects/mps-gradle-plugin/build.gradle.kts`.
+ */
+private val mpsPlatformCacheRoot: File by lazy {
+    File(
+        System.getProperty("test.mps-platform-cache.cacheRoot")
+            ?: error(
+                "System property 'test.mps-platform-cache.cacheRoot' is not set. " +
+                    "Configure it in subprojects/mps-gradle-plugin/build.gradle.kts."
+            )
+    )
+}
+
+/**
+ * Writes `gradle.properties` in [projectDir] pointing `mps-platform-cache` at [mpsPlatformCacheRoot].
+ *
+ * Writes the property through [Properties] rather than as plain text: a Windows path contains backslashes, which are
+ * escape characters in a properties file and are dropped when read back.
+ */
+internal fun writeMpsCacheGradleProperties(projectDir: File) {
+    projectDir.resolve("gradle.properties").outputStream().use {
+        val properties = Properties()
+        properties["com.specificlanguages.mps-platform-cache.cacheRoot"] = mpsPlatformCacheRoot.absolutePath
+        properties.store(it, null)
+    }
+}
 
 internal fun runner(projectDir: File, vararg arguments: String): GradleRunner =
     GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(*arguments)

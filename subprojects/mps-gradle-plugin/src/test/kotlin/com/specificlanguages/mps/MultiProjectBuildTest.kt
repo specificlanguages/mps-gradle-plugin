@@ -1,7 +1,6 @@
 package com.specificlanguages.mps
 
 import java.io.File
-import java.util.Properties
 import java.util.zip.ZipFile
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
@@ -19,23 +18,13 @@ class MultiProjectBuildTest {
 
     companion object {
         private val TEST_PROJECTS_DIR = File("etc/test-projects")
-
-        /** The cache root shared with the outer Gradle build, see [FullBuildTest]. */
-        private val CACHE_ROOT =
-            File(
-                System.getProperty("test.mps-platform-cache.cacheRoot")
-                    ?: error(
-                        "System property 'test.mps-platform-cache.cacheRoot' is not set. " +
-                            "Configure it in subprojects/mps-gradle-plugin/build.gradle.kts."
-                    )
-            )
     }
 
     @Test
     fun `dependent project builds against artifacts of its project dependency`(@TempDir workDir: File) {
         TEST_PROJECTS_DIR.copyRecursively(workDir)
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
 
         val setupResult = runner(rootDir, ":mps-to-json-exporter:setup").build()
 
@@ -115,7 +104,7 @@ class MultiProjectBuildTest {
     ) {
         TEST_PROJECTS_DIR.copyRecursively(workDir)
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
         workDir.resolve("mps-json/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
         workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
@@ -195,7 +184,7 @@ class MultiProjectBuildTest {
     fun `opted-in dependent project fails in MPS when an external module is not published`(@TempDir workDir: File) {
         TEST_PROJECTS_DIR.copyRecursively(workDir)
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
         workDir
             .resolve("mps-json/build.gradle.kts")
             .appendText(
@@ -257,7 +246,7 @@ class MultiProjectBuildTest {
     ) {
         TEST_PROJECTS_DIR.copyRecursively(workDir)
         val rootDir = workDir.resolve("multi-project")
-        writeGradleProperties(rootDir)
+        writeMpsCacheGradleProperties(rootDir)
         workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
         // mps-json is not opted in and packages com.specificlanguages.json.build inside its IDEA plugin,
@@ -302,17 +291,5 @@ class MultiProjectBuildTest {
                 "Required external module com.specificlanguages.json.build (84f0ad52-c7ca-45dd-99c5-9605c96bf808) is not loaded."
             ),
         )
-    }
-
-    /**
-     * Writes the property through [Properties] rather than as plain text: a Windows path contains backslashes, which
-     * are escape characters in a properties file and are dropped when read back.
-     */
-    private fun writeGradleProperties(projectDir: File) {
-        projectDir.resolve("gradle.properties").outputStream().use {
-            val gradleProperties = Properties()
-            gradleProperties["com.specificlanguages.mps-platform-cache.cacheRoot"] = CACHE_ROOT.absolutePath
-            gradleProperties.store(it, null)
-        }
     }
 }
