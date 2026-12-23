@@ -62,13 +62,6 @@ internal class MpsLibraries(
                 makesModulesSeparately = false,
             )
 
-    /**
-     * The sources that the Gradle project dependencies publish for the build solutions of their published main builds
-     * and the modules that they depend on: their descriptors, model roots and Java libraries.
-     */
-    val gradleProjectDependencyBuildSolutions: Provider<FileCollection>
-        get() = gradleProjectDependencyArtifacts(MpsAttributes.CONTENTS_BUILD_SOLUTIONS)
-
     /** The build solution sources published by Gradle project dependencies that opt in to `makeModulesSeparately()`. */
     val optedInGradleProjectDependencyBuildSolutions: Provider<FileCollection>
         get() =

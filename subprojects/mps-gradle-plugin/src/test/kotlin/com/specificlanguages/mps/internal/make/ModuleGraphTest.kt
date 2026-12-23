@@ -585,7 +585,7 @@ class ModuleGraphTest {
     /** A graph of the modules [descriptors] read from their sibling `.deps.json` files. */
     private fun graph(vararg descriptors: File): ModuleGraph {
         val reader = reader()
-        return reader.graph(reader.modules(descriptors.toList()))
+        return ModuleGraph(reader.modules(descriptors.toList()))
     }
 
     private fun reader() = ModuleDepsReader(readFromDisk)

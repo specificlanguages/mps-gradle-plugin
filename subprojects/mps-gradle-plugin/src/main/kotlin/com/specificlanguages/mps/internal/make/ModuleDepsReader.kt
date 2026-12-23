@@ -170,7 +170,4 @@ internal class ModuleDepsReader(private val read: FileReader) {
             }
         throw GradleException(message)
     }
-
-    /** The graph of [modules]. */
-    fun graph(modules: Collection<LoadedModule>): ModuleGraph = ModuleGraph(modules)
 }

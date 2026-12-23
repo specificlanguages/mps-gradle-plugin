@@ -242,17 +242,13 @@ internal abstract class ExtractModuleDepsAction : WorkAction<ExtractModuleDepsPa
                 } catch (e: Exception) {
                     throw GradleException("MPS failed to extract module deps: $e\n${logHint()}", e)
                 }
-            val failure =
-                when {
-                    result.errors().isNotEmpty() ->
-                        "MPS failed to extract module deps:\n" + result.errors().joinToString("\n") + "\n" + logHint()
-                    result.differences().isNotEmpty() ->
-                        "Module deps files are out of date:\n" +
-                            result.differences().joinToString("\n") +
-                            "\nRun './gradlew updateModuleDeps' to update them."
-                    else -> null
-                }
-            if (failure != null) throw GradleException(failure)
+            if (result.differences().isNotEmpty()) {
+                throw GradleException(
+                    "Module deps files are out of date:\n" +
+                        result.differences().joinToString("\n") +
+                        "\nRun './gradlew updateModuleDeps' to update them."
+                )
+            }
             val logger = Logging.getLogger(ExtractModuleDepsAction::class.java)
             if (!result.writtenFiles().isEmpty()) {
                 logger.lifecycle("Updated {} module deps file(s).", result.writtenFiles().size)

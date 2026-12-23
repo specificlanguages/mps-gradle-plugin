@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.internal.worker;
 
 import com.specificlanguages.mps.deps.ModuleDepsFile;
+import com.specificlanguages.mps.deps.ModuleDepsJson;
 import com.specificlanguages.mps.deps.extractor.MpsModuleDepsExtractor;
 import com.specificlanguages.mps.internal.worker.protocol.ExtractModuleDepsRequest;
 import com.specificlanguages.mps.internal.worker.protocol.ExtractModuleDepsResult;
@@ -94,12 +95,12 @@ public final class MpsModuleDepsWorker implements ModuleDepsWorker {
         });
 
         if (request.checkOnly()) {
-            List<String> diffs = MpsModuleDepsExtractor.diffAll(extracted);
-            return new ExtractModuleDepsResult(List.of(), diffs, List.of());
+            List<String> diffs = ModuleDepsJson.diffAll(extracted);
+            return new ExtractModuleDepsResult(List.of(), diffs);
         } else {
             List<String> written =
-                    MpsModuleDepsExtractor.writeAll(extracted).stream().map(Path::toString).toList();
-            return new ExtractModuleDepsResult(written, List.of(), List.of());
+                    ModuleDepsJson.writeAll(extracted).stream().map(Path::toString).toList();
+            return new ExtractModuleDepsResult(written, List.of());
         }
     }
 

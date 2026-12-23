@@ -2,11 +2,13 @@ package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.deps.ModuleId
+import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
 import com.specificlanguages.mps.scenario.MpsProjectBuilder.MpsBuildProject
 import java.io.File
 import org.gradle.api.GradleException
+import org.gradle.testfixtures.ProjectBuilder
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -279,15 +281,28 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `a make task uses the files in the directories of the modules it makes and loads`() {
+    fun `a make task uses bundled dependencies in the directories of the modules it makes and loads`() {
         val plan = plan(modules.solution("a", dependencies = listOf("b")), modules.solution("b"))
+        val project = ProjectBuilder.builder().withProjectDir(dir).build()
+        val container = createBundledDependenciesContainer(project.objects, project.tasks, project.configurations)
+        val deps =
+            mapOf(
+                    "inA" to dir.resolve("a/lib"),
+                    "inADotDot" to dir.resolve("sub/../a/lib"),
+                    "inACanonical" to dir.canonicalFile.resolve("a/lib"),
+                    "inB" to dir.resolve("b/lib"),
+                    "inRoot" to dir,
+                )
+                .map { (name, dest) -> container.create(name) { destinationDir.set(dest) } }
 
-        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("a/lib")))
-        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("sub/../a/lib")))
-        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.canonicalFile.resolve("a/lib")))
-        assertTrue(plan.task("make_a").hasModuleDirectoryContaining(dir.resolve("b/lib")))
-        assertFalse(plan.task("make_b").hasModuleDirectoryContaining(dir.resolve("a/lib")))
-        assertFalse(plan.task("make_b").hasModuleDirectoryContaining(dir))
+        assertEquals(
+            setOf("resolveInA", "resolveInADotDot", "resolveInACanonical", "resolveInB"),
+            plan.task("make_a").bundledDependencyTasks(deps).map { it.name }.toSet(),
+        )
+        assertEquals(
+            setOf("resolveInB"),
+            plan.task("make_b").bundledDependencyTasks(deps).map { it.name }.toSet(),
+        )
     }
 
     @Test

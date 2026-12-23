@@ -42,7 +42,7 @@ class GenerationPlanGraphTest {
 
         val reader = ModuleDepsReader(readFromDisk)
         val graph =
-            reader.graph(
+            ModuleGraph(
                 reader.modules(
                     listOf(planSolution, planLangRt, planLang, genLang, kit, wrapperKit, directUser, indirectUser)
                 )

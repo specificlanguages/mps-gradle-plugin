@@ -12,7 +12,7 @@ import org.gradle.api.tasks.Sync
 internal class BundledDependencyMatcher(modules: Collection<LoadedModule>) {
     private val directories: List<File> = modules.map { it.moduleDirectory.toFile().canonicalFile }.distinct()
 
-    fun matches(directory: File): Boolean {
+    private fun matches(directory: File): Boolean {
         val canonical = directory.canonicalFile
         return directories.any(canonical::startsWith)
     }

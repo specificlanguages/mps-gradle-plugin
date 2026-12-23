@@ -7,7 +7,6 @@ import com.specificlanguages.mps.deps.GeneratorDeps;
 import com.specificlanguages.mps.deps.LanguageDeps;
 import com.specificlanguages.mps.deps.ModuleDeps;
 import com.specificlanguages.mps.deps.ModuleDepsFile;
-import com.specificlanguages.mps.deps.ModuleDepsJson;
 import com.specificlanguages.mps.deps.ModuleId;
 import com.specificlanguages.mps.deps.PathSpec;
 import com.specificlanguages.mps.deps.SolutionDeps;
@@ -150,19 +149,6 @@ public final class MpsModuleDepsExtractor {
             result.put(depsFile, ModuleDepsFile.v1(entry.getValue()));
         }
         return result;
-    }
-
-    /** Writes all extracted {@code .deps.json} files to disk, returning the paths written or updated. */
-    public static List<Path> writeAll(Map<Path, ModuleDepsFile> extracted) {
-        return ModuleDepsJson.writeAll(extracted);
-    }
-
-    /**
-     * Checks all extracted {@code .deps.json} files against what is currently on disk and returns human-readable
-     * mismatch descriptions (empty list when everything is up to date).
-     */
-    public static List<String> diffAll(Map<Path, ModuleDepsFile> extracted) {
-        return ModuleDepsJson.diffAll(extracted);
     }
 
     private static @Nullable ModuleDeps extractModule(

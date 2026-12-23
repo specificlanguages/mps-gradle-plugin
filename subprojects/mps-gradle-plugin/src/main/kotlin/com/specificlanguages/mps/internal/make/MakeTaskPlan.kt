@@ -126,9 +126,6 @@ internal class ModuleCycleMakeTaskPlan(
     val extraOutputDirectories: List<File>,
     private val bundledDependencyMatcher: BundledDependencyMatcher,
 ) {
-    /** Whether [directory] is in the directory of a module that the task makes or loads. */
-    fun hasModuleDirectoryContaining(directory: File): Boolean = bundledDependencyMatcher.matches(directory)
-
     /** The resolve tasks of [bundledDependencies] whose destination is in a module that the task makes or loads. */
     fun bundledDependencyTasks(
         bundledDependencies: Collection<BundledDependency>
@@ -183,7 +180,7 @@ internal fun planMakeTasks(
         } else {
             emptyList()
         }
-    val graph = moduleDepsReader.graph(buildSolutions + listedLoaded)
+    val graph = ModuleGraph(buildSolutions + listedLoaded)
     val outputs = outputDirectories(graph, extraOutputs, pathVariablePaths)
     val buildSolutionPlan =
         planBuildSolutionMakeTask(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs)

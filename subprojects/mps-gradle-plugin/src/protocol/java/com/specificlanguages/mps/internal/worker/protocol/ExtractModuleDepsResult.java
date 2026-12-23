@@ -8,17 +8,11 @@ import java.util.List;
  *
  * @param writtenFiles paths of {@code .deps.json} files written or updated (when {@code checkOnly == false})
  * @param differences mismatch descriptions found on disk (when {@code checkOnly == true})
- * @param errors unexpected errors reported while running MPS
  */
-public record ExtractModuleDepsResult(List<String> writtenFiles, List<String> differences, List<String> errors)
+public record ExtractModuleDepsResult(List<String> writtenFiles, List<String> differences)
         implements Serializable {
     public ExtractModuleDepsResult {
         writtenFiles = List.copyOf(writtenFiles);
         differences = List.copyOf(differences);
-        errors = List.copyOf(errors);
-    }
-
-    public boolean successful() {
-        return errors.isEmpty() && differences.isEmpty();
     }
 }
