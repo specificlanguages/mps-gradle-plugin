@@ -10,3 +10,7 @@ file("subprojects")
         include(":${it.name}")
         project(":${it.name}").projectDir = it
     }
+
+include(":detekt-rules")
+
+project(":detekt-rules").projectDir = file("tooling/detekt-rules")

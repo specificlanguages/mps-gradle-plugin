@@ -36,6 +36,10 @@ detekt {
     buildUponDefaultConfig = true
 }
 
+dependencies {
+    detektPlugins(project(":detekt-rules"))
+}
+
 tasks.validatePlugins {
     enableStricterValidation = true
     failOnWarning = true

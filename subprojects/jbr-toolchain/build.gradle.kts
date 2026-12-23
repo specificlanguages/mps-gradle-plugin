@@ -23,3 +23,8 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.junit.jupiter.engine)
 }
+
+// Existing code-organization findings are baselined to avoid bumping this module without user-visible changes.
+detekt {
+    baseline = rootProject.layout.projectDirectory.file("config/detekt/jbr-toolchain-baseline.xml")
+}

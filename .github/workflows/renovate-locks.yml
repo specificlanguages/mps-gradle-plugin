@@ -45,6 +45,7 @@ jobs:
       - name: Regenerate lockfiles
         run: >-
           ./gradlew
+          :detekt-rules:dependencies
           :artifact-transforms:dependencies :jbr-toolchain:dependencies
           :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies
           :mps-module-deps:dependencies :mps-product-info-parser:dependencies

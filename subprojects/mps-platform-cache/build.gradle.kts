@@ -31,3 +31,8 @@ gradlePlugin {
         }
     }
 }
+
+// Existing code-organization findings are baselined to avoid bumping this module without user-visible changes.
+detekt {
+    baseline = rootProject.layout.projectDirectory.file("config/detekt/mps-platform-cache-baseline.xml")
+}

@@ -20,3 +20,9 @@ style:
     active: false
   NewLineAtEndOfFile:
     active: false
+
+code-organization:
+  InternalClassOwnFile:
+    excludes: ['**/test/**']
+  UndocumentedInternalClass:
+    excludes: ['**/test/**']

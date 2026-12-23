@@ -37,5 +37,7 @@ jobs:
           path: |
             subprojects/*/build/reports/tests/
             subprojects/*/build/test-results/
+            tooling/*/build/reports/tests/
+            tooling/*/build/test-results/
           # A failing build is expected to produce reports; say so loudly if it did not.
           if-no-files-found: warn

@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>InternalClassOwnFile:DistributionExtraction.kt:DistributionExtraction</ID>
+    <ID>InternalClassOwnFile:DistributionExtraction.kt:ExtractionLockTimeoutException : IOException</ID>
+    <ID>UndocumentedInternalClass:DistributionExtraction.kt:DistributionExtraction</ID>
+    <ID>UndocumentedInternalClass:DistributionExtraction.kt:ExtractionLockTimeoutException : IOException</ID>
+    <ID>UndocumentedInternalClass:JbrExtraction.kt:JbrExtraction : ValueSource</ID>
+    <ID>UndocumentedInternalClass:NativeJbrExtraction.kt:NativeJbrExtraction : JbrExtraction</ID>
+    <ID>UndocumentedInternalClass:WindowsJbrExtraction.kt:WindowsJbrExtraction : JbrExtraction</ID>
+  </CurrentIssues>
+</SmellBaseline>

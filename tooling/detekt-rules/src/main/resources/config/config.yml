@@ -1,0 +1,6 @@
+code-organization:
+  active: true
+  InternalClassOwnFile:
+    active: true
+  UndocumentedInternalClass:
+    active: true

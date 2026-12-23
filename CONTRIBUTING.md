@@ -40,7 +40,8 @@ Pull requests are rebase-merged, so every commit lands on `main` as-is. Split ch
   slow. While iterating, run the affected test class with `./gradlew :<subproject>:test --tests '<TestClass>'`, and run
   `verify` when ready.
 - Fix [detekt](https://detekt.dev/) findings rather than adding baselines (see
-  [`plugin-conventions.gradle.kts`](buildSrc/src/main/kotlin/plugin-conventions.gradle.kts) for detekt configuration).
+  [`plugin-conventions.gradle.kts`](buildSrc/src/main/kotlin/plugin-conventions.gradle.kts) and `tooling/detekt-rules`
+  for detekt configuration and the custom [Code organization](#code-organization) rules).
 - `prek run --all-files` formats Kotlin with [ktfmt](https://facebook.github.io/ktfmt/) (needs Java 17 or newer) and
   formats and lints Markdown (see [`.pre-commit-config.yaml`](.pre-commit-config.yaml)).
 
@@ -92,7 +93,7 @@ Applies when working on Java sources (configured by
 Applies when adding or changing dependencies:
 
 - Regenerate lockfiles with `./gradlew :<subproject>:dependencies --write-locks` for each affected subproject under
-  `subprojects/` (or all subprojects for version-catalog changes), and commit the updated `gradle.lockfile` files
-  alongside the dependency declarations.
+  `subprojects/` or `tooling/` (or all subprojects for version-catalog changes), and commit the updated
+  `gradle.lockfile` files alongside the dependency declarations.
 - Runtime dependency changes (including transitive dependencies) require version bumps as [Versioning](#versioning)
   describes.
