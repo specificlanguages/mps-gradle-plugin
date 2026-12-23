@@ -70,3 +70,35 @@ internal fun echoBuildXml(properties: Iterable<String>, extraTargets: String = "
         """
         .trimMargin()
 }
+
+/**
+ * Gradle Kotlin DSL snippet registering [taskName] to print each input file of [targetTaskName] (typed as
+ * [targetTaskType]) that lives under `rootDir`, formatted as `input=<relative/path>`.
+ */
+internal fun printTaskInputsTask(
+    taskName: String,
+    targetTaskName: String,
+    targetTaskType: String = "com.specificlanguages.mps.MakeModuleCycle",
+): String =
+    """
+    tasks.register("$taskName") {
+        val targetTask = tasks.named<$targetTaskType>("$targetTaskName")
+        val root = rootDir
+        doLast {
+            val files = targetTask.get().inputs.files.files
+                .filter { it.startsWith(root) }
+                .map { it.relativeTo(root).invariantSeparatorsPath }
+                .sorted()
+            for (f in files) println("input=" + f)
+        }
+    }
+    """
+        .trimIndent()
+
+/** Reads all `.properties` records written by test probe workers under `[probeDir]/records`. */
+internal fun readProbeRecords(probeDir: File): List<Properties> =
+    probeDir
+        .resolve("records")
+        .listFiles { file -> file.extension == "properties" }
+        .orEmpty()
+        .map { file -> Properties().apply { file.inputStream().use(::load) } }

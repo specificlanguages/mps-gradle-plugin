@@ -1,6 +1,5 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.ExtractModuleDeps
 import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.internal.MpsLibraries
 import java.io.File
@@ -31,29 +30,26 @@ internal fun Project.registerModuleDepsTasks(
         dirs.toList()
     }
 
-    tasks.withType(ExtractModuleDeps::class.java).configureEach { usesService(mps.parallelismService) }
-
-    fun ExtractModuleDeps.configureCommon(check: Boolean) {
-        dependsOn(libraries.setupTask)
-        mpsProjectDirectories.convention(projectDirsProvider)
-        checkOnly.set(check)
-        mpsHome.set(mps.mpsHome)
+    tasks.withType(DefaultExtractModuleDeps::class.java).configureEach {
         artifactRoots.from(libraries.externalLibraryDirectories)
-        pathVariables.set(mps.pathVariables)
-        workerClasspath.from(moduleDepsWorkerCodeLocations(), mpsMakeWorkerConfiguration)
-        javaLauncher.convention(mps.javaLauncher)
-        maxHeapSize.convention("2g")
         workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsModuleDepsWorker"))
     }
 
+    fun DefaultExtractModuleDeps.configureCommon(check: Boolean) {
+        dependsOn(libraries.setupTask)
+        mpsProjectDirectories.convention(projectDirsProvider)
+        checkOnly.set(check)
+        workerClasspath.from(moduleDepsWorkerCodeLocations(), mpsMakeWorkerConfiguration)
+    }
+
     val updateTask =
-        tasks.register("updateModuleDeps", ExtractModuleDeps::class.java) {
+        tasks.register("updateModuleDeps", DefaultExtractModuleDeps::class.java) {
             group = "build setup"
             description = "Extracts and updates checked-in <descriptor>.deps.json files for all MPS projects."
             configureCommon(check = false)
         }
 
-    tasks.register("checkModuleDeps", ExtractModuleDeps::class.java) {
+    tasks.register("checkModuleDeps", DefaultExtractModuleDeps::class.java) {
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         description = "Verifies that checked-in <descriptor>.deps.json files match the MPS projects."
         mustRunAfter(updateTask)

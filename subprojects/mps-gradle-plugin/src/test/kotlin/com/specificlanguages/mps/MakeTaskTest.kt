@@ -1,5 +1,8 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutions
+import com.specificlanguages.mps.internal.make.DefaultMakeModuleCycle
+import com.specificlanguages.mps.internal.make.MakeGeneratorOptions
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsJsonFixture
@@ -113,11 +116,11 @@ class MakeTaskTest {
         assertThat(dependencyNames(project, "make_t"), hasItem("make_l"))
         // Each make task makes its modules with the generator options and Java level of the MPS build that lists them.
         // The generator options of the tests build don't set "create static references", the defaults do.
-        val testsMakeTask = project.tasks.getByName("make_t") as MakeModuleCycle
+        val testsMakeTask = project.tasks.getByName("make_t") as DefaultMakeModuleCycle
         assertEquals(MpsProjectBuilder.TESTS_PARALLEL_THREADS, testsMakeTask.generatorOptions.parallelThreads.get())
         assertEquals(false, testsMakeTask.generatorOptions.createStaticRefs.get())
         assertEquals(MpsProjectBuilder.TESTS_JAVA_LEVEL, testsMakeTask.javaLevel.orNull)
-        val mainMakeTask = project.tasks.getByName("make_l") as MakeModuleCycle
+        val mainMakeTask = project.tasks.getByName("make_l") as DefaultMakeModuleCycle
         assertEquals(GeneratorOptions.DEFAULTS.parallelThreads, mainMakeTask.generatorOptions.parallelThreads.get())
         assertEquals(true, mainMakeTask.generatorOptions.createStaticRefs.get())
         assertNull(mainMakeTask.javaLevel.orNull)
@@ -185,7 +188,7 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         assertThat(
             generateBuildScripts.modulesToLoad.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
             containsInAnyOrder(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR, "languages/l/l.mpl", "solutions/a/a.msd"),
@@ -328,7 +331,7 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as MakeModuleCycle
+        val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as DefaultMakeModuleCycle
         assertEquals(
             listOf(
                 language.resolve("classes_gen"),
@@ -354,7 +357,7 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         val buildSolution = workDir.resolve("solutions/com.specificlanguages.json.build")
         assertEquals(
             setOf(workDir.resolve("build.xml")),
@@ -385,7 +388,7 @@ class MakeTaskTest {
         }
         project.plugins.apply("com.specificlanguages.mps")
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         assertEquals("4g", generateBuildScripts.maxHeapSize.get())
         assertEquals(workDir.resolve("worker"), generateBuildScripts.workerDirectory.get().asFile)
     }
@@ -414,7 +417,7 @@ class MakeTaskTest {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         assertTrue((generateBuildScripts as TaskInternal).reasonNotToTrackState.isPresent)
         assertTrue(generateBuildScripts.workerClasspath.isEmpty)
     }
@@ -598,8 +601,8 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val makeA = project.tasks.getByName("make_a") as DefaultMakeModuleCycle
+        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         assertEquals(listOf("ext-a", "ext-b", "ext-lang"), makeA.externalModuleIds.get())
         assertEquals(listOf("ext-build-lang", "ext-dep"), generateBuildScripts.externalModuleIds.get())
     }

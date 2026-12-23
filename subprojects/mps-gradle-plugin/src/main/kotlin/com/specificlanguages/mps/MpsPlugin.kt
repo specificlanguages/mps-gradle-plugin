@@ -11,19 +11,14 @@ import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
 import com.specificlanguages.mps.internal.make.MissingDepsGuard
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
-import com.specificlanguages.mps.internal.make.configureMakeTaskDefaults
+import com.specificlanguages.mps.internal.make.configureMakeTasks
 import com.specificlanguages.mps.internal.make.gradleFileReader
-import com.specificlanguages.mps.internal.make.registerExecuteGeneratorsConfiguration
-import com.specificlanguages.mps.internal.make.registerGenerateBuildScriptsTask
 import com.specificlanguages.mps.internal.make.registerMissingDepsGuard
-import com.specificlanguages.mps.internal.make.registerModuleDepsTasks
-import com.specificlanguages.mps.internal.make.registerWorkerConfiguration
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
 import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mps.internal.registerMpsParallelismService
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
-import java.io.File
 import javax.inject.Inject
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
@@ -60,7 +55,6 @@ constructor(
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
             val parallelismService = registerMpsParallelismService(project)
             val moduleDepsReader = ModuleDepsReader(gradleFileReader(providers, objects))
-            val discoveredMpsProjects = linkedSetOf<File>()
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, parallelismService)
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             val externalLibraryDirectories = objects.fileCollection()
@@ -84,7 +78,6 @@ constructor(
                         apiElements,
                         cleanMpsGeneratedExtraOutputs,
                         moduleDepsReader,
-                        discoveredMpsProjects,
                     )
                     .apply {
                         mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
@@ -101,15 +94,9 @@ constructor(
                         )
                     } as DefaultMpsExtension
 
-            val workerConfiguration = registerWorkerConfiguration()
-            val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
-
             val missingDepsGuard = registerMissingDepsGuard(moduleDepsReader)
             configureTaskDefaults(tasks, providers, mps)
-            configureMakeTaskDefaults(mps, libraries, missingDepsGuard)
-            val generateBuildScriptsTask =
-                registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, missingDepsGuard)
-            registerModuleDepsTasks(mps, libraries, workerConfiguration, discoveredMpsProjects)
+            val generateBuildScriptsTask = configureMakeTasks(mps, libraries, missingDepsGuard)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
             configureMbeddrIntegration(project, mps)
             configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask, missingDepsGuard)
@@ -127,7 +114,7 @@ constructor(
     private fun configureLifecycleTasks(
         tasks: TaskContainer,
         mpsBuilds: DomainObjectCollection<MpsBuild>,
-        generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+        generateBuildScriptsTask: TaskProvider<out MakeBuildSolutions>,
         missingDepsGuard: MissingDepsGuard,
     ) {
         tasks.register("generate") {
@@ -189,6 +176,7 @@ constructor(
             pathProperties.put("mps.log.dir", temporaryDir.resolve("log"))
 
             pathProperties.putAll(mps.pathVariables)
+            environment.putAll(mps.environment)
 
             valueProperties.put("version", providers.provider { project.version.toString() })
             @Suppress("UnstableApiUsage") classpath.convention(mps.antClasspath)

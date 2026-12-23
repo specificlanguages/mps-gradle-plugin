@@ -9,6 +9,7 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.not
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -23,6 +24,8 @@ class ExternalLibraryDirectoriesTest {
     @Test
     fun `customizing resolveMpsLibraries destination and exclusions flows through externalLibraryDirectories`() {
         val repoDir = projectDir.resolve("repo")
+        val probeDir = projectDir.resolve("probe")
+        projectDir.resolve(".mps").mkdirs()
         writeZip(
             repoDir.resolve("com/example/ext/1.0/ext-1.0.zip"),
             mapOf("keepLib/marker.txt" to "keep", "skipLib/marker.txt" to "skip"),
@@ -34,7 +37,6 @@ class ExternalLibraryDirectoriesTest {
             .resolve("build.gradle.kts")
             .writeText(
                 """
-                import com.specificlanguages.mps.ExtractModuleDeps
                 import com.specificlanguages.mps.MainBuild
                 import com.specificlanguages.mps.MakeBuildSolutions
                 import com.specificlanguages.mps.RunAnt
@@ -52,11 +54,16 @@ class ExternalLibraryDirectoriesTest {
                     }
                 }
 
-                ${antClasspathBuildScript("""mpsHome = layout.projectDirectory.dir("fake-mps")""")}
+                ${antClasspathBuildScript(
+                    """
+                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
+                    pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
+                    """.trimIndent()
+                )}
 
                 dependencies {
                     api("com.example:ext:1.0@zip")
-                    mpsMakeWorker(files())
+                    mpsMakeWorker(files("${FakeMps.moduleDepsProbeWorkerJar.invariantSeparatorsPath}"))
                     executeGenerators(files())
                 }
 
@@ -77,23 +84,7 @@ class ExternalLibraryDirectoriesTest {
                     targets = listOf("echo")
                 }
 
-                tasks.named<MakeBuildSolutions>("generateBuildScripts") {
-                    val roots = artifactRoots
-                    doFirst {
-                        println("artifactRoots=" + roots.files.map { it.relativeTo(rootDir).invariantSeparatorsPath }.sorted())
-                        throw StopExecutionException()
-                    }
-                }
-
-                tasks.register("printExtractRoots") {
-                    val update = tasks.named<ExtractModuleDeps>("updateModuleDeps")
-                    val check = tasks.named<ExtractModuleDeps>("checkModuleDeps")
-                    val root = rootDir
-                    doLast {
-                        println("updateRoots=" + update.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("checkRoots=" + check.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                    }
-                }
+                ${printGenerateBuildScriptsInputs()}
                 """
                     .trimIndent()
             )
@@ -112,13 +103,11 @@ class ExternalLibraryDirectoriesTest {
         )
 
         val makeResult = runner(projectDir, ":generateBuildScripts").build()
-        assertThat(makeResult.output.lines(), hasItem("artifactRoots=[build/custom-deps]"))
+        assertThat(makeResult.output.lines(), hasItem("makeInput=build/custom-deps"))
 
-        val extractResult = runner(projectDir, ":printExtractRoots").build()
-        assertThat(
-            extractResult.output.lines(),
-            hasItems("updateRoots=[build/custom-deps]", "checkRoots=[build/custom-deps]"),
-        )
+        runner(projectDir, ":updateModuleDeps", ":checkModuleDeps").build()
+        val extractRoots = readExtractArtifactRoots(probeDir, canonicalRoot)
+        assertEquals(mapOf("false" to listOf("build/custom-deps"), "true" to listOf("build/custom-deps")), extractRoots)
     }
 
     @Test
@@ -164,6 +153,8 @@ class ExternalLibraryDirectoriesTest {
 
         // Subproject :a declares an api external library (e.g. for Maven publishing) AND uses the shared directory.
         // Subproject :b declares no external libraries and uses the same shared directory.
+        val probeDir = projectDir.resolve("probe")
+        projectDir.resolve("a/.mps").mkdirs()
         val aModules = TestModules(projectDir.resolve("a"))
         val aSol = aModules.solution("solA")
         val aBuildSol = aModules.buildSolution("a", buildProjects = mapOf("main" to listOf(aSol)))
@@ -174,7 +165,6 @@ class ExternalLibraryDirectoriesTest {
             .resolve("a/build.gradle.kts")
             .writeText(
                 """
-                import com.specificlanguages.mps.ExtractModuleDeps
                 import com.specificlanguages.mps.MainBuild
                 import com.specificlanguages.mps.MakeModuleCycle
                 import com.specificlanguages.mps.RunAnt
@@ -192,7 +182,12 @@ class ExternalLibraryDirectoriesTest {
                     }
                 }
 
-                ${antClasspathBuildScript("""mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")""")}
+                ${antClasspathBuildScript(
+                    """
+                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
+                    pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
+                    """.trimIndent()
+                )}
 
                 val sharedExternalLibsDeps = configurations.dependencyScope("sharedExternalLibsDeps")
                 val sharedExternalLibs = configurations.resolvable("sharedExternalLibs") {
@@ -201,7 +196,12 @@ class ExternalLibraryDirectoriesTest {
 
                 dependencies {
                     api("com.example:ext:1.0@zip")
-                    mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))
+                    mpsMakeWorker(
+                        files(
+                            "${FakeMps.workerJar.invariantSeparatorsPath}",
+                            "${FakeMps.moduleDepsProbeWorkerJar.invariantSeparatorsPath}",
+                        )
+                    )
                     "sharedExternalLibsDeps"(project(path = ":external-libs", configuration = "sharedExternalLibs"))
                 }
 
@@ -222,17 +222,7 @@ class ExternalLibraryDirectoriesTest {
                     targets = listOf("echo")
                 }
 
-                tasks.register("printMakeRoots") {
-                    val makeSol = tasks.named<MakeModuleCycle>("make_solA")
-                    val update = tasks.named<ExtractModuleDeps>("updateModuleDeps")
-                    val check = tasks.named<ExtractModuleDeps>("checkModuleDeps")
-                    val root = rootDir
-                    doLast {
-                        println("makeRoots=" + makeSol.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("updateRoots=" + update.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("checkRoots=" + check.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                    }
-                }
+                ${printTaskInputsTask("printMakeRoots", "make_solA")}
                 """
                     .trimIndent()
             )
@@ -297,19 +287,21 @@ class ExternalLibraryDirectoriesTest {
         assertThat(updateDryRun, not(hasItem(":a:resolveMpsLibraries SKIPPED")))
 
         val rootsOutput = runner(projectDir, ":a:printMakeRoots", "-x", ":a:make_solA").build().output.lines()
-        assertThat(
-            rootsOutput,
-            hasItems(
-                "makeRoots=[build/shared-dependencies]",
-                "updateRoots=[build/shared-dependencies]",
-                "checkRoots=[build/shared-dependencies]",
-            ),
+        assertThat(rootsOutput, hasItem("input=build/shared-dependencies"))
+
+        runner(projectDir, ":a:updateModuleDeps", ":a:checkModuleDeps").build()
+        val extractRoots = readExtractArtifactRoots(probeDir, canonicalRoot)
+        assertEquals(
+            mapOf("false" to listOf("build/shared-dependencies"), "true" to listOf("build/shared-dependencies")),
+            extractRoots,
         )
     }
 
     @Test
     fun `externalLibraryDirectories from appends an additional directory to resolveMpsLibraries`() {
         val repoDir = projectDir.resolve("repo")
+        val probeDir = projectDir.resolve("probe")
+        projectDir.resolve(".mps").mkdirs()
         writeZip(repoDir.resolve("com/example/local/1.0/local-1.0.zip"), "localLib/marker.txt")
         val extraDir = projectDir.resolve("extra-deps")
         extraDir.resolve("sharedLib").mkdirs()
@@ -321,7 +313,6 @@ class ExternalLibraryDirectoriesTest {
             .resolve("build.gradle.kts")
             .writeText(
                 """
-                import com.specificlanguages.mps.ExtractModuleDeps
                 import com.specificlanguages.mps.MainBuild
                 import com.specificlanguages.mps.MakeBuildSolutions
                 import com.specificlanguages.mps.RunAnt
@@ -339,11 +330,16 @@ class ExternalLibraryDirectoriesTest {
                     }
                 }
 
-                ${antClasspathBuildScript("""mpsHome = layout.projectDirectory.dir("fake-mps")""")}
+                ${antClasspathBuildScript(
+                    """
+                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
+                    pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
+                    """.trimIndent()
+                )}
 
                 dependencies {
                     api("com.example:local:1.0@zip")
-                    mpsMakeWorker(files())
+                    mpsMakeWorker(files("${FakeMps.moduleDepsProbeWorkerJar.invariantSeparatorsPath}"))
                     executeGenerators(files())
                 }
 
@@ -361,23 +357,7 @@ class ExternalLibraryDirectoriesTest {
                     targets = listOf("echo")
                 }
 
-                tasks.named<MakeBuildSolutions>("generateBuildScripts") {
-                    val roots = artifactRoots
-                    doFirst {
-                        println("artifactRoots=" + roots.files.map { it.relativeTo(rootDir).invariantSeparatorsPath }.sorted())
-                        throw StopExecutionException()
-                    }
-                }
-
-                tasks.register("printExtractRoots") {
-                    val update = tasks.named<ExtractModuleDeps>("updateModuleDeps")
-                    val check = tasks.named<ExtractModuleDeps>("checkModuleDeps")
-                    val root = rootDir
-                    doLast {
-                        println("updateRoots=" + update.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("checkRoots=" + check.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                    }
-                }
+                ${printGenerateBuildScriptsInputs()}
                 """
                     .trimIndent()
             )
@@ -394,14 +374,44 @@ class ExternalLibraryDirectoriesTest {
         )
 
         val makeResult = runner(projectDir, ":generateBuildScripts").build()
-        assertThat(makeResult.output.lines(), hasItem("artifactRoots=[build/dependencies, extra-deps]"))
+        assertThat(makeResult.output.lines(), hasItems("makeInput=build/dependencies", "makeInput=extra-deps"))
 
-        val extractResult = runner(projectDir, ":printExtractRoots").build()
-        assertThat(
-            extractResult.output.lines(),
-            hasItems("updateRoots=[build/dependencies, extra-deps]", "checkRoots=[build/dependencies, extra-deps]"),
+        runner(projectDir, ":updateModuleDeps", ":checkModuleDeps").build()
+        val extractRoots = readExtractArtifactRoots(probeDir, canonicalRoot)
+        assertEquals(
+            mapOf(
+                "false" to listOf("build/dependencies", "extra-deps"),
+                "true" to listOf("build/dependencies", "extra-deps"),
+            ),
+            extractRoots,
         )
     }
+
+    private fun printGenerateBuildScriptsInputs(): String =
+        """
+        tasks.named<MakeBuildSolutions>("generateBuildScripts") {
+            val root = rootDir
+            doFirst {
+                for (f in inputs.files.files.filter { it.startsWith(root) }) {
+                    println("makeInput=" + f.relativeTo(root).invariantSeparatorsPath)
+                }
+                throw StopExecutionException()
+            }
+        }
+        """
+            .trimIndent()
+
+    private fun readExtractArtifactRoots(probeDir: File, canonicalRoot: File): Map<String, List<String>> =
+        readProbeRecords(probeDir).associate { props ->
+            val roots =
+                props
+                    .getProperty("artifactRoots")
+                    .split(',')
+                    .filter { it.isNotEmpty() }
+                    .map { File(it).canonicalFile.relativeTo(canonicalRoot).invariantSeparatorsPath }
+                    .sorted()
+            props.getProperty("checkOnly") to roots
+        }
 
     @Test
     fun `clearing externalLibraryDirectories skips resolveMpsLibraries`() {

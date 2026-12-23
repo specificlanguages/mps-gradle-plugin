@@ -1,5 +1,7 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutions
+import com.specificlanguages.mps.internal.make.DefaultMakeModuleCycle
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.MpsJsonFixture
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
@@ -141,8 +143,8 @@ class ExtraOutputsDslTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
-        val makeB = project.tasks.getByName("make_b") as MakeModuleCycle
+        val makeA = project.tasks.getByName("make_a") as DefaultMakeModuleCycle
+        val makeB = project.tasks.getByName("make_b") as DefaultMakeModuleCycle
         assertEquals(
             mapOf(aId to listOf("custom_out", "doc_gen/html", "kit_gen")),
             makeA.extraOutputPathsByModule.get(),
@@ -180,7 +182,8 @@ class ExtraOutputsDslTest {
             }
         }
         (nonOptedIn as ProjectInternal).evaluate()
-        val unoptedGenerateBuildScripts = nonOptedIn.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val unoptedGenerateBuildScripts =
+            nonOptedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         assertEquals(emptyMap<String, List<String>>(), unoptedGenerateBuildScripts.extraOutputPathsByModule.get())
         assertThat(
             unoptedGenerateBuildScripts.outputDirectories.files.toList(),
@@ -198,7 +201,7 @@ class ExtraOutputsDslTest {
         mps(optedIn).makeModulesSeparately()
         (optedIn as ProjectInternal).evaluate()
 
-        val optedGenerateBuildScripts = optedIn.tasks.getByName("generateBuildScripts") as MakeBuildSolutions
+        val optedGenerateBuildScripts = optedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
         assertEquals(
             mapOf(buildId to listOf("build_extra")),
             optedGenerateBuildScripts.extraOutputPathsByModule.get(),
@@ -207,7 +210,7 @@ class ExtraOutputsDslTest {
             optedGenerateBuildScripts.outputDirectories.files.toList(),
             hasItem(workDir.resolve("solutions/build/build_extra")),
         )
-        val makeC = optedIn.tasks.getByName("make_c") as MakeModuleCycle
+        val makeC = optedIn.tasks.getByName("make_c") as DefaultMakeModuleCycle
         assertThat(makeC.dependencyOutputs.files.toList(), hasItem(workDir.resolve("solutions/a/doc_gen")))
     }
 
@@ -229,11 +232,13 @@ class ExtraOutputsDslTest {
             .writeText(
                 """
                 plugins {
+                    id 'java-base'
                     id 'com.specificlanguages.mps'
                 }
 
                 mps {
                     mpsHome = layout.projectDirectory.dir('fake-mps')
+                    javaLauncher = javaToolchains.launcherFor {}
 
                     builds {
                         main(com.specificlanguages.mps.MainBuild) {
@@ -268,10 +273,10 @@ class ExtraOutputsDslTest {
                 tasks.register('verifyExtraOutputs') {
                     def makeA = tasks.named('make_a', com.specificlanguages.mps.MakeModuleCycle)
                     doLast {
-                        println('extraOutputPathsByModule=' + makeA.get().extraOutputPathsByModule.get())
-                        println('hasDocGen=' + makeA.get().outputDirectories.files.contains(file('a/doc_gen')))
-                        println('hasKitGen=' + makeA.get().outputDirectories.files.contains(file('a/kit_gen')))
-                        println('hasExtraOut=' + makeA.get().outputDirectories.files.contains(file('a/extra_out')))
+                        println('extraOutputPathsByModule=' + makeA.get().inputs.properties['extraOutputPathsByModule'])
+                        println('hasDocGen=' + makeA.get().outputs.files.files.contains(file('a/doc_gen')))
+                        println('hasKitGen=' + makeA.get().outputs.files.files.contains(file('a/kit_gen')))
+                        println('hasExtraOut=' + makeA.get().outputs.files.files.contains(file('a/extra_out')))
                     }
                 }
                 """

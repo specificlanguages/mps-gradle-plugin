@@ -457,7 +457,7 @@ class ProjectDependenciesTest {
         assertThat(filesLines, hasItem("files=[b/b/b.msd, b/b/models]"))
 
         val loadLines = runner(":a:printModulesToLoad", "-x", ":b:setup").build().output.lines()
-        assertThat(loadLines, hasItem("modulesToLoad=[a/a/a.msd, b/b/b.msd]"))
+        assertThat(loadLines, hasItems("input=a/a/a.msd", "input=b/b/b.msd"))
     }
 
     @Test
@@ -513,12 +513,18 @@ class ProjectDependenciesTest {
                     "executeGenerators"(files())
                 }
 
-                // Prints the artifact roots instead of making the build solutions.
+                // Prints the external library directory from task inputs instead of making the build solutions.
                 tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts") {
-                    val roots = artifactRoots
+                    val inputFiles = inputs.files
+                    val expectedDepsDir = layout.buildDirectory.dir("dependencies")
                     doFirst {
-                        println("artifact roots: " + roots.files.joinToString())
-                        println("artifact root contents: " + roots.asFileTree.files.joinToString())
+                        val depsDir = expectedDepsDir.get().asFile
+                        val matchingRoots = inputFiles.files.filter { it == depsDir }
+                        println("artifact roots: " + matchingRoots.joinToString())
+                        println(
+                            "artifact root contents: " +
+                                matchingRoots.flatMap { root -> root.walkTopDown().filter { it.isFile }.toList() }.joinToString()
+                        )
                         throw StopExecutionException()
                     }
                 }
@@ -669,17 +675,15 @@ private fun configureOptedInBuildSolutions(projectDir: File) {
         .appendText(
             """
 
+            dependencies {
+                "mpsMakeWorker"(files())
+            }
             mps.builds.configureEach {
                 buildSolutionDescriptor = file("$aPath")
                 antBuildScript = layout.projectDirectory.file("${'$'}name.xml")
             }
             mps.makeModulesSeparately()
-            tasks.register("printModulesToLoad") {
-                val files = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
-                    .flatMap { it.modulesToLoad.elements }
-                val root = rootDir
-                doLast { println("modulesToLoad=" + files.get().map { it.asFile.relativeTo(root).invariantSeparatorsPath }.sorted()) }
-            }
+            ${printTaskInputsTask("printModulesToLoad", "generateBuildScripts", "com.specificlanguages.mps.MakeBuildSolutions")}
             """
                 .trimIndent()
         )

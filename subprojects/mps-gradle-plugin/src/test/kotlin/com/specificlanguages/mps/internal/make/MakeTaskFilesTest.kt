@@ -1,7 +1,5 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.MakeBuildSolutions
-import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.deps.DevKitDeps
 import com.specificlanguages.mps.deps.GeneratorDeps
 import com.specificlanguages.mps.deps.LanguageDeps
@@ -220,7 +218,7 @@ class MakeTaskFilesTest {
 
     @Test
     fun `every file input of a make task is fingerprinted by its path relative to its root`() {
-        for (taskType in listOf(MakeModuleCycle::class.java, MakeBuildSolutions::class.java)) {
+        for (taskType in listOf(DefaultMakeModuleCycle::class.java, DefaultMakeBuildSolutions::class.java)) {
             val fileInputs = taskType.methods.filter { it.isAnnotationPresent(InputFiles::class.java) }
             assertTrue(fileInputs.isNotEmpty())
             for (input in fileInputs) {

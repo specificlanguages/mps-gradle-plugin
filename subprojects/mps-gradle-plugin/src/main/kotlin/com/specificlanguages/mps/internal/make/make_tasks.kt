@@ -4,7 +4,6 @@ import com.specificlanguages.mps.BundledDependency
 import com.specificlanguages.mps.DefaultMpsExtension
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
-import com.specificlanguages.mps.MakeTask
 import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.ConfigurationNames
@@ -30,7 +29,43 @@ private val MODULE_DESCRIPTOR_EXTENSIONS = setOf("msd", "mpl", "devkit")
 /** Whether [file] is a module descriptor, by its extension, whether or not it exists. */
 private fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_DESCRIPTOR_EXTENSIONS
 
-internal fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Configuration> =
+/**
+ * Registers the `mpsMakeWorker` and `executeGenerators` configurations, wires worker and make task defaults, and
+ * registers `generateBuildScripts`, `updateModuleDeps`, and `checkModuleDeps`.
+ */
+internal fun Project.configureMakeTasks(
+    mps: DefaultMpsExtension,
+    libraries: MpsLibraries,
+    missingDepsGuard: MissingDepsGuard,
+): TaskProvider<out MakeBuildSolutions> {
+    val workerConfiguration = registerWorkerConfiguration()
+    val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
+
+    tasks.withType(DefaultMpsWorkerTask::class.java).configureEach {
+        usesService(mps.parallelismService)
+        mpsHome.set(mps.mpsHome)
+        pathVariables.set(mps.pathVariables)
+        environment.set(mps.environment)
+        javaLauncher.convention(mps.javaLauncher)
+        maxHeapSize.convention("2g")
+    }
+    tasks.withType(DefaultMakeTask::class.java).configureEach {
+        mustRunAfterCleanTasks()
+        // Each external library directory is an artifact root, which the make worker searches recursively for modules.
+        // Skip wiring it when .deps.json files are missing so resolveMpsLibraries does not run before
+        // requireModuleDeps.
+        artifactRoots.from(missingDepsGuard.onlyWhenDepsPresent(libraries.externalLibraryDirectories))
+        workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
+        extraOutputPathsByModule.convention(emptyMap())
+    }
+
+    val generateBuildScriptsTask =
+        registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, missingDepsGuard)
+    registerModuleDepsTasks(mps, libraries, workerConfiguration, mps.discoveredMpsProjects)
+    return generateBuildScriptsTask
+}
+
+private fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Configuration> =
     configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
         isCanBeConsumed = false
         isTransitive = false
@@ -38,54 +73,32 @@ internal fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Co
         defaultDependencies { add(project.dependencies.create(DEFAULT_PROJECT_LOADER_DEPENDENCY)) }
     }
 
-internal fun Project.registerExecuteGeneratorsConfiguration(): NamedDomainObjectProvider<Configuration> =
+private fun Project.registerExecuteGeneratorsConfiguration(): NamedDomainObjectProvider<Configuration> =
     configurations.register(ConfigurationNames.EXECUTE_GENERATORS) {
         isCanBeConsumed = false
 
         defaultDependencies { add(project.dependencies.create(DEFAULT_EXECUTE_GENERATORS_DEPENDENCY)) }
     }
 
-internal fun Project.configureMakeTaskDefaults(
-    mps: MpsExtension,
-    libraries: MpsLibraries,
-    missingDepsGuard: MissingDepsGuard,
-) {
-    tasks.withType(MakeTask::class.java).configureEach {
-        mustRunAfterCleanTasks()
-        usesService(mps.parallelismService)
-        mpsHome.set(mps.mpsHome)
-        // Each external library directory is an artifact root, which the make worker searches recursively for modules.
-        // Skip wiring it when .deps.json files are missing so resolveMpsLibraries does not run before
-        // requireModuleDeps.
-        artifactRoots.from(missingDepsGuard.onlyWhenDepsPresent(libraries.externalLibraryDirectories))
-        pathVariables.set(mps.pathVariables)
-        javaLauncher.convention(mps.javaLauncher)
-        maxHeapSize.convention("2g")
-        workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
-        extraOutputPathsByModule.convention(emptyMap())
-    }
-}
-
 /**
  * Registers `generateBuildScripts` in its default `execute-generators` mode and wires every MPS build's Ant tasks to
  * depend on it. If the Gradle project opts into `makeModulesSeparately()`, [enableMakingModulesSeparatelyInMakeTasks]
  * reconfigures it to run in the cacheable make worker.
  */
-internal fun Project.registerGenerateBuildScriptsTask(
+private fun Project.registerGenerateBuildScriptsTask(
     mps: DefaultMpsExtension,
     libraries: MpsLibraries,
     executeGeneratorsConfiguration: NamedDomainObjectProvider<Configuration>,
     missingDepsGuard: MissingDepsGuard,
-): TaskProvider<MakeBuildSolutions> {
+): TaskProvider<out MakeBuildSolutions> {
     val generateBuildScriptsTask =
-        tasks.register(GENERATE_BUILD_SCRIPTS_TASK_NAME, MakeBuildSolutions::class.java) {
+        tasks.register(GENERATE_BUILD_SCRIPTS_TASK_NAME, DefaultMakeBuildSolutions::class.java) {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
 
             dependsOn(missingDepsGuard.orElse(libraries.setupTask))
             useExecuteGenerators.convention(true)
             generateBackendClasspath.from(executeGeneratorsConfiguration)
-            environment.putAll(providers.environmentVariablesPrefixedBy(""))
             buildSolutionDescriptorsByProject.putAll(
                 providers.provider {
                     mps.builds.groupBy({ it.mpsProjectDirectory.get() }, { it.buildSolutionDescriptor.get() })
@@ -120,10 +133,10 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     libraries: MpsLibraries,
     ignoredBuildConcepts: Set<String>,
 ) {
-    val generateBuildScriptsTask = tasks.named(GENERATE_BUILD_SCRIPTS_TASK_NAME, MakeBuildSolutions::class.java)
+    val generateBuildScriptsTask = tasks.named(GENERATE_BUILD_SCRIPTS_TASK_NAME, DefaultMakeBuildSolutions::class.java)
     val workerConfiguration = configurations.named(ConfigurationNames.MPS_MAKE_WORKER)
     val mpsDistributionFiles = mpsDistribution(mps.mpsHome)
-    tasks.withType(MakeTask::class.java).configureEach { mpsDistribution.from(mpsDistributionFiles) }
+    tasks.withType(DefaultMakeTask::class.java).configureEach { mpsDistribution.from(mpsDistributionFiles) }
 
     generateBuildScriptsTask.configure {
         if (stateTrackingDisabled) {
@@ -194,7 +207,7 @@ private fun Project.mpsDistribution(mpsHome: DirectoryProperty): FileCollection 
     )
 }
 
-private fun MakeBuildSolutions.configureBuildSolutionPlan(
+private fun DefaultMakeBuildSolutions.configureBuildSolutionPlan(
     buildSolutionPlan: BuildSolutionMakeTaskPlan,
     libraries: MpsLibraries,
     sources: SourceFileCollections,
@@ -219,16 +232,16 @@ private fun MakeBuildSolutions.configureBuildSolutionPlan(
 
 private fun Project.registerModuleCycleMakeTasks(
     cyclePlans: List<ModuleCycleMakeTaskPlan>,
-    generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
+    generateBuildScriptsTask: TaskProvider<out MakeBuildSolutions>,
     workerConfiguration: NamedDomainObjectProvider<Configuration>,
     bundledDependencies: Collection<BundledDependency>,
     sources: SourceFileCollections,
     externalViews: ExternalModuleViews,
     nonOptedInArtifacts: Provider<FileCollection>,
-): Map<String, List<TaskProvider<MakeModuleCycle>>> {
+): Map<String, List<TaskProvider<out MakeModuleCycle>>> {
     val registered = cyclePlans.map { cyclePlan ->
         cyclePlan to
-            tasks.register(cyclePlan.gradleTaskName, MakeModuleCycle::class.java) {
+            tasks.register(cyclePlan.gradleTaskName, DefaultMakeModuleCycle::class.java) {
                 group = MODULE_CYCLE_MAKE_TASK_GROUP
                 description = "Generates and compiles ${cyclePlan.moduleNames.joinToString()}."
 
@@ -250,7 +263,7 @@ private fun Project.registerModuleCycleMakeTasks(
     return registered.groupBy({ it.first.mpsBuildName }, { it.second })
 }
 
-private fun MakeTask.wireExternalModules(
+private fun DefaultMakeTask.wireExternalModules(
     externalIds: List<ModuleId>,
     externalViews: ExternalModuleViews,
     nonOptedInArtifacts: Provider<FileCollection>,
@@ -281,7 +294,7 @@ private class ExternalModuleViews(private val libraries: MpsLibraries) {
         }
 }
 
-private fun MakeTask.declareInputs(files: MakeTaskFiles, sources: SourceFileCollections) {
+private fun DefaultMakeTask.declareInputs(files: MakeTaskFiles, sources: SourceFileCollections) {
     moduleSources.from(files.moduleSources.map(sources::of))
     dependencySources.from(files.dependencySources.map(sources::of))
     dependencyOutputs.from(files.dependencyOutputs)

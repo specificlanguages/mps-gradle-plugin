@@ -12,7 +12,10 @@ import de.itemis.mps.gradle.launcher.MpsBackendLauncher
 import java.io.File
 import java.net.URI
 import java.net.URLClassLoader
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.Properties
 import java.util.ServiceLoader
 import org.gradle.api.GradleException
@@ -64,6 +67,7 @@ internal fun makeWorkerSpec(
     mpsHome: File,
     artifactRoots: Set<File>,
     pathVariables: Map<String, File>,
+    environment: Map<String, String>,
     workerClasspath: Set<File>,
     javaLauncher: Provider<JavaLauncher>,
     maxHeapSize: String,
@@ -76,6 +80,7 @@ internal fun makeWorkerSpec(
                 /* artifactRoots = */ artifactRoots.map { it.absolutePath }.sorted(),
                 /* pathVariables = */ pathVariables.mapValues { it.value.absolutePath },
             ),
+        environment = environment,
         workerClasspath = workerClasspath,
         javaLauncher = javaLauncher,
         maxHeapSize = maxHeapSize,
@@ -126,6 +131,9 @@ private fun <P : MpsWorkerParameters> submitWorkerAction(
     val queue = workerExecutor.processIsolation {
         forkOptions {
             maxHeapSize = spec.maxHeapSize
+            // DefaultProcessWorkerSpec sanitizes forkOptions.environment down to locale variables, so always merge the
+            // inherited host environment with spec.environment at execution time (keeping configuration cache clean).
+            environment(System.getenv() + spec.environment)
             MpsBackendLauncher(objects)
                 .builder()
                 .withJavaLauncher(spec.javaLauncher)
@@ -133,7 +141,8 @@ private fun <P : MpsWorkerParameters> submitWorkerAction(
                 .withTemporaryDirectory(spec.workerDirectory)
                 .configure(IgnoringWorkingDirectory(this))
             jvmArgs(productInfo.bootClassPathJvmArguments())
-            // Gradle reuses a worker process only for the same fork options.
+            // Gradle reuses a worker process when existing forkOptions are a superset of requested ones, so pin
+            // fixed-key properties (hashing environment values to avoid exposing secrets on the command line).
             systemProperty(
                 "com.specificlanguages.mps.make.artifactRoots",
                 spec.identity.artifactRoots().joinToString(File.pathSeparator),
@@ -142,6 +151,7 @@ private fun <P : MpsWorkerParameters> submitWorkerAction(
                 "com.specificlanguages.mps.make.pathVariables",
                 spec.identity.pathVariables().toSortedMap().entries.joinToString(File.pathSeparator),
             )
+            systemProperty("com.specificlanguages.mps.make.environmentHash", environmentHash(spec.environment))
         }
     }
     queue.submit(actionClass) {
@@ -151,6 +161,24 @@ private fun <P : MpsWorkerParameters> submitWorkerAction(
         workerDirectory.set(spec.workerDirectory)
         configure()
     }
+}
+
+/** Length-delimited SHA-256 digest of [environment] entries so worker reuse matches exact overlay maps. */
+private fun environmentHash(environment: Map<String, String>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val lengthBuffer = ByteBuffer.allocate(Int.SIZE_BYTES)
+    fun updatePart(text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        lengthBuffer.clear()
+        lengthBuffer.putInt(bytes.size)
+        digest.update(lengthBuffer.array())
+        digest.update(bytes)
+    }
+    for ((key, value) in environment.toSortedMap()) {
+        updatePart(key)
+        updatePart(value)
+    }
+    return HexFormat.of().formatHex(digest.digest())
 }
 
 /** Fork options without a working directory, which workers don't support. */

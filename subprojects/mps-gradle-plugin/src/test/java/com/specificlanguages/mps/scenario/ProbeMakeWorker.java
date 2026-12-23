@@ -56,6 +56,11 @@ public final class ProbeMakeWorker implements MakeWorker {
                 .filter(arg -> arg.startsWith("-Xmx"))
                 .collect(Collectors.joining(","));
         props.setProperty("xmxArgs", xmxArgs);
+        String testEnv = System.getenv("MPS_TEST_ENV");
+        if (testEnv != null) {
+            props.setProperty("env.MPS_TEST_ENV", testEnv);
+        }
+        props.setProperty("env.PATH_PRESENT", Boolean.toString(System.getenv("PATH") != null));
         try (var out = Files.newOutputStream(recordFile)) {
             props.store(out, null);
         }

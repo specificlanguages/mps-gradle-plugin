@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.scenario
 
 import com.specificlanguages.mps.internal.worker.protocol.MakeWorker
+import com.specificlanguages.mps.internal.worker.protocol.ModuleDepsWorker
 import java.io.File
 import java.nio.file.Files
 import java.util.jar.JarEntry
@@ -37,6 +38,12 @@ internal object FakeMps {
         workerJar(ProbeMakeWorker::class.java, FakeMakeWorker::class.java, ConcurrencyProbe::class.java)
     }
 
+    val moduleDepsProbeWorkerJar: File by lazy {
+        serviceJar(ModuleDepsWorker::class.java, ProbeModuleDepsWorker::class.java)
+    }
+
+    val fakeExecuteGeneratorsJar: File by lazy { classesJar(de.itemis.mps.gradle.generate.MainKt::class.java) }
+
     /** Packages a jar containing [classes] (including nested/anonymous classes). */
     fun classesJar(vararg classes: Class<*>): File {
         val allClasses = classes.toList()
@@ -52,18 +59,35 @@ internal object FakeMps {
      * Packages a jar for `mpsMakeWorker` providing [workerClass] as the [MakeWorker] service, along with any
      * [helperClasses] it references.
      */
-    fun workerJar(workerClass: Class<out MakeWorker>, vararg helperClasses: Class<*>): File {
-        val allClasses = listOf(workerClass, *helperClasses)
+    fun workerJar(workerClass: Class<out MakeWorker>, vararg helperClasses: Class<*>): File =
+        serviceJar(MakeWorker::class.java, workerClass, *helperClasses)
+
+    /**
+     * Packages a jar providing [implementationClass] as the [serviceInterface] `ServiceLoader` service, along with any
+     * [helperClasses] it references.
+     */
+    fun <S> serviceJar(
+        serviceInterface: Class<S>,
+        implementationClass: Class<out S>,
+        vararg helperClasses: Class<*>,
+    ): File {
+        val allClasses = listOf(implementationClass, *helperClasses)
         return workerJars.getOrPut(allClasses) {
             writeClassesJar(
                 jar = root.resolve("${allClasses.joinToString("-") { it.simpleName }}.jar"),
                 classes = allClasses,
-                workerService = workerClass,
+                serviceInterface = serviceInterface,
+                serviceImplementation = implementationClass,
             )
         }
     }
 
-    private fun writeClassesJar(jar: File, classes: List<Class<*>>, workerService: Class<*>? = null): File {
+    private fun writeClassesJar(
+        jar: File,
+        classes: List<Class<*>>,
+        serviceInterface: Class<*>? = null,
+        serviceImplementation: Class<*>? = null,
+    ): File {
         JarOutputStream(jar.outputStream()).use { out ->
             for (clazz in classes) {
                 val packagePath = clazz.packageName.replace('.', '/')
@@ -81,9 +105,9 @@ internal object FakeMps {
                     classFile.inputStream().use { it.copyTo(out) }
                 }
             }
-            if (workerService != null) {
-                out.putNextEntry(JarEntry("META-INF/services/${MakeWorker::class.java.name}"))
-                out.write("${workerService.name}\n".toByteArray())
+            if (serviceInterface != null && serviceImplementation != null) {
+                out.putNextEntry(JarEntry("META-INF/services/${serviceInterface.name}"))
+                out.write("${serviceImplementation.name}\n".toByteArray())
             }
         }
         return jar

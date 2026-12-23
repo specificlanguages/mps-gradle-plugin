@@ -5,7 +5,9 @@ import java.io.File
 import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.endsWith
 import org.hamcrest.Matchers.hasItem
+import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.`is`
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
@@ -75,18 +77,11 @@ class MakeBuildSolutionsCrossProjectTest {
                             .trimIndent(),
                     useFakeWorker = true,
                     extraTasks =
-                        """
-                        tasks.register("printBuildScriptInputs") {
-                            val task = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
-                            val root = rootDir
-                            doLast {
-                                val t = task.get()
-                                println("modulesToLoad=" + t.modulesToLoad.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                                println("dependencyOutputs=" + t.dependencyOutputs.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                                println("artifactRoots=" + t.artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                            }
-                        }
-                        """,
+                        printTaskInputsTask(
+                            "printBuildScriptInputs",
+                            "generateBuildScripts",
+                            "com.specificlanguages.mps.MakeBuildSolutions",
+                        ),
                 )
             )
 
@@ -115,13 +110,17 @@ class MakeBuildSolutionsCrossProjectTest {
                 .lines()
         assertThat(
             inputsLines,
-            hasItem(
-                "modulesToLoad=[app/app/app.msd, opted/build-lang/build-lang.mpl, opted/build-rt/build-rt.msd, opted/opted/opted.msd]"
+            hasItems(
+                "input=app/app/app.msd",
+                "input=opted/build-lang/build-lang.mpl",
+                "input=opted/build-rt/build-rt.msd",
+                "input=opted/opted/opted.msd",
+                "input=opted/build-lang/classes_gen",
+                "input=opted/build-lang/generator/classes_gen",
+                "input=app/build/dependencies",
+                "input=legacy/build/artifacts/legacyLibs",
             ),
         )
-        assertThat(inputsLines, hasItem(containsString("opted/build-lang/classes_gen")))
-        assertThat(inputsLines, hasItem(containsString("opted/build-lang/generator/classes_gen")))
-        assertThat(inputsLines, hasItem("artifactRoots=[app/build/dependencies, legacy/build/artifacts/legacyLibs]"))
 
         runner(":app:generateBuildScripts").build()
         assertThat(projectDir.resolve("app/app/classes_gen/Generated.class").isFile, `is`(true))
@@ -204,9 +203,9 @@ class MakeBuildSolutionsCrossProjectTest {
                         tasks.register("printMode") {
                             val task = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
                             doLast {
-                                val t = task.get()
-                                println("useExecuteGenerators=" + t.useExecuteGenerators.get())
-                                println("modulesToLoad=" + t.modulesToLoad.files)
+                                val t = task.get() as org.gradle.api.internal.TaskInternal
+                                println("untracked=" + t.reasonNotToTrackState.isPresent)
+                                for (f in t.inputs.files.files) println("input=" + f.name)
                             }
                         }
                         """,
@@ -218,8 +217,8 @@ class MakeBuildSolutionsCrossProjectTest {
         assertThat(dryRunLines, not(hasItem(":opted:make_build-lang SKIPPED")))
 
         val modeLines = runner(":consumer:printMode").build().output.lines()
-        assertThat(modeLines, hasItem("useExecuteGenerators=true"))
-        assertThat(modeLines, hasItem("modulesToLoad=[]"))
+        assertThat(modeLines, hasItem("untracked=true"))
+        assertThat(modeLines, not(hasItem(endsWith(".msd"))))
     }
 
     @Test

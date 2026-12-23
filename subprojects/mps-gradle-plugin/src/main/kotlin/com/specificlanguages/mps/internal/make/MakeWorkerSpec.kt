@@ -8,6 +8,8 @@ import org.gradle.jvm.toolchain.JavaLauncher
 /** How the make worker is started. Make requests with the same spec share a worker process. */
 internal class MakeWorkerSpec(
     val identity: WorkerIdentity,
+    /** Additional environment variables merged on top of the current process environment. */
+    val environment: Map<String, String>,
     /** The worker code and project-loader. */
     val workerClasspath: Set<File>,
     val javaLauncher: Provider<JavaLauncher>,

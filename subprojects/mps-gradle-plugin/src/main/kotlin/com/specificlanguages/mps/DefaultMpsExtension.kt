@@ -37,7 +37,6 @@ constructor(
     @Suppress("UnstableApiUsage") private val apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     private val cleanMpsGeneratedExtraOutputs: ListProperty<File>,
     private val moduleDepsReader: ModuleDepsReader,
-    private val discoveredMpsProjects: MutableSet<File>,
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
@@ -45,6 +44,8 @@ constructor(
         objects.newInstance(DefaultCachingOptions::class.java)
     }
     private val derivedBuildRegistry = DerivedBuildRegistry()
+
+    internal val discoveredMpsProjects: MutableSet<File> = linkedSetOf()
 
     override val caching: CachingOptions
         get() = cachingOptions

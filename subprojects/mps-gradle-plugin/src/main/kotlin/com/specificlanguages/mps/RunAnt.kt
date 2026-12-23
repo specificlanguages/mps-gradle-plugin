@@ -92,7 +92,10 @@ abstract class RunAnt : DefaultTask() {
     /** Arguments for the forked JVM. */
     @get:Internal abstract val jvmArguments: ListProperty<String>
 
-    /** Environment variables for the forked JVM. Defaults to the environment of the current process. */
+    /**
+     * Environment variables for the forked JVM. Defaults to the environment of the current process, overlaid with
+     * [MpsExtension.environment] when `com.specificlanguages.mps` is applied.
+     */
     @get:Internal abstract val environment: MapProperty<String, String>
 
     /**

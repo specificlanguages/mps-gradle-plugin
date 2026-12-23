@@ -31,13 +31,19 @@ interface MpsExtension {
     val externalLibraryDirectories: ConfigurableFileCollection
 
     /**
-     * The Java executable that [RunAnt] and [MakeTask] will use by default. By default, the launcher provided by the
-     * `jbr-toolchain` plugin will be used.
+     * The Java executable that [RunAnt], [MakeTask], and [ExtractModuleDeps] will use by default. By default, the
+     * launcher provided by the `jbr-toolchain` plugin will be used.
      */
     val javaLauncher: Property<JavaLauncher>
 
     /** Path variables and build project macros, added to [RunAnt.pathProperties] and passed to the make worker. */
     val pathVariables: MapProperty<String, File>
+
+    /**
+     * Additional environment variables merged on top of the current process environment for processes started by this
+     * plugin's tasks ([RunAnt], [MakeTask], and [ExtractModuleDeps]). Empty by default.
+     */
+    val environment: MapProperty<String, String>
 
     /**
      * Ant classpath to use for [RunAnt]. Defaults to `[mpsHome]/lib/ant/lib/\*.jar`, excluding `ant-mps.jar`. Call

@@ -7,6 +7,7 @@ import org.gradle.testkit.runner.GradleRunner
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
+import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -74,6 +75,7 @@ class CrossProjectVariantsTest {
                 dependencies {
                     api(project(":b"))
                     api(project(":c"))
+                    mpsMakeWorker(files())
                 }
 
                 mps.builds {
@@ -86,16 +88,7 @@ class CrossProjectVariantsTest {
 
                 mps.makeModulesSeparately()
 
-                tasks.register("printMakeInputs") {
-                    val makeApp = tasks.named<MakeModuleCycle>("make_app")
-                    val root = rootDir
-                    doLast {
-                        val task = makeApp.get()
-                        println("modulesToLoad=" + task.modulesToLoad.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("dependencyOutputs=" + task.dependencyOutputs.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                        println("artifactRoots=" + task.artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                    }
-                }
+                ${printTaskInputsTask("printMakeInputs", "make_app", "MakeModuleCycle")}
                 """
                     .trimIndent()
             )
@@ -115,12 +108,19 @@ class CrossProjectVariantsTest {
                 .build()
                 .output
                 .lines()
-        assertThat(inputsLines, hasItem("modulesToLoad=[a/app/app.msd, b/lib/lib.msd]"))
         assertThat(
             inputsLines,
-            hasItem("dependencyOutputs=[b/lib/classes_gen, b/lib/models, b/lib/source_gen, b/lib/source_gen.caches]"),
+            hasItems(
+                "input=a/app/app.msd",
+                "input=b/lib/lib.msd",
+                "input=b/lib/classes_gen",
+                "input=b/lib/models",
+                "input=b/lib/source_gen",
+                "input=b/lib/source_gen.caches",
+                "input=a/build/dependencies",
+                "input=c/build/artifacts/cLibs",
+            ),
         )
-        assertThat(inputsLines, hasItem("artifactRoots=[a/build/dependencies, c/build/artifacts/cLibs]"))
     }
 
     @Test
@@ -199,18 +199,7 @@ class CrossProjectVariantsTest {
                     appBuild.relativeTo(projectDir.resolve("app")).invariantSeparatorsPath,
                     "main",
                     dependencies = """api(project(":mid"))""",
-                    extraTasks =
-                        """
-                        tasks.register("printMakeInputs") {
-                            val makeA = tasks.named<com.specificlanguages.mps.MakeModuleCycle>("make_a")
-                            val root = rootDir
-                            doLast {
-                                val task = makeA.get()
-                                println("modulesToLoad=" + task.modulesToLoad.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                                println("dependencyOutputs=" + task.dependencyOutputs.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                            }
-                        }
-                        """,
+                    extraTasks = printTaskInputsTask("printMakeInputs", "make_a"),
                 )
             )
 
@@ -227,7 +216,10 @@ class CrossProjectVariantsTest {
                 .build()
                 .output
                 .lines()
-        assertThat(inputsLines, hasItem("modulesToLoad=[app/a/a.msd, base/base-lib/base-lib.msd, mid/m/m.msd]"))
+        assertThat(
+            inputsLines,
+            hasItems("input=app/a/a.msd", "input=base/base-lib/base-lib.msd", "input=mid/m/m.msd"),
+        )
         assertThat(inputsLines, not(hasItem(containsString("helper-lib"))))
     }
 
@@ -276,22 +268,13 @@ class CrossProjectVariantsTest {
                     appBuild.relativeTo(projectDir.resolve("app")).invariantSeparatorsPath,
                     "main",
                     dependencies = """api(project(":mid"))""",
-                    extraTasks =
-                        """
-                        tasks.register("printMakeInputs") {
-                            val makeA = tasks.named<com.specificlanguages.mps.MakeModuleCycle>("make_a")
-                            val root = rootDir
-                            doLast {
-                                println("modulesToLoad=" + makeA.get().modulesToLoad.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                            }
-                        }
-                        """,
+                    extraTasks = printTaskInputsTask("printMakeInputs", "make_a"),
                 )
             )
 
         val inputsLines =
             runner(":app:printMakeInputs", "-x", ":base:make_b", "-x", ":mid:make_m").build().output.lines()
-        assertThat(inputsLines, hasItem("modulesToLoad=[app/a/a.msd, base/b/b.msd, mid/m/m.msd]"))
+        assertThat(inputsLines, hasItems("input=app/a/a.msd", "input=base/b/b.msd", "input=mid/m/m.msd"))
     }
 
     @Test
@@ -323,16 +306,7 @@ class CrossProjectVariantsTest {
                     "main",
                     dependencies = """api(project(":lib"))""",
                     useFakeWorker = true,
-                    extraTasks =
-                        """
-                        tasks.register("printMakeInputs") {
-                            val makeApp = tasks.named<com.specificlanguages.mps.MakeModuleCycle>("make_app")
-                            val root = rootDir
-                            doLast {
-                                println("modulesToLoad=" + makeApp.get().modulesToLoad.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                            }
-                        }
-                        """,
+                    extraTasks = printTaskInputsTask("printMakeInputs", "make_app"),
                 )
             )
 
@@ -340,7 +314,7 @@ class CrossProjectVariantsTest {
         assertThat(dryRunLines, hasItem(":lib:make_foreign SKIPPED"))
 
         val inputsLines = runner(":app:printMakeInputs", "-x", ":lib:make_foreign").build().output.lines()
-        assertThat(inputsLines, hasItem("modulesToLoad=[app/app/app.msd, lib/foreign/foreign.msd]"))
+        assertThat(inputsLines, hasItems("input=app/app/app.msd", "input=lib/foreign/foreign.msd"))
 
         runner(":app:make_app").build()
         assertThat(projectDir.resolve("app/app/classes_gen/Generated.class").isFile, org.hamcrest.Matchers.`is`(true))
@@ -390,16 +364,7 @@ class CrossProjectVariantsTest {
                     "main",
                     dependencies = """api(project(":mid"))""",
                     useFakeWorker = true,
-                    extraTasks =
-                        """
-                        tasks.register("printArtifactRoots") {
-                            val makeA = tasks.named<com.specificlanguages.mps.MakeModuleCycle>("make_a")
-                            val root = rootDir
-                            doLast {
-                                println("artifactRoots=" + makeA.get().artifactRoots.files.map { it.relativeTo(root).invariantSeparatorsPath }.sorted())
-                            }
-                        }
-                        """,
+                    extraTasks = printTaskInputsTask("printArtifactRoots", "make_a"),
                 )
             )
 
@@ -415,7 +380,7 @@ class CrossProjectVariantsTest {
                 .lines()
         assertThat(
             rootsLines,
-            hasItem("artifactRoots=[app/build/dependencies, legacyBase/build/artifacts/legacyLibs]"),
+            hasItems("input=app/build/dependencies", "input=legacyBase/build/artifacts/legacyLibs"),
         )
 
         runner(":app:make_a").build()
@@ -435,7 +400,9 @@ internal fun gradleBuildScript(
     preDependencies: String = "",
     workerJar: File = FakeMps.workerJar,
 ): String {
-    val workerDependency = if (useFakeWorker) """mpsMakeWorker(files("${workerJar.invariantSeparatorsPath}"))""" else ""
+    val workerDependency =
+        if (useFakeWorker) """mpsMakeWorker(files("${workerJar.invariantSeparatorsPath}"))"""
+        else """mpsMakeWorker(files())"""
     val combinedDependencies = listOfNotNull(workerDependency.ifEmpty { null }, dependencies.ifEmpty { null })
     val mpsBlock =
         if (useFakeWorker) {

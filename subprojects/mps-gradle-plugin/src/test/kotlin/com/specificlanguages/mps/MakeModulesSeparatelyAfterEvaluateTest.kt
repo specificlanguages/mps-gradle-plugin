@@ -147,10 +147,10 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     val root = projectDir
                     doLast {
                         println("variants=" + variantNames.get())
-                        println("extraPaths=" + makePubSol.get().extraOutputPathsByModule.get())
+                        println("extraPaths=" + makePubSol.get().inputs.properties["extraOutputPathsByModule"])
                         println(
                             "outputs=" +
-                                makePubSol.get().outputDirectories.files
+                                makePubSol.get().outputs.files.files
                                     .map { it.relativeTo(root).invariantSeparatorsPath }
                                     .sorted()
                         )
@@ -200,7 +200,8 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     doLast {
                         println(
                             "dependencyOutputs=" +
-                                makeApp.get().dependencyOutputs.files
+                                makeApp.get().inputs.files.files
+                                    .filter { it.startsWith(root) }
                                     .map { it.relativeTo(root).invariantSeparatorsPath }
                                     .sorted()
                         )

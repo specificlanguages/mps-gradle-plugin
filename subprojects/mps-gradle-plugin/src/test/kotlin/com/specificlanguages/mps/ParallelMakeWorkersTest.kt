@@ -5,7 +5,6 @@ import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.ConcurrencyProbe
 import com.specificlanguages.mps.scenario.FakeMps
 import java.io.File
-import java.util.Properties
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
@@ -57,7 +56,7 @@ class ParallelMakeWorkersTest {
         }
         assertEquals(2L, ConcurrencyProbe.readPeak(probeDir.toPath()))
 
-        val records = readRecords(probeDir)
+        val records = readProbeRecords(probeDir)
         assertEquals(4, records.size)
         assertEquals(2, records.map { it.getProperty("pid") }.toSet().size, "Expected 2 reused worker JVMs")
 
@@ -102,7 +101,7 @@ class ParallelMakeWorkersTest {
             assertEquals(TaskOutcome.SUCCESS, result.task(":make_s$i")?.outcome)
         }
         assertEquals(1L, ConcurrencyProbe.readPeak(probeDir.toPath()))
-        val records = readRecords(probeDir)
+        val records = readProbeRecords(probeDir)
         assertEquals(1, records.map { it.getProperty("pid") }.toSet().size)
         val workerBase = projectDir.resolve("build/tmp/mpsMakeWorker")
         assertEquals(
@@ -202,7 +201,7 @@ class ParallelMakeWorkersTest {
 
         writeSingleProjectBuild(buildSolutionPath, probeDir)
         assertEquals(TaskOutcome.SUCCESS, runner(projectDir, ":make_s1").build().task(":make_s1")?.outcome)
-        val defaultRecord = readRecords(probeDir).single()
+        val defaultRecord = readProbeRecords(probeDir).single()
         assertTrue(
             defaultRecord.getProperty("xmxArgs").split(",").contains("-Xmx2g"),
             "Was: ${defaultRecord.getProperty("xmxArgs")}",
@@ -223,7 +222,7 @@ class ParallelMakeWorkersTest {
         val result = runner(projectDir, ":make_s1", "--rerun-tasks").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_s1")?.outcome)
 
-        val customRecord = readRecords(probeDir).single()
+        val customRecord = readProbeRecords(probeDir).single()
         assertTrue(
             customRecord.getProperty("xmxArgs").split(",").contains("-Xmx512m"),
             "Was: ${customRecord.getProperty("xmxArgs")}",
@@ -249,11 +248,4 @@ class ParallelMakeWorkersTest {
         ConcurrencyProbe.reset(probeDir.toPath(), barrierCount, holdMs)
         probeDir.resolve("records").deleteRecursively()
     }
-
-    private fun readRecords(probeDir: File): List<Properties> =
-        probeDir
-            .resolve("records")
-            .listFiles { file -> file.extension == "properties" }
-            .orEmpty()
-            .map { file -> Properties().apply { file.inputStream().use(::load) } }
 }
