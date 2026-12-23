@@ -142,7 +142,7 @@ tasks.withType<MakeTask>().configureEach {
   the `zip` artifact type explicitly:
 
 ```kotlin
-val myConfig = configurations.create("myConfig")
+val myConfig = configurations.register("myConfig")
 
 dependencies {
     myConfig(project(":my-mps-library")) {

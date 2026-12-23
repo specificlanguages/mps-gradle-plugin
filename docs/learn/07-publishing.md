@@ -65,7 +65,7 @@ This happens because `apiElements` exposes both the primary `zip` artifact and s
 carry `com.specificlanguages.mps.contents = "artifacts"` and differ by **artifact type** (`zip` vs `directory`):
 
 ```kotlin
-val myConfig = configurations.create("myConfig")
+val myConfig = configurations.register("myConfig")
 
 dependencies {
     myConfig(project(":my-mps-library")) {

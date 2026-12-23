@@ -74,8 +74,8 @@ plugins {
     `jvm-toolchains`
 }
 
-val myCustomAntConfig = configurations.create("myCustomAntConfig")
-// val extraAntConfig = configurations.create("extraAntConfig")
+val myCustomAntConfig = configurations.register("myCustomAntConfig")
+// val extraAntConfig = configurations.register("extraAntConfig")
 
 mps {
     mpsHome = file("/path/to/mps")

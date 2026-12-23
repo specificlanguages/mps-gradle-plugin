@@ -29,7 +29,7 @@ repositories {
     maven("https://artifacts.itemis.cloud/repository/maven-mps")
 }
 
-val runJava by tasks.registering(JavaExec::class) {
+val runJava = tasks.register<JavaExec>("runJava") {
     // jbrToolchain extension offers 'javaLauncher' property that can be used here directly
     javaLauncher = jbrToolchain.javaLauncher
 
