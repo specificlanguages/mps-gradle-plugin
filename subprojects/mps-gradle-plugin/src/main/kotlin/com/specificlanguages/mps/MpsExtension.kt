@@ -1,8 +1,8 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.internal.DefaultCachingOptions
 import com.specificlanguages.mps.internal.DerivedBuildRegistry
 import com.specificlanguages.mps.internal.MpsLibraries
-import com.specificlanguages.mps.internal.MutableCachingState
 import com.specificlanguages.mps.internal.enableMakingModulesSeparatelyInPublication
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.enableMakingModulesSeparatelyInMakeTasks
@@ -162,12 +162,13 @@ constructor(
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
-    private val cachingState = MutableCachingState()
+    private val cachingState: DefaultCachingOptions by lazy {
+        objects.newInstance(DefaultCachingOptions::class.java)
+    }
     private val derivedBuildRegistry = DerivedBuildRegistry()
 
-    override val caching: CachingOptions by lazy {
-        objects.newInstance(DefaultCachingOptions::class.java, cachingState)
-    }
+    override val caching: CachingOptions
+        get() = cachingState
 
     internal var makesModulesSeparately = false
         private set
@@ -224,18 +225,5 @@ constructor(
         project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries, cachingConfig.ignoredBuildConcepts)
         cleanMpsGeneratedExtraOutputs.set(plan.extraOutputDirectories)
         project.enableMakingModulesSeparatelyInPublication(apiElements, plan, builds, libraries, bundledDependencies)
-    }
-}
-
-internal abstract class DefaultCachingOptions @Inject constructor(private val state: MutableCachingState) :
-    CachingOptions {
-    @get:Inject protected abstract val objects: ObjectFactory
-
-    override fun extraOutputs(configure: Action<in ExtraOutputs>) {
-        configure.execute(objects.newInstance(DefaultExtraOutputs::class.java, state.mutableExtraOutputRules()))
-    }
-
-    override fun ignoreBuildConcepts(vararg concepts: String) {
-        state.ignoreBuildConcepts(concepts)
     }
 }
