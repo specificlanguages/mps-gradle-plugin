@@ -89,7 +89,7 @@ public final class MpsProductInfo {
             String home = mpsHome.toString();
             bootClassPathJvmArguments = launch.bootClassPathJvmArguments().stream()
                     .map(argument -> argument.replace("%IDE_HOME%", home).replace("$IDE_HOME", home))
-                    .collect(Collectors.toList());
+                    .toList();
         }
 
         Path mpsTool = mpsHome.resolve(MPS_TOOL_JAR);
@@ -176,7 +176,7 @@ public final class MpsProductInfo {
                         ? List.of()
                         : asStrings(additionalJvmArguments, path + ".additionalJvmArguments").stream()
                                 .filter(argument -> argument.startsWith(BOOT_CLASS_PATH_ARGUMENT))
-                                .collect(Collectors.toList()));
+                                .toList());
     }
 
     private static JsonArray asArray(JsonValue value, String path) {
@@ -205,7 +205,7 @@ public final class MpsProductInfo {
     private static Launch selectLaunch(List<Launch> launches, Platform platform, Path descriptor) {
         List<Launch> exactMatches = launches.stream()
                 .filter(launch -> launch.os().equals(platform.os()) && platform.arch().equals(launch.arch()))
-                .collect(Collectors.toList());
+                .toList();
         if (exactMatches.size() == 1) {
             return exactMatches.get(0);
         }
@@ -254,7 +254,7 @@ public final class MpsProductInfo {
                     .filter(entry -> Files.isRegularFile(entry)
                             && Objects.requireNonNull(entry.getFileName()).toString().endsWith(".jar"))
                     .sorted()
-                    .collect(Collectors.toList());
+                    .toList();
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot list " + directory, e);
         }
