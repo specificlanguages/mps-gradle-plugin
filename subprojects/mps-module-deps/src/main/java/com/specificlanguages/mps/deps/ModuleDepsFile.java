@@ -36,6 +36,6 @@ public record ModuleDepsFile(int schemaVersion, List<ModuleDeps> modules) {
         if (fileName == null) {
             throw new IllegalArgumentException("Descriptor path has no file name: " + descriptorFile);
         }
-        return descriptorFile.resolveSibling(fileName.toString() + FILE_SUFFIX);
+        return descriptorFile.resolveSibling(fileName + FILE_SUFFIX);
     }
 }

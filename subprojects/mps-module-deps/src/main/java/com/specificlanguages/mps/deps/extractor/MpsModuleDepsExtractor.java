@@ -158,7 +158,7 @@ public final class MpsModuleDepsExtractor {
         if (descriptor == null) {
             return null;
         }
-        ModuleId id = new ModuleId(module.getModuleReference().getModuleId().toString());
+        ModuleId id = moduleIdOf(module.getModuleReference());
         String name = module.getModuleName();
         if (name == null) {
             name = id.value();
@@ -249,7 +249,7 @@ public final class MpsModuleDepsExtractor {
         Set<ModuleId> planModules = new LinkedHashSet<>();
         SModuleReference planRefModule = planRef.getModuleReference();
         if (planRefModule != null) {
-            planModules.add(new ModuleId(planRefModule.getModuleId().toString()));
+            planModules.add(moduleIdOf(planRefModule));
         }
 
         SModel planModel = planRef.resolve(repository);
@@ -259,7 +259,7 @@ public final class MpsModuleDepsExtractor {
         }
         SModule owner = planModel.getModule();
         if (owner != null) {
-            planModules.add(new ModuleId(owner.getModuleReference().getModuleId().toString()));
+            planModules.add(moduleIdOf(owner.getModuleReference()));
         }
 
         collectTransitivePlanModules(dd.getNamespace(), planModel, repository, planModules);
@@ -325,7 +325,7 @@ public final class MpsModuleDepsExtractor {
             if (containsGenPlanNodes(targetModel)) {
                 SModule owner = targetModel.getModule();
                 if (owner != null) {
-                    planModules.add(new ModuleId(owner.getModuleReference().getModuleId().toString()));
+                    planModules.add(moduleIdOf(owner.getModuleReference()));
                 }
                 pending.add(targetModel);
             }
@@ -376,8 +376,7 @@ public final class MpsModuleDepsExtractor {
         for (Dependency dep : descriptor.getDependencies()) {
             SModuleReference target = dep.getModuleRef();
             String scope = scopeName(dep.getScope());
-            byScope.computeIfAbsent(scope, ignored -> new ArrayList<>())
-                    .add(new ModuleId(target.getModuleId().toString()));
+            byScope.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(moduleIdOf(target));
         }
         return byScope;
     }
@@ -507,6 +506,7 @@ public final class MpsModuleDepsExtractor {
             addIfNonNull(outputDirs, ptf.location());
             addIfNonNull(outputDirs, ptf.locationCache());
         } else if (facet instanceof DocumentationFacet df) {
+            //noinspection UnstableApiUsage
             addIfNonNull(outputDirs, df.getLocation());
         }
         // Also inspect per-model outputs (catches custom GenerationTargetFacets and per-model output overrides).
@@ -635,16 +635,19 @@ public final class MpsModuleDepsExtractor {
         return abs;
     }
 
+    private static ModuleId moduleIdOf(SModuleReference ref) {
+        return new ModuleId(ref.getModuleId().toString());
+    }
+
     private static List<ModuleId> moduleIdsOf(Collection<SModuleReference> refs) {
         List<ModuleId> result = new ArrayList<>(refs.size());
         for (SModuleReference ref : refs) {
-            result.add(new ModuleId(ref.getModuleId().toString()));
+            result.add(moduleIdOf(ref));
         }
         return result;
     }
 
     private static ModuleId languageModuleId(SLanguage language) {
-        SModuleReference ref = language.getSourceModuleReference();
-        return new ModuleId(ref.getModuleId().toString());
+        return moduleIdOf(language.getSourceModuleReference());
     }
 }

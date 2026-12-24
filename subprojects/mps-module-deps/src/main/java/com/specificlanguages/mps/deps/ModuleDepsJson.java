@@ -262,8 +262,9 @@ public final class ModuleDepsJson {
                 obj.add("made", true);
             }
             addNonEmptyPaths(obj, "sources", m.sources());
-            if (m.outputRoot() != null) {
-                obj.add("outputRoot", writePathSpec(m.outputRoot()));
+            PathSpec outputRoot = m.outputRoot();
+            if (outputRoot != null) {
+                obj.add("outputRoot", writePathSpec(outputRoot));
             }
             addNonEmptyPaths(obj, "outputs", m.outputs());
             addNonEmptyDependencies(obj, m.dependencies());
