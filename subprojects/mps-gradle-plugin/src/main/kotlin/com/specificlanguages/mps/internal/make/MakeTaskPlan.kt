@@ -254,7 +254,12 @@ private class ModuleCyclePlanner(
                 ModuleVariantPlan(
                     moduleId = moduleId,
                     moduleName = module.name,
-                    files = (descriptors + sources + exportedOutputs).distinct(),
+                    files = buildList {
+                            addAll(descriptors)
+                            addAll(sources)
+                            addAll(exportedOutputs)
+                        }
+                            .distinct(),
                     makeTaskNames = closedModules.mapNotNull { taskByModule[it.id]?.gradleTaskName }.distinct(),
                     includesBuildSolutions = closedModules.any { it.id in buildSolutionIds },
                     externalModuleIds = closure.external.sortedBy { it.value() },

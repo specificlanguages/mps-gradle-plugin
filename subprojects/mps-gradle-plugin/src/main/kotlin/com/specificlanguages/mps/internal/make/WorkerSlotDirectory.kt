@@ -75,11 +75,7 @@ private constructor(
         }
 
         private fun releaseLock(channel: FileChannel, lock: FileLock?) {
-            try {
-                if (lock != null && lock.isValid) lock.release()
-            } finally {
-                channel.close()
-            }
+            channel.use { if (lock != null && lock.isValid) lock.release() }
         }
 
         private fun tryLock(channel: FileChannel): FileLock? =

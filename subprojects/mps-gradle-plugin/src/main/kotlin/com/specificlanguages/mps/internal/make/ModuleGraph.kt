@@ -234,7 +234,16 @@ internal class ModuleGraph(modules: Collection<LoadedModule>) {
             }
         }
         val runtimes = runtimeLanguageIds.flatMap { runtimesOf(it, external) }
-        val result = closure(devKits + extraRoots + languagesAndGenerators + runtimes, emptyList())
+        val result =
+            closure(
+                buildList {
+                    addAll(devKits)
+                    addAll(extraRoots)
+                    addAll(languagesAndGenerators)
+                    addAll(runtimes)
+                },
+                emptyList(),
+            )
         return ModuleClosure(result.modules, result.external + external)
     }
 
@@ -317,11 +326,9 @@ private fun languagesAndGeneratorsOf(
             null -> external.add(id)
             is GeneratorDeps -> {
                 result.add(module)
-                pending.addAll(
-                    usedAndEngagedLanguages.getValue(module.id) +
-                        generationPlanGenerators.getValue(module.id) +
-                        deps.externalTemplateGenerators()
-                )
+                pending.addAll(usedAndEngagedLanguages.getValue(module.id))
+                pending.addAll(generationPlanGenerators.getValue(module.id))
+                pending.addAll(deps.externalTemplateGenerators())
             }
             is LanguageDeps -> {
                 result.add(module)

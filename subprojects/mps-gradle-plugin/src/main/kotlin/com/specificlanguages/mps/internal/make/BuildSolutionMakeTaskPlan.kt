@@ -26,8 +26,10 @@ internal class BuildSolutionMakeTaskPlan(
         val descriptors = published.distinct()
         val publishedModules = graph.modulesOf(descriptors)
         val closure = graph.runtimeClosure(publishedModules)
-        return descriptors +
-            closure.files +
-            (publishedModules + closure.modules).flatMap { sourcesOf(it, pathVariables).locations }.distinct()
+        return buildList {
+            addAll(descriptors)
+            addAll(closure.files)
+            addAll((publishedModules + closure.modules).flatMap { sourcesOf(it, pathVariables).locations }.distinct())
+        }
     }
 }

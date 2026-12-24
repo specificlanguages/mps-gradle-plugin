@@ -112,12 +112,12 @@ abstract class RunAnt : DefaultTask() {
 
     init {
         javaLauncher.convention(
-            toolchains.launcherFor({
+            toolchains.launcherFor {
                 // "A specification without a language version, in most cases, would be treated as a one that selects
                 // the toolchain of the current build."
                 //
                 // https://docs.gradle.org/current/userguide/toolchains.html#sec:configuring_toolchain_specifications
-            })
+            }
         )
 
         environment.putAll(project.providers.environmentVariablesPrefixedBy(""))

@@ -245,7 +245,7 @@ private abstract class ExtractModuleDepsAction : WorkAction<ExtractModuleDepsPar
                 )
             }
             val logger = Logging.getLogger(ExtractModuleDepsAction::class.java)
-            if (!result.writtenFiles().isEmpty()) {
+            if (result.writtenFiles().isNotEmpty()) {
                 logger.lifecycle("Updated {} module deps file(s).", result.writtenFiles().size)
             }
             logger.info(logHint())

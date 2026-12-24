@@ -64,8 +64,9 @@ internal class ModuleDepsReader(private val read: FileReader) {
     }
 
     /**
-     * The [LoadedBuildProject] in [build]'s build solution whose Ant build script matches [build.antBuildScript], or
-     * `null` if [build] has no `antBuildScript`, its `.deps.json` is missing, or no MPS build project matches.
+     * The [LoadedBuildProject] in [build]'s build solution whose Ant build script matches
+     * [ResolvedMpsBuild.antBuildScript], or `null` if [build] has no `antBuildScript`, its `.deps.json` is missing, or
+     * no MPS build project matches.
      */
     fun buildProjectOrNull(build: ResolvedMpsBuild): LoadedBuildProject? {
         val antBuildScript = build.antBuildScript?.canonicalFile ?: return null
