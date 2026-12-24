@@ -44,6 +44,9 @@ Pull requests are rebase-merged, so every commit lands on `main` as-is. Split ch
   for detekt configuration and the custom [Code organization](#code-organization) rules).
 - `prek run --all-files` formats Kotlin with [ktfmt](https://facebook.github.io/ktfmt/) (needs Java 17 or newer) and
   formats and lints Markdown (see [`.pre-commit-config.yaml`](.pre-commit-config.yaml)).
+- [Qodana](https://www.jetbrains.com/qodana/) (`qodana-jvm-community`, configured in [`qodana.yaml`](qodana.yaml) with
+  baseline [`qodana.sarif.json`](qodana.sarif.json)) runs IntelliJ's Kotlin and Java inspections in CI as a non-blocking
+  check on pull requests and `main`. Locally, run `qodana scan --baseline qodana.sarif.json` (requires Docker).
 
 ## Versioning
 

@@ -1,0 +1,14 @@
+version: "1.0"
+linter: jetbrains/qodana-jvm-community:2026.3
+profile:
+  name: qodana.recommended
+projectJDK: "17"
+exclude:
+  # Gradle generates Kotlin DSL accessors here when Qodana imports the build.
+  - name: All
+    paths:
+      - buildSrc/build
+      # Deprecated subproject that gets no more changes.
+      - subprojects/artifact-transforms
+  # False positive: the build does not use kapt (mirrored in .idea/inspectionProfiles/Project_Default.xml for IDEA).
+  - name: KaptKotlinCompilerPlugin

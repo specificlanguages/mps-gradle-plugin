@@ -1,0 +1,33 @@
+name: Qodana
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  qodana:
+    name: Qodana
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Check out the PR head rather than the synthetic merge commit so PR mode diffs cleanly.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Qodana's PR mode diffs the branch against its base commit and needs full history.
+          fetch-depth: 0
+
+      - name: Qodana Scan
+        uses: JetBrains/qodana-action@v2026.3.4
+        with:
+          args: --baseline=qodana.sarif.json
+          # Save the Qodana cache only on main so PRs restore it without filling the repository's
+          # 10 GB Actions cache quota.
+          cache-default-branch-only: true
+          primary-cache-key: qodana-${{ hashFiles('qodana.yaml') }}-${{ github.ref }}-${{ github.sha }}
+          additional-cache-key: qodana-${{ hashFiles('qodana.yaml') }}-
