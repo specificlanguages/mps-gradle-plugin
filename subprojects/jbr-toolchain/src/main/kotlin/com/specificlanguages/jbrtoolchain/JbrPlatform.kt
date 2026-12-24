@@ -7,7 +7,7 @@ import java.io.File
  *
  * Use the constants in the companion object together with [JbrToolchainExtension.selectPlatform].
  */
-class JbrPlatform private constructor(internal val os: String, internal val arch: String) {
+class JbrPlatform private constructor(internal val os: String, arch: String) {
     /** The classifier of the JBR distribution archive for this platform, e.g. `osx-aarch64`. */
     val classifier: String = "${os}-${arch}"
 
