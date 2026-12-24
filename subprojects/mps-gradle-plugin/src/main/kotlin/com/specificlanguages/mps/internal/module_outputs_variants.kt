@@ -24,6 +24,7 @@ private const val MODULE_OUTPUT_ARTIFACT_TYPE = "mps-module-output"
  * sources and make outputs of the module and its export closure, and forwards matching outputs from upstream Gradle
  * project dependencies for transitive 3+ Gradle project chains.
  */
+@Suppress("UnstableApiUsage")
 internal fun Project.addModuleOutputsVariants(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     variantPlans: List<ModuleVariantPlan>,

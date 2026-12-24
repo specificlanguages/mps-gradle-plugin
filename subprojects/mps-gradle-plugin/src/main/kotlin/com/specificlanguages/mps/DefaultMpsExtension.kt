@@ -34,7 +34,7 @@ constructor(
     override val parallelismService: Provider<out BuildService<*>>,
     private val project: Project,
     private val libraries: MpsLibraries,
-    private val apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
+    @Suppress("UnstableApiUsage") private val apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     private val cleanMpsGeneratedExtraOutputs: ListProperty<File>,
     private val moduleDepsReader: ModuleDepsReader,
     private val discoveredMpsProjects: MutableSet<File>,

@@ -23,6 +23,7 @@ internal const val MPS_MAKES_MODULES_SEPARATELY_TRUE = "true"
 internal const val MPS_MAKES_MODULES_SEPARATELY_FALSE = "false"
 
 /** Marks the secondary variant [variantName] of [apiElements] with [MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE]. */
+@Suppress("UnstableApiUsage")
 internal fun markVariantMakesModulesSeparately(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     variantName: String,

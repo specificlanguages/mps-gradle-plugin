@@ -31,6 +31,7 @@ internal fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_
  * `makeModulesSeparately()`. The variant must not be published because its artifacts are files of the Gradle project's
  * sources.
  */
+@Suppress("UnstableApiUsage")
 internal fun registerBuildSolutionsVariant(apiElements: NamedDomainObjectProvider<ConsumableConfiguration>) {
     apiElements.configure {
         outgoing.variants.create(BUILD_SOLUTIONS_VARIANT) {
@@ -53,6 +54,7 @@ internal fun registerBuildSolutionsVariant(apiElements: NamedDomainObjectProvide
  * published module that uses a language of this Gradle project. Publishing them needs the classes that the make tasks
  * of this Gradle project build.
  */
+@Suppress("UnstableApiUsage")
 internal fun populateBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: Collection<MpsBuild>,

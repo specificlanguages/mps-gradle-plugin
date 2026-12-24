@@ -20,6 +20,7 @@ internal const val ARTIFACT_DIRECTORIES_VARIANT = "artifactDirectories"
  * of the zip, for other Gradle projects that depend on this one. The variant must not be published because its
  * artifacts are directories.
  */
+@Suppress("UnstableApiUsage")
 internal fun registerArtifactDirectoriesVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: DomainObjectCollection<MpsBuild>,

@@ -28,7 +28,9 @@ import org.gradle.kotlin.dsl.assign
  * extracts by default, and Gradle project dependencies. Also the `setup` task, which prepares them and the bundled
  * dependencies so that the Gradle project can be opened in MPS.
  */
-internal class MpsLibraries(
+internal class MpsLibraries
+@Suppress("UnstableApiUsage")
+constructor(
     /** The `api` dependency scope, whose dependencies are visible to the consumers of the Gradle project. */
     val api: NamedDomainObjectProvider<DependencyScopeConfiguration>,
     private val exportedScopes: List<NamedDomainObjectProvider<DependencyScopeConfiguration>>,
@@ -91,6 +93,7 @@ internal class MpsLibraries(
             moduleOutputsView(exportedMpsLibrariesConfiguration, moduleId)
         }
 
+    @Suppress("UnstableApiUsage")
     private fun moduleOutputsView(
         configuration: NamedDomainObjectProvider<ResolvableConfiguration>,
         moduleId: ModuleId,
@@ -119,6 +122,7 @@ internal class MpsLibraries(
         }
     }
 
+    @Suppress("UnstableApiUsage")
     private fun projectArtifactView(
         configuration: NamedDomainObjectProvider<ResolvableConfiguration> = mpsLibrariesConfiguration,
         configure: AttributeContainer.() -> Unit,
@@ -137,6 +141,7 @@ internal class MpsLibraries(
  * the Gradle project. The `setup` task also runs `setup` of the Gradle project dependencies and resolves
  * [bundledDependencies].
  */
+@Suppress("UnstableApiUsage")
 internal fun Project.registerMpsLibraries(
     externalLibraryDirectories: ConfigurableFileCollection,
     bundledDependencies: DomainObjectCollection<BundledDependency>,

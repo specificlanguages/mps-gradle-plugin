@@ -22,6 +22,7 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
  * get the artifacts directories, build solutions, and per-module outputs of the published main builds through secondary
  * variants of `apiElements`, which are not published.
  */
+@Suppress("UnstableApiUsage")
 internal fun Project.configurePublication(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
     libraries: MpsLibraries,
@@ -47,6 +48,7 @@ internal fun Project.configurePublication(
  * `artifactDirectories` and `buildSolutions` as making modules separately, populates `buildSolutions` from [plan], and
  * registers the per-module `mpsModule_*` variants.
  */
+@Suppress("UnstableApiUsage")
 internal fun Project.enableMakingModulesSeparatelyInPublication(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     plan: MakeTaskPlan,
@@ -82,6 +84,7 @@ private fun Project.registerZipTask(mpsBuilds: DomainObjectCollection<MpsBuild>)
         mpsBuilds.withType(MainBuild::class.java).all { addToZipIfPublished(this) }
     }
 
+@Suppress("UnstableApiUsage")
 private fun Project.registerMpsComponent(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     softwareComponentFactory: SoftwareComponentFactory,

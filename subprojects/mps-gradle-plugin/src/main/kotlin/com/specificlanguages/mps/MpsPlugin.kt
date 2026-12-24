@@ -90,6 +90,7 @@ constructor(
                         mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
                         javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
                         pathVariables.finalizeValueOnRead()
+                        @Suppress("UnstableApiUsage")
                         antClasspath.convention(
                             mpsHome.dir("lib/ant/lib").map {
                                 it.asFileTree.matching {
@@ -190,7 +191,7 @@ constructor(
             pathProperties.putAll(mps.pathVariables)
 
             valueProperties.put("version", providers.provider { project.version.toString() })
-            classpath.convention(mps.antClasspath)
+            @Suppress("UnstableApiUsage") classpath.convention(mps.antClasspath)
         }
     }
 }

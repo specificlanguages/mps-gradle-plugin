@@ -37,7 +37,7 @@ private class BundledDependencyFactory(
 
         configuration.configure {
             isCanBeConsumed = false
-            fromDependencyCollector(bd.dependency)
+            @Suppress("UnstableApiUsage") fromDependencyCollector(bd.dependency)
         }
 
         syncTask.configure {

@@ -30,6 +30,7 @@ internal fun configureMbeddrIntegration(
     }
 }
 
+@Suppress("UnstableApiUsage")
 private fun applyMbeddrTaskDefaults(project: Project, mps: MpsExtension) {
     // JavaExec-based tasks inherit javaLauncher from JavaExec; MpsMigrate declares its own.
     val layout = project.layout
