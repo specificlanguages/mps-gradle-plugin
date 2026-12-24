@@ -47,7 +47,7 @@ constructor(
         getSingleArtifact(it).file
     }
 
-    private fun expandTilde(path: String): Directory? {
+    private fun expandTilde(path: String): Directory {
         val expandedPath =
             when {
                 path == "~" -> System.getProperty("user.home")
