@@ -30,7 +30,7 @@ class TagReleaseTaskTest {
             .register("tagRelease", TagReleaseTask::class.java)
             .get()
             .apply {
-                moduleName.set("app")
+                subprojectName.set("app")
                 currentVersion.set(version)
                 changelogFile.set(temporaryFolder.resolve("subprojects/app/CHANGELOG.md"))
                 repositoryRoot.set(temporaryFolder)

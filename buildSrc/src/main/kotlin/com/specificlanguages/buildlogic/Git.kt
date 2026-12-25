@@ -18,10 +18,10 @@ internal class Git(
         return output.toString(Charsets.UTF_8)
     }
 
-    /** The highest release version among tags named `<module>-<version>`, or `null` if the module has none. */
-    fun latestReleaseVersion(module: String): String? {
-        val tags = git("tag", "--list", "$module-*").lines().filter { it.isNotBlank() }
-        return selectLatestRelease(tags.map { it.removePrefix("$module-") })
+    /** The highest release version among tags named `<subproject>-<version>`, or `null` if the subproject has none. */
+    fun latestReleaseVersion(subproject: String): String? {
+        val tags = git("tag", "--list", "$subproject-*").lines().filter { it.isNotBlank() }
+        return selectLatestRelease(tags.map { it.removePrefix("$subproject-") })
     }
 
     fun tagExists(tag: String): Boolean = git("tag", "--list", tag).isNotBlank()

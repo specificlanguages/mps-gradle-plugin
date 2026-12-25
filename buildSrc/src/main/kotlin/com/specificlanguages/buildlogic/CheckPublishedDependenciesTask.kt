@@ -13,20 +13,20 @@ import org.gradle.api.tasks.TaskAction
 
 /**
  * Fails a publication that would not resolve for consumers or would violate release-stability rules. A project
- * dependency is published into the POM with whatever version the dependency project has at build time, so the module
- * must not be published with a snapshot or invalid version, while a dependency is a snapshot, while a stable release
- * depends on a prerelease, or while a dependency version is not yet published.
+ * dependency is published into the POM with whatever version the dependency project has at build time, so the
+ * subproject must not be published with a snapshot or invalid version, while a dependency is a snapshot, while a stable
+ * release depends on a prerelease, or while a dependency version is not yet published.
  *
- * Checks that the module's own version is a valid publishable version (stable release or prerelease), that every
+ * Checks that the subproject's own version is a valid publishable version (stable release or prerelease), that every
  * internal dependency is compatible with it (stable releases require stable dependencies; prereleases allow stable or
  * prerelease dependencies), and that every internal dependency is available at the exact referenced version in the
  * repository consumers resolve from.
  */
 abstract class CheckPublishedDependenciesTask : DefaultTask() {
 
-    @get:Input abstract val moduleVersion: Property<String>
+    @get:Input abstract val subprojectVersion: Property<String>
 
-    /** Coordinates (`group:name:version`) of the module's project dependencies. */
+    /** Coordinates (`group:name:version`) of the subproject's project dependencies. */
     @get:Input abstract val dependencyCoordinates: ListProperty<String>
 
     /** Base URL of the Maven repository that consumers resolve the dependencies from. */
@@ -34,7 +34,7 @@ abstract class CheckPublishedDependenciesTask : DefaultTask() {
 
     @TaskAction
     fun check() {
-        val version = moduleVersion.get()
+        val version = subprojectVersion.get()
         requirePublishableVersion(
             version,
             snapshotMessage =

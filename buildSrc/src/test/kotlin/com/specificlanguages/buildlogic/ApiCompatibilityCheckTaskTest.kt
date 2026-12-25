@@ -21,7 +21,7 @@ class ApiCompatibilityCheckTaskTest {
             .register("checkApiCompatibility", ApiCompatibilityCheckTask::class.java)
             .get()
             .apply {
-                moduleName.set("app")
+                subprojectName.set("app")
                 this.targetVersion.set(targetVersion)
                 currentApiFile.from(temporaryFolder.resolve("subprojects/app/api/app.api"))
                 apiFilePath.set("subprojects/app/api/app.api")

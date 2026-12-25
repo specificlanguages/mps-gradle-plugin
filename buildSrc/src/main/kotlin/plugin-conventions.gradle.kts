@@ -6,7 +6,7 @@ import com.specificlanguages.buildlogic.TagReleaseTask
 import com.specificlanguages.buildlogic.stripSnapshotSuffix
 
 plugins {
-    id("module-conventions")
+    id("subproject-conventions")
     id("com.gradle.plugin-publish")
     id("org.gradle.kotlin.kotlin-dsl")
     id("org.jetbrains.kotlinx.binary-compatibility-validator")
@@ -43,14 +43,14 @@ tasks.validatePlugins {
 
 group = "com.specificlanguages"
 
-val moduleVersionProvider = provider { project.version.toString() }
+val subprojectVersionProvider = provider { project.version.toString() }
 
-// Fails if the version bump in gradle.properties is smaller than the change to the module's public API
+// Fails if the version bump in gradle.properties is smaller than the change to the subproject's public API
 // requires (a removed or changed declaration needs a major bump, a newly added one a minor bump). The public
 // API is taken from the binary-compatibility-validator `.api` dump, compared against its last released version.
 tasks.register<ApiCompatibilityCheckTask>("checkApiCompatibility") {
-    moduleName = project.name
-    targetVersion = moduleVersionProvider.map(::stripSnapshotSuffix)
+    subprojectName = project.name
+    targetVersion = subprojectVersionProvider.map(::stripSnapshotSuffix)
     currentApiFile.from(layout.projectDirectory.file("api/${project.name}.api"))
     apiFilePath = "subprojects/${project.name}/api/${project.name}.api"
     repositoryRoot = rootProject.layout.projectDirectory
@@ -77,7 +77,7 @@ val checkPublishedDependencies =
         group = "verification"
         description =
             "Checks that the published POM will not reference snapshot, incompatible prerelease, or unpublished dependencies."
-        moduleVersion = moduleVersionProvider
+        subprojectVersion = subprojectVersionProvider
         dependencyCoordinates = projectDependencyCoordinates
         repositoryUrl = "https://plugins.gradle.org/m2"
         dependsOn(checkSnapshotDependencies)
@@ -91,13 +91,13 @@ tasks.register<PrepareReleaseTask>("prepareRelease") {
     group = "publishing"
     description =
         "Sets the release or prerelease version, patches the changelog for stable releases, and creates the release commit."
-    moduleName = project.name
-    currentVersion = moduleVersionProvider
+    subprojectName = project.name
+    currentVersion = subprojectVersionProvider
     dependencyCoordinates = projectDependencyCoordinates
     changelogFile = layout.projectDirectory.file("CHANGELOG.md")
     propertiesFile = layout.projectDirectory.file("gradle.properties")
     repositoryRoot = rootProject.layout.projectDirectory
-    modulePath = relativeToRoot(projectDir)
+    subprojectPath = relativeToRoot(projectDir)
     directDependencies = provider {
         declaredDependencyConfigurations()
             .flatMap { it.dependencies.withType<ExternalModuleDependency>() }
@@ -121,8 +121,8 @@ fun relativeToRoot(dir: File) = rootDir.toPath().relativize(dir.toPath()).toStri
 tasks.register<TagReleaseTask>("tagRelease") {
     group = "publishing"
     description = "Creates the release tag on main after the release commit has been merged."
-    moduleName = project.name
-    currentVersion = moduleVersionProvider
+    subprojectName = project.name
+    currentVersion = subprojectVersionProvider
     changelogFile = layout.projectDirectory.file("CHANGELOG.md")
     repositoryRoot = rootProject.layout.projectDirectory
     dependsOn(":checkReleaseVersions")

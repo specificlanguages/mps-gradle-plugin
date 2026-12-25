@@ -14,15 +14,15 @@ import org.junit.jupiter.api.io.TempDir
 class CheckReleaseVersionsTaskTest {
     @TempDir lateinit var temporaryFolder: File
 
-    private fun module(name: String, vararg dependencies: String) =
-        ModuleInfo(name, "1.0.0", "subprojects/$name", dependencies.toSet())
+    private fun subproject(name: String, vararg dependencies: String) =
+        SubprojectInfo(name, "1.0.0", "subprojects/$name", dependencies.toSet())
 
     private val chain =
         listOf(
-            module("library"),
-            module("middle", "library"),
-            module("consumer", "middle"),
-            module("unrelated"),
+            subproject("library"),
+            subproject("middle", "library"),
+            subproject("consumer", "middle"),
+            subproject("unrelated"),
         )
 
     /** [chain] in which `middle` bundles the library in `subprojects/parser`. */
@@ -40,17 +40,17 @@ class CheckReleaseVersionsTaskTest {
 
     private fun commit() = repo.commit()
 
-    private fun releasedRepository(modules: List<ModuleInfo> = chain) {
+    private fun releasedRepository(subprojects: List<SubprojectInfo> = chain) {
         repo.init()
-        modules.forEach {
+        subprojects.forEach {
             write("${it.path}/src/main/example.txt", "source")
             write("${it.path}/gradle.lockfile", "example:dependency:1.0=runtimeClasspath\n")
         }
         commit()
-        modules.forEach { git("tag", "${it.name}-1.0.0") }
+        subprojects.forEach { git("tag", "${it.name}-1.0.0") }
     }
 
-    private fun checkVersions(versions: List<ModuleInfo> = chain) {
+    private fun checkVersions(versions: List<SubprojectInfo> = chain) {
         val projectDir = Files.createTempDirectory(temporaryFolder.toPath(), "project").toFile()
         val project = ProjectBuilder.builder().withProjectDir(projectDir).build()
         project.tasks
@@ -58,21 +58,24 @@ class CheckReleaseVersionsTaskTest {
             .get()
             .apply {
                 repositoryRoot.set(temporaryFolder)
-                modules.set(versions)
+                subprojects.set(versions)
             }
             .check()
     }
 
-    private fun assertRequiredBumps(expected: Set<String>, modules: List<ModuleInfo> = chain) {
-        val message = assertThrows<GradleException> { checkVersions(modules) }.message!!
+    private fun assertRequiredBumps(expected: Set<String>, subprojects: List<SubprojectInfo> = chain) {
+        val message = assertThrows<GradleException> { checkVersions(subprojects) }.message!!
         val affected =
-            Regex("(?:module|dependent) '([^']+)' must be bumped").findAll(message).map { it.groupValues[1] }.toList()
+            Regex("(?:subproject|dependent) '([^']+)' must be bumped")
+                .findAll(message)
+                .map { it.groupValues[1] }
+                .toList()
         assertEquals(expected, affected.toSet(), message)
         assertEquals(expected.size, affected.size, message)
     }
 
     @Test
-    fun `source change requires the module itself to be bumped`() {
+    fun `source change requires the subproject itself to be bumped`() {
         releasedRepository()
         write("subprojects/unrelated/src/main/example.txt", "changed")
         commit()
@@ -97,38 +100,38 @@ class CheckReleaseVersionsTaskTest {
 
     @Test
     fun `diamond reaches both branches and their shared dependent once`() {
-        val modules =
+        val subprojects =
             listOf(
-                module("library"),
-                module("left", "library"),
-                module("right", "library"),
-                module("consumer", "left", "right"),
-                module("unrelated"),
+                subproject("library"),
+                subproject("left", "library"),
+                subproject("right", "library"),
+                subproject("consumer", "left", "right"),
+                subproject("unrelated"),
             )
-        releasedRepository(modules)
+        releasedRepository(subprojects)
         write("subprojects/library/src/main/example.txt", "changed")
         commit()
-        assertRequiredBumps(setOf("library", "left", "right", "consumer"), modules)
+        assertRequiredBumps(setOf("library", "left", "right", "consumer"), subprojects)
     }
 
     @Test
     @Timeout(10)
-    fun `cycles and self dependencies terminate and include each affected module once`() {
-        val modules =
+    fun `cycles and self dependencies terminate and include each affected subproject once`() {
+        val subprojects =
             listOf(
-                module("library", "library", "middle"),
-                module("middle", "library"),
-                module("consumer", "middle"),
-                module("unrelated"),
+                subproject("library", "library", "middle"),
+                subproject("middle", "library"),
+                subproject("consumer", "middle"),
+                subproject("unrelated"),
             )
-        releasedRepository(modules)
+        releasedRepository(subprojects)
         write("subprojects/library/src/main/example.txt", "changed")
         commit()
-        assertRequiredBumps(setOf("library", "middle", "consumer"), modules)
+        assertRequiredBumps(setOf("library", "middle", "consumer"), subprojects)
     }
 
     @Test
-    fun `source change of a bundled library requires the bundling module and its dependents to be bumped`() {
+    fun `source change of a bundled library requires the bundling subproject and its dependents to be bumped`() {
         releasedRepository(bundlingChain)
         write("subprojects/parser/src/main/example.txt", "source")
         commit()
@@ -231,13 +234,13 @@ class CheckReleaseVersionsTaskTest {
         write("subprojects/unrelated/src/main/example.txt", "after preview")
         commit()
 
-        val prereleaseModules = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it }
-        val message = assertThrows<GradleException> { checkVersions(prereleaseModules) }.message!!
+        val prereleaseSubprojects = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it }
+        val message = assertThrows<GradleException> { checkVersions(prereleaseSubprojects) }.message!!
         assertTrue(message.contains("unrelated-2.0.0-pre.1"), message)
         assertTrue(message.contains("2.0.0-SNAPSHOT"), message)
 
-        val snapshotModules = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-SNAPSHOT") else it }
-        checkVersions(snapshotModules)
+        val snapshotSubprojects = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-SNAPSHOT") else it }
+        checkVersions(snapshotSubprojects)
     }
 
     @Test
@@ -280,10 +283,10 @@ class CheckReleaseVersionsTaskTest {
         write("subprojects/parser/src/main/example.txt", "after preview")
         commit()
 
-        val prereleaseModules = bundlingChain.map {
+        val prereleaseSubprojects = bundlingChain.map {
             if (it.name == "middle" || it.name == "consumer") it.copy(version = "1.1.0-pre.1") else it
         }
-        val message = assertThrows<GradleException> { checkVersions(prereleaseModules) }.message!!
+        val message = assertThrows<GradleException> { checkVersions(prereleaseSubprojects) }.message!!
         assertTrue(message.contains("middle-1.1.0-pre.1"), message)
         assertTrue(message.contains("consumer-1.1.0-pre.1"), message)
     }
@@ -305,7 +308,7 @@ class CheckReleaseVersionsTaskTest {
         write("subprojects/library/CHANGELOG.md", "## 1.1.0\n\n- Release.\n")
         commit()
 
-        val modules = chain.map {
+        val subprojects = chain.map {
             when (it.name) {
                 "library" -> it.copy(version = "1.1.0")
                 "middle",
@@ -313,7 +316,7 @@ class CheckReleaseVersionsTaskTest {
                 else -> it
             }
         }
-        checkVersions(modules)
+        checkVersions(subprojects)
     }
 
     @Test
@@ -323,7 +326,7 @@ class CheckReleaseVersionsTaskTest {
         commit()
         git("tag", "unrelated-2.0.0-pre.1")
 
-        val prereleaseModules = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it }
+        val prereleaseSubprojects = chain.map { if (it.name == "unrelated") it.copy(version = "2.0.0-pre.1") else it }
 
         // Compile-only / test-only lockfile addition should pass.
         write(
@@ -331,12 +334,12 @@ class CheckReleaseVersionsTaskTest {
             "example:dependency:1.0=runtimeClasspath\nexample:optional:2.0=compileClasspath,testRuntimeClasspath\n",
         )
         commit()
-        checkVersions(prereleaseModules)
+        checkVersions(prereleaseSubprojects)
 
         // Runtime lockfile change should fail until returned to SNAPSHOT.
         write("subprojects/unrelated/gradle.lockfile", "example:dependency:1.1=runtimeClasspath\n")
         commit()
-        val message = assertThrows<GradleException> { checkVersions(prereleaseModules) }.message!!
+        val message = assertThrows<GradleException> { checkVersions(prereleaseSubprojects) }.message!!
         assertTrue(message.contains("unrelated-2.0.0-pre.1"), message)
         assertTrue(message.contains("2.0.0-SNAPSHOT"), message)
     }

@@ -26,7 +26,7 @@ class CheckSnapshotDependenciesTaskTest {
     }
 
     @Test
-    fun `snapshot module with no dependencies can prepare a release`() {
+    fun `snapshot subproject with no dependencies can prepare a release`() {
         checkDependencies()
     }
 

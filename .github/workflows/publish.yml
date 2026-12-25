@@ -1,7 +1,7 @@
 name: Publish
 
-# Publishes a single module to the Gradle Plugin Portal when its release tag (`<module>-<version>`, as created
-# by the module's `tagRelease` task) is pushed.
+# Publishes a single subproject to the Gradle Plugin Portal when its release tag (`<subproject>-<version>`, as created
+# by the subproject's `tagRelease` task) is pushed.
 on:
   push:
     tags: ['*-[0-9]*.[0-9]*.[0-9]*']
@@ -17,23 +17,23 @@ jobs:
           fetch-depth: 0
       - name: Fetch tags
         run: git fetch --tags --force
-      - name: Parse module and version from tag
+      - name: Parse subproject and version from tag
         id: tag
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          MODULE=""
+          SUBPROJECT=""
           VERSION=""
           for dir in subprojects/*/; do
             candidate="${dir#subprojects/}"
             candidate="${candidate%/}"
-            if [[ "$TAG" == "$candidate-"* ]] && (( ${#candidate} > ${#MODULE} )); then
-              MODULE="$candidate"
+            if [[ "$TAG" == "$candidate-"* ]] && (( ${#candidate} > ${#SUBPROJECT} )); then
+              SUBPROJECT="$candidate"
               VERSION="${TAG#"$candidate-"}"
             fi
           done
-          if [[ -z "$MODULE" ]]; then
-            echo "::error::Tag '$TAG' does not correspond to a module under subprojects/" >&2
+          if [[ -z "$SUBPROJECT" ]]; then
+            echo "::error::Tag '$TAG' does not correspond to a subproject under subprojects/" >&2
             exit 1
           fi
           # Keep in sync with PRERELEASE_IDENTIFIER_PATTERN in buildSrc/.../SemVer.kt.
@@ -47,16 +47,16 @@ jobs:
             echo "::error::Tag '$TAG' is a SNAPSHOT version and cannot be published" >&2
             exit 1
           fi
-          if [[ ! -f "subprojects/$MODULE/gradle.properties" ]]; then
-            echo "::error::Module '$MODULE' has no gradle.properties and cannot be published" >&2
+          if [[ ! -f "subprojects/$SUBPROJECT/gradle.properties" ]]; then
+            echo "::error::Subproject '$SUBPROJECT' has no gradle.properties and cannot be published" >&2
             exit 1
           fi
-          DECLARED=$(sed -n 's/^version=//p' "subprojects/$MODULE/gradle.properties")
+          DECLARED=$(sed -n 's/^version=//p' "subprojects/$SUBPROJECT/gradle.properties")
           if [[ "$DECLARED" != "$VERSION" ]]; then
-            echo "::error::Tag version is $VERSION but subprojects/$MODULE/gradle.properties declares '$DECLARED'" >&2
+            echo "::error::Tag version is $VERSION but subprojects/$SUBPROJECT/gradle.properties declares '$DECLARED'" >&2
             exit 1
           fi
-          echo "module=$MODULE" >> "$GITHUB_OUTPUT"
+          echo "subproject=$SUBPROJECT" >> "$GITHUB_OUTPUT"
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
@@ -67,9 +67,9 @@ jobs:
       # branch, so this only reads the cache that the Build workflow writes there.
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and check
-        run: ./gradlew :${{ steps.tag.outputs.module }}:build checkReleaseVersions
+        run: ./gradlew :${{ steps.tag.outputs.subproject }}:build checkReleaseVersions
       - name: Publish
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
           GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
-        run: ./gradlew :${{ steps.tag.outputs.module }}:publishPlugins
+        run: ./gradlew :${{ steps.tag.outputs.subproject }}:publishPlugins

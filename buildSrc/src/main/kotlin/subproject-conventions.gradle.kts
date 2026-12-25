@@ -1,7 +1,7 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 
-// Conventions shared by every module: Java 17, JUnit Platform tests, dependency locking and Maven Central.
+// Conventions shared by every subproject: Java 17, JUnit Platform tests, dependency locking and Maven Central.
 
 plugins {
     java

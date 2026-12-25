@@ -13,16 +13,16 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
 /**
- * Fails if the version bump declared for this module is smaller than the change to its public API requires.
+ * Fails if the version bump declared for this subproject is smaller than the change to its public API requires.
  *
- * The baseline is the module's last release tag (`<module>-<version>`); its public API is the
+ * The baseline is the subproject's last release tag (`<subproject>-<version>`); its public API is the
  * binary-compatibility-validator `.api` dump committed at that tag. Comparing it against the current `.api` dump yields
  * the required change level, which is checked against the actual `baseline -> current` bump.
  */
 abstract class ApiCompatibilityCheckTask @Inject constructor(private val execOperations: ExecOperations) :
     DefaultTask() {
 
-    @get:Input abstract val moduleName: Property<String>
+    @get:Input abstract val subprojectName: Property<String>
 
     @get:Input abstract val targetVersion: Property<String>
 
@@ -35,16 +35,16 @@ abstract class ApiCompatibilityCheckTask @Inject constructor(private val execOpe
 
     @TaskAction
     fun check() {
-        val module = moduleName.get()
+        val subproject = subprojectName.get()
         val git = Git(execOperations, repositoryRoot.get().asFile)
 
-        val baselineVersion = git.latestReleaseVersion(module)
+        val baselineVersion = git.latestReleaseVersion(subproject)
         if (baselineVersion == null) {
-            logger.lifecycle("No released baseline for '$module'; skipping API compatibility check.")
+            logger.lifecycle("No released baseline for '$subproject'; skipping API compatibility check.")
             return
         }
 
-        val baselineApi = git.readFileAtRevision("$module-$baselineVersion", apiFilePath.get()).orEmpty()
+        val baselineApi = git.readFileAtRevision("$subproject-$baselineVersion", apiFilePath.get()).orEmpty()
         val currentApi = currentApiFile.files.singleOrNull()?.takeIf { it.exists() }?.readText().orEmpty()
 
         val required = requiredLevelFromApiDiff(baselineApi, currentApi)
@@ -52,7 +52,7 @@ abstract class ApiCompatibilityCheckTask @Inject constructor(private val execOpe
         if (actual.ordinal < required.ordinal) {
             val actualText = if (actual == ChangeLevel.NONE) "no bump" else "only a ${actual.name.lowercase()} bump"
             throw GradleException(
-                "API compatibility check for '$module': changes since $baselineVersion require a " +
+                "API compatibility check for '$subproject': changes since $baselineVersion require a " +
                     "${required.name.lowercase()} version bump, but $baselineVersion -> ${targetVersion.get()} " +
                     "is $actualText."
             )

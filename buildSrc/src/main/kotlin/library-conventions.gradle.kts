@@ -2,7 +2,7 @@
 // bundled-libraries convention, and it is versioned and released as part of them.
 
 plugins {
-    id("module-conventions")
+    id("subproject-conventions")
     `java-library`
     id("null-checking-conventions")
 }

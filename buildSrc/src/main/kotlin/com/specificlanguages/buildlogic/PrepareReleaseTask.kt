@@ -16,11 +16,11 @@ import org.gradle.api.tasks.options.Option
 import org.gradle.process.ExecOperations
 
 /**
- * Prepares the release of one module: sets the target version in the module's `gradle.properties`, and (for a stable
- * release) updates the changelog's `Dependency updates` subsection and renames `Unreleased` to the release version,
- * then commits the changed files. The commit is meant to reach `main` through a pull request; because pull requests are
- * rebase-merged (giving the commit a new hash), the release tag is created separately by the `tagRelease` task once the
- * commit is on `main`.
+ * Prepares the release of one subproject: sets the target version in the subproject's `gradle.properties`, and (for a
+ * stable release) updates the changelog's `Dependency updates` subsection and renames `Unreleased` to the release
+ * version, then commits the changed files. The commit is meant to reach `main` through a pull request; because pull
+ * requests are rebase-merged (giving the commit a new hash), the release tag is created separately by the `tagRelease`
+ * task once the commit is on `main`.
  *
  * When `--prerelease=<id>` is passed, prepares `<core>-<id>` (e.g. `3.0.0-pre.1`) and leaves `CHANGELOG.md` untouched
  * so changes stay under `Unreleased` until the stable release. Without `--prerelease`, prepares the stable `<core>`
@@ -30,7 +30,7 @@ import org.gradle.process.ExecOperations
  */
 abstract class PrepareReleaseTask @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
 
-    @get:Internal abstract val moduleName: Property<String>
+    @get:Internal abstract val subprojectName: Property<String>
 
     @get:Internal abstract val currentVersion: Property<String>
 
@@ -41,7 +41,7 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
     @get:Internal
     abstract val prerelease: Property<String>
 
-    /** Coordinates (`group:name:version`) of the module's project dependencies. */
+    /** Coordinates (`group:name:version`) of the subproject's project dependencies. */
     @get:Internal abstract val dependencyCoordinates: ListProperty<String>
 
     @get:Internal abstract val changelogFile: RegularFileProperty
@@ -50,18 +50,18 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
 
     @get:Internal abstract val repositoryRoot: DirectoryProperty
 
-    /** The module directory, relative to [repositoryRoot]. */
-    @get:Internal abstract val modulePath: Property<String>
+    /** The subproject directory, relative to [repositoryRoot]. */
+    @get:Internal abstract val subprojectPath: Property<String>
 
-    /** `group:name` of the external `api`, `implementation` and `runtimeOnly` dependencies of the module. */
+    /** `group:name` of the external `api`, `implementation` and `runtimeOnly` dependencies of the subproject. */
     @get:Internal abstract val directDependencies: SetProperty<String>
 
-    /** Maps the names of the module's project dependencies to their directories, relative to [repositoryRoot]. */
+    /** Maps the names of the subproject's project dependencies to their directories, relative to [repositoryRoot]. */
     @get:Internal abstract val projectDependencyPaths: MapProperty<String, String>
 
     @TaskAction
     fun prepare() {
-        val module = moduleName.get()
+        val subproject = subprojectName.get()
         val current = currentVersion.get()
         val prereleaseId = prerelease.orNull
         val core = coreVersion(current)
@@ -89,9 +89,9 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
 
         val version = if (prereleaseId != null) "$core-$prereleaseId" else core
         val git = Git(execOperations, repositoryRoot.get().asFile)
-        val tag = "$module-$version"
+        val tag = "$subproject-$version"
 
-        requirePrereleaseAboveStable(version, git.latestReleaseVersion(module), action = "prepare")
+        requirePrereleaseAboveStable(version, git.latestReleaseVersion(subproject), action = "prepare")
 
         if (git.tagExists(tag)) {
             throw GradleException("Tag '$tag' already exists; bump the version in gradle.properties first.")
@@ -106,7 +106,7 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
 
         val changedFiles = mutableListOf<File>()
         if (isStableReleaseVersion(version)) {
-            patchChangelog(changelogFile.get().asFile, version, dependencyUpdates(git, module))?.let {
+            patchChangelog(changelogFile.get().asFile, version, dependencyUpdates(git, subproject))?.let {
                 changedFiles.add(it)
             }
         }
@@ -114,24 +114,24 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
 
         if (changedFiles.isEmpty()) {
             logger.lifecycle(
-                "The files of '$module' are already in their $version release state; " +
+                "The files of '$subproject' are already in their $version release state; " +
                     "run tagRelease on main to create the release tag."
             )
             return
         }
 
-        git.commitFiles(changedFiles, "chore($module): release $version")
+        git.commitFiles(changedFiles, "chore($subproject): release $version")
 
         logger.lifecycle(
-            "Prepared release $version of '$module'. Open a pull request with this commit; " +
+            "Prepared release $version of '$subproject'. Open a pull request with this commit; " +
                 "after it is merged, run tagRelease on main to create the release tag."
         )
     }
 
-    /** Dependency changes between the module's last release and the working tree; empty for a first release. */
-    private fun dependencyUpdates(git: Git, module: String): List<DependencyUpdate> {
-        val lastReleased = git.latestReleaseVersion(module) ?: return emptyList()
-        val baseline = "$module-$lastReleased"
+    /** Dependency changes between the subproject's last release and the working tree; empty for a first release. */
+    private fun dependencyUpdates(git: Git, subproject: String): List<DependencyUpdate> {
+        val lastReleased = git.latestReleaseVersion(subproject) ?: return emptyList()
+        val baseline = "$subproject-$lastReleased"
         val root = repositoryRoot.get().asFile
         fun current(path: String) = root.resolve(path).takeIf { it.isFile }?.readText()
         fun released(path: String) = git.readFileAtRevision(baseline, path)
@@ -163,7 +163,7 @@ abstract class PrepareReleaseTask @Inject constructor(private val execOperations
             }
         }
 
-        val lockfile = "${modulePath.get()}/gradle.lockfile"
+        val lockfile = "${subprojectPath.get()}/gradle.lockfile"
         val releasedLocks = released(lockfile)?.let(::runtimeLockedVersions).orEmpty()
         val currentLocks = current(lockfile)?.let(::runtimeLockedVersions).orEmpty()
         for (dependency in directDependencies.get().sorted()) {

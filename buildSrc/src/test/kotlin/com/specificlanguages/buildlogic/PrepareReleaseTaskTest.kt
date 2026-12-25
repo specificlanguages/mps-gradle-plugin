@@ -54,7 +54,7 @@ class PrepareReleaseTaskTest {
             .register("prepareRelease", PrepareReleaseTask::class.java)
             .get()
             .apply {
-                moduleName.set("app")
+                subprojectName.set("app")
                 currentVersion.set(version)
                 if (prereleaseId != null) {
                     prerelease.set(prereleaseId)
@@ -63,7 +63,7 @@ class PrepareReleaseTaskTest {
                 changelogFile.set(temporaryFolder.resolve("subprojects/app/CHANGELOG.md"))
                 propertiesFile.set(temporaryFolder.resolve("subprojects/app/gradle.properties"))
                 repositoryRoot.set(temporaryFolder)
-                modulePath.set("subprojects/app")
+                subprojectPath.set("subprojects/app")
                 directDependencies.set(setOf("ext:direct", "ext:test"))
                 projectDependencyPaths.set(mapOf("lib" to "subprojects/lib"))
             }

@@ -46,7 +46,7 @@ jobs:
         env:
           KTFMT_CACHE_DIR: ${{ runner.temp }}/ktfmt
 
-  # Fails if a public API change is not matched by a version bump, or if a changed module or its dependents
+  # Fails if a public API change is not matched by a version bump, or if a changed subproject or its dependents
   # are not bumped. Needs full history and release tags.
   version-policy:
     name: Release version policy

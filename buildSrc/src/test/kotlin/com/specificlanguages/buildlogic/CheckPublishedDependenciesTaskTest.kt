@@ -34,7 +34,7 @@ class CheckPublishedDependenciesTaskTest {
             .register("checkPublishedDependencies", CheckPublishedDependenciesTask::class.java)
             .get()
             .apply {
-                moduleVersion.set(version)
+                subprojectVersion.set(version)
                 repositoryUrl.set(repoUrl)
                 dependencyCoordinates.set(coordinates.toList())
             }
@@ -42,14 +42,14 @@ class CheckPublishedDependenciesTaskTest {
     }
 
     @Test
-    fun `allows prerelease module with published prerelease dependency`() {
+    fun `allows prerelease subproject with published prerelease dependency`() {
         withMockRepository(setOf("/com/example/lib/1.1.0-pre.1/lib-1.1.0-pre.1.pom")) { url ->
             checkPublished("2.0.0-pre.1", url, "com.example:lib:1.1.0-pre.1")
         }
     }
 
     @Test
-    fun `rejects prerelease module when prerelease dependency is not published`() {
+    fun `rejects prerelease subproject when prerelease dependency is not published`() {
         withMockRepository(emptySet()) { url ->
             val ex =
                 assertThrows<GradleException> {
@@ -72,7 +72,7 @@ class CheckPublishedDependenciesTaskTest {
     }
 
     @Test
-    fun `rejects snapshot and invalid module versions`() {
+    fun `rejects snapshot and invalid subproject versions`() {
         withMockRepository(emptySet()) { url ->
             assertThrows<GradleException> { checkPublished("2.0.0-SNAPSHOT", url) }
             assertThrows<GradleException> { checkPublished("2.0.0-pre.1-SNAPSHOT", url) }

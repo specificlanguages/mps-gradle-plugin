@@ -44,10 +44,10 @@ internal fun incompatibleReleaseDependencies(
     return problems
 }
 
-/** Checks dependency versions without requiring the module itself to be ready for publication. */
+/** Checks dependency versions without requiring the subproject itself to be ready for publication. */
 abstract class CheckSnapshotDependenciesTask : DefaultTask() {
 
-    /** Coordinates (`group:name:version`) of the module's project dependencies. */
+    /** Coordinates (`group:name:version`) of the subproject's project dependencies. */
     @get:Input abstract val dependencyCoordinates: ListProperty<String>
 
     @TaskAction

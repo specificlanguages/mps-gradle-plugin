@@ -11,14 +11,14 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
 /**
- * Creates the `<module>-<version>` release tag on `main` after the release commit made by `prepareRelease` has been
+ * Creates the `<subproject>-<version>` release tag on `main` after the release commit made by `prepareRelease` has been
  * merged. Tagging is separate from preparation because pull requests are rebase-merged: the merged commit has a
  * different hash than the one created locally, so the tag can only be created once the commit is on `main`. Pushing the
  * tag (which triggers the publish workflow) is left to the caller.
  */
 abstract class TagReleaseTask @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
 
-    @get:Internal abstract val moduleName: Property<String>
+    @get:Internal abstract val subprojectName: Property<String>
 
     @get:Internal abstract val currentVersion: Property<String>
 
@@ -28,18 +28,18 @@ abstract class TagReleaseTask @Inject constructor(private val execOperations: Ex
 
     @TaskAction
     fun tag() {
-        val module = moduleName.get()
+        val subproject = subprojectName.get()
         val version = currentVersion.get()
         val git = Git(execOperations, repositoryRoot.get().asFile)
-        val tag = "$module-$version"
+        val tag = "$subproject-$version"
 
         requirePublishableVersion(
             version,
             snapshotMessage =
-                "'$module' is at snapshot version $version; run prepareRelease and merge its commit first.",
-            invalidPrefix = "'$module' has invalid release version",
+                "'$subproject' is at snapshot version $version; run prepareRelease and merge its commit first.",
+            invalidPrefix = "'$subproject' has invalid release version",
         )
-        requirePrereleaseAboveStable(version, git.latestReleaseVersion(module), action = "tag")
+        requirePrereleaseAboveStable(version, git.latestReleaseVersion(subproject), action = "tag")
         if (git.tagExists(tag)) {
             throw GradleException("Tag '$tag' already exists; bump the version in gradle.properties first.")
         }
@@ -59,7 +59,7 @@ abstract class TagReleaseTask @Inject constructor(private val execOperations: Ex
             }
         }
 
-        git.createAnnotatedTag(tag, "$module $version")
+        git.createAnnotatedTag(tag, "$subproject $version")
 
         logger.lifecycle("Created tag $tag. Publish the release by pushing it: git push origin $tag")
     }
