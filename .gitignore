@@ -2,5 +2,10 @@ build/
 # Source packages named build, e.g. com.example.build
 !**/src/**/build/
 .idea/
+!/.idea/
+/.idea/*
+!/.idea/inspectionProfiles/
+/.idea/inspectionProfiles/*
+!/.idea/inspectionProfiles/Project_Default.xml
 .gradle/
 .kotlin/
