@@ -93,9 +93,9 @@ Next: read [Learn](docs/learn/01-why-mps-gradle-plugin.md) for the full mental m
 [Make modules separately (experimental)](docs/guides/make-modules-separately.md) and
 [Publish an MPS library](docs/guides/publish-an-mps-library.md).
 
-## Modules
+## Subprojects
 
-| Module                                                         | Description                                                                                                                                                   |
+| Subproject                                                     | Description                                                                                                                                                   |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [mps-gradle-plugin](subprojects/mps-gradle-plugin)             | Build, test, package, and publish MPS projects (libraries and RCPs). See [docs/](docs/README.md) and [CHANGELOG](subprojects/mps-gradle-plugin/CHANGELOG.md). |
 | [jbr-toolchain](subprojects/jbr-toolchain)                     | Download a specific JetBrains Runtime (JBR) version and expose it as a JVM toolchain.                                                                         |

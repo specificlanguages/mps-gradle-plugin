@@ -4,12 +4,13 @@
 
 These rules apply to test code as well as production code:
 
-- **Glossary terms:** Name things in code, comments, and documentation with the terms of [GLOSSARY.md](GLOSSARY.md).
+- **Glossary terms:** Name things in plugin and library code, comments, and user documentation with the terms of
+  [GLOSSARY.md](GLOSSARY.md).
 - **One concept, one home:** Before adding a type or function, look for one that already models the concept (by glossary
   term and behavior) and extend it. Add a new one only when nothing fits, and justify it in your final report.
-- **Deduplicate within a module:** When code you edit copies logic elsewhere in the same module, merge the copies in the
-  same change and list the merge in your final report. When the copy is in another module, report it instead of merging:
-  sharing code between plugins changes their dependencies and versions.
+- **Deduplicate within a subproject:** When code you edit copies logic elsewhere in the same subproject, merge the
+  copies in the same change and list the merge in your final report. When the copy is in another subproject, report it
+  instead of merging: sharing code between plugins changes their dependencies and versions.
 
 ## Code organization
 
@@ -31,12 +32,12 @@ Pull requests are rebase-merged, so every commit lands on `main` as-is. Split ch
 
 ## Checks
 
-`./gradlew verify` runs every Gradle CI check across all modules (build, tests, static checks, and version policy).
+`./gradlew verify` runs every Gradle CI check across all subprojects (build, tests, static checks, and version policy).
 
 - Commit your changes and run `git fetch --tags` before `verify`: `checkReleaseVersions` inspects committed files
   against git tags and passes silently without the tags.
 - Plugin tests run nested TestKit Gradle builds that may download MPS and the JetBrains Runtime, so the full suite is
-  slow. While iterating, run the affected test class with `./gradlew :<module>:test --tests '<TestClass>'`, and run
+  slow. While iterating, run the affected test class with `./gradlew :<subproject>:test --tests '<TestClass>'`, and run
   `verify` when ready.
 - Fix [detekt](https://detekt.dev/) findings rather than adding baselines (see
   [`plugin-conventions.gradle.kts`](buildSrc/src/main/kotlin/plugin-conventions.gradle.kts) for detekt configuration).
@@ -54,13 +55,13 @@ see [RELEASING.md](RELEASING.md)).
   after a prerelease, return the resting version to `<major>.<minor>.<patch>-SNAPSHOT` (or a higher `-SNAPSHOT` bump).
   Changes to a [bundled library](#bundled-libraries) require bumps and changelog entries in every plugin that bundles
   it.
-- **Exclusions:** Test sources (`src/test/`), test fixtures (`etc/test-projects/`), Markdown documentation, module build
-  scripts, and non-runtime lockfile entries (`test` and `compileOnly`) are excluded from automatic bump checks; bump
-  manually for build-script-only changes when appropriate.
+- **Exclusions:** Test sources (`src/test/`), test fixtures (`etc/test-projects/`), Markdown documentation, subproject
+  build scripts, and non-runtime lockfile entries (`test` and `compileOnly`) are excluded from automatic bump checks;
+  bump manually for build-script-only changes when appropriate.
 - **Format:** Use `<major>.<minor>.<patch>-SNAPSHOT` during development (never combine a prerelease suffix with
   `-SNAPSHOT`, e.g. `3.0.0-pre.1-SNAPSHOT`). Only `-SNAPSHOT` bumps are edited by hand in `gradle.properties`;
   `prepareRelease` handles release and prerelease versions.
-- **Changelogs:** Describe user-visible changes under `Unreleased` in the module's `CHANGELOG.md`. Omit dependency
+- **Changelogs:** Describe user-visible changes under `Unreleased` in the subproject's `CHANGELOG.md`. Omit dependency
   updates; `prepareRelease` generates them automatically.
 - **Checks:** `./gradlew checkApiCompatibility` enforces SemVer bumps against the `.api` dump of the last stable release
   (major for removals or changes, minor for additions); `./gradlew checkReleaseVersions` enforces the bump,
@@ -90,8 +91,8 @@ Applies when working on Java sources (configured by
 
 Applies when adding or changing dependencies:
 
-- Regenerate lockfiles with `./gradlew :<module>:dependencies --write-locks` for each affected module under
-  `subprojects/` (or all modules under `subprojects/` for version-catalog changes), and commit the updated
-  `gradle.lockfile` files alongside the dependency declarations.
+- Regenerate lockfiles with `./gradlew :<subproject>:dependencies --write-locks` for each affected subproject under
+  `subprojects/` (or all subprojects for version-catalog changes), and commit the updated `gradle.lockfile` files
+  alongside the dependency declarations.
 - Runtime dependency changes (including transitive dependencies) require version bumps as [Versioning](#versioning)
   describes.

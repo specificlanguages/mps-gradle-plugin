@@ -3,14 +3,15 @@
 Terms for building MPS projects with Gradle: how MPS projects map to Gradle projects, how MPS modules from elsewhere
 reach a developer's machine and MPS projects, and how modules are made.
 
-These terms apply wherever a concept from this glossary is modeled. Two narrow cases stay outside them: inside a scope
-limited to one side of the Gradle/MPS boundary (such as `mps-module-deps`, which knows only MPS, or a member on a type
-that already supplies the qualifier), a disambiguating prefix (`MPS`, `Gradle`) may be omitted when the concept is
-unchanged (e.g. `BuildProject`, `MpsExtension.builds`); and an API modeling an external tool's or format's own concept
-directly uses that tool's name even if the word appears under `_Avoid_` for a different glossary term (e.g.
-`RunAnt.buildFile` for Ant's `-buildfile` on arbitrary Ant files). Whenever code models a glossary concept itself (such
-as an MPS-generated **Ant build script** or a **listed module**), use the glossary term and never its `_Avoid_`
-synonyms.
+These terms apply to plugin and library code, comments, and user documentation wherever a concept from this glossary is
+modeled—not to this repository's own Gradle build scripts, `buildSrc/`, CI workflows, or contributor and release docs.
+Two narrow cases stay outside them: inside a scope limited to one side of the Gradle/MPS boundary (such as
+`mps-module-deps`, which knows only MPS, or a member on a type that already supplies the qualifier), a disambiguating
+prefix (`MPS`, `Gradle`) may be omitted when the concept is unchanged (e.g. `BuildProject`, `MpsExtension.builds`); and
+an API modeling an external tool's or format's own concept directly uses that tool's name even if the word appears under
+`_Avoid_` for a different glossary term (e.g. `RunAnt.buildFile` for Ant's `-buildfile` on arbitrary Ant files).
+Whenever code models a glossary concept itself (such as an MPS-generated **Ant build script** or a **listed module**),
+use the glossary term and never its `_Avoid_` synonyms.
 
 ## Worlds
 

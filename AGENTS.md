@@ -1,7 +1,7 @@
 # Agent instructions
 
-Before discussing, planning, or changing anything, read [GLOSSARY.md](GLOSSARY.md) for repository terminology. Before
-making any change, read [CONTRIBUTING.md](CONTRIBUTING.md).
+Before discussing, planning, or changing anything, read [GLOSSARY.md](GLOSSARY.md) for the plugin's MPS and Gradle
+domain terminology. Before making any change, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Definition of done
 
