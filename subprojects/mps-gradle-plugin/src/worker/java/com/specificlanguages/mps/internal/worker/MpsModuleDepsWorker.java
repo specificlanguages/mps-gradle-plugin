@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -134,7 +135,7 @@ public final class MpsModuleDepsWorker implements ModuleDepsWorker {
                 result.add(Path.of(expanded).normalize());
             }
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static String expandPathVariables(String raw, Path projectDir, Map<String, String> pathVariables) {

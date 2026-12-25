@@ -18,16 +18,7 @@ dependencies {
 }
 
 sourceSets.configureEach {
-    if (name != SourceSet.TEST_SOURCE_SET_NAME) {
-        // A library exposes the annotations to its consumers' compilation. The annotations are not needed at run time.
-        val configuration =
-            if (name == SourceSet.MAIN_SOURCE_SET_NAME && plugins.hasPlugin("java-library")) {
-                JavaPlugin.COMPILE_ONLY_API_CONFIGURATION_NAME
-            } else {
-                compileOnlyConfigurationName
-            }
-        dependencies.add(configuration, libs.findLibrary("jspecify").get())
-    }
+    dependencies.add(compileOnlyConfigurationName, libs.findLibrary("jspecify").get())
 }
 
 val testCompileTaskName = SourceSet.TEST_SOURCE_SET_NAME.let { sourceSets.getByName(it).compileJavaTaskName }
@@ -42,7 +33,6 @@ tasks.withType<JavaCompile>().configureEach {
         options.errorprone.enabled = false
     } else {
         options.errorprone {
-            disableAllChecks = true
             check("NullAway", CheckSeverity.ERROR)
             option("NullAway:OnlyNullMarked", true)
             option("NullAway:JSpecifyMode", true)

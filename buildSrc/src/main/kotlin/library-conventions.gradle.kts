@@ -6,3 +6,9 @@ plugins {
     `java-library`
     id("null-checking-conventions")
 }
+
+// A library exposes the annotations to its consumers' compilation. The annotations are not needed at run time.
+dependencies {
+    val libs = versionCatalogs.named("libs")
+    compileOnlyApi(libs.findLibrary("jspecify").get())
+}

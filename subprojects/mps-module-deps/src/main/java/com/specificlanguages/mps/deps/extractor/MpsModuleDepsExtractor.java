@@ -1,53 +1,16 @@
 package com.specificlanguages.mps.deps.extractor;
 
-import com.specificlanguages.mps.deps.BuildProjectDeps;
-import com.specificlanguages.mps.deps.DevKitDeps;
-import com.specificlanguages.mps.deps.GenerationPlanDeps;
-import com.specificlanguages.mps.deps.GeneratorDeps;
-import com.specificlanguages.mps.deps.LanguageDeps;
-import com.specificlanguages.mps.deps.ModuleDeps;
-import com.specificlanguages.mps.deps.ModuleDepsFile;
-import com.specificlanguages.mps.deps.ModuleId;
-import com.specificlanguages.mps.deps.PathSpec;
-import com.specificlanguages.mps.deps.SolutionDeps;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.TreeMap;
+import com.specificlanguages.mps.deps.*;
 import jetbrains.mps.generator.impl.GenPlanTranslator;
 import jetbrains.mps.generator.impl.plan.DependencyCollectorPlanBuilder;
 import jetbrains.mps.project.AbstractModule;
 import jetbrains.mps.project.DevKit;
 import jetbrains.mps.project.Project;
 import jetbrains.mps.project.Solution;
-import jetbrains.mps.project.facets.DocumentationFacet;
-import jetbrains.mps.project.facets.GenerationTargetFacet;
-import jetbrains.mps.project.facets.JavaModuleFacet;
-import jetbrains.mps.project.facets.PlainTextTargetFacet;
-import jetbrains.mps.project.facets.TestsFacet;
+import jetbrains.mps.project.facets.*;
 import jetbrains.mps.project.structure.model.ModelRootDescriptor;
-import jetbrains.mps.project.structure.modules.Dependency;
-import jetbrains.mps.project.structure.modules.DevkitDescriptor;
-import jetbrains.mps.project.structure.modules.GeneratorDescriptor;
-import jetbrains.mps.project.structure.modules.LanguageDescriptor;
-import jetbrains.mps.project.structure.modules.ModuleDescriptor;
-import jetbrains.mps.smodel.Generator;
-import jetbrains.mps.smodel.Language;
-import jetbrains.mps.smodel.ModelAccessHelper;
-import jetbrains.mps.smodel.SModelInternal;
-import jetbrains.mps.smodel.SModelStereotype;
+import jetbrains.mps.project.structure.modules.*;
+import jetbrains.mps.smodel.*;
 import jetbrains.mps.smodel.adapter.ids.MetaIdHelper;
 import jetbrains.mps.vfs.IFile;
 import org.jetbrains.mps.openapi.language.SLanguage;
@@ -55,13 +18,14 @@ import org.jetbrains.mps.openapi.model.SModel;
 import org.jetbrains.mps.openapi.model.SModelReference;
 import org.jetbrains.mps.openapi.model.SNode;
 import org.jetbrains.mps.openapi.model.SReference;
-import org.jetbrains.mps.openapi.module.SDependencyScope;
-import org.jetbrains.mps.openapi.module.SModule;
-import org.jetbrains.mps.openapi.module.SModuleFacet;
-import org.jetbrains.mps.openapi.module.SModuleReference;
-import org.jetbrains.mps.openapi.module.SRepository;
+import org.jetbrains.mps.openapi.module.*;
 import org.jetbrains.mps.openapi.persistence.Memento;
 import org.jspecify.annotations.Nullable;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
 
 /**
  * Extracts {@code <descriptor>.deps.json} files for MPS project modules using MPS's own OpenAPI and core APIs.
@@ -459,7 +423,7 @@ public final class MpsModuleDepsExtractor {
         if (dirs.isEmpty()) {
             dirs.add(normalizedBase);
         }
-        return dirs;
+        return Collections.unmodifiableList(dirs);
     }
 
     private record OutputInfo(boolean made, @Nullable PathSpec outputRoot, List<PathSpec> outputs) {}

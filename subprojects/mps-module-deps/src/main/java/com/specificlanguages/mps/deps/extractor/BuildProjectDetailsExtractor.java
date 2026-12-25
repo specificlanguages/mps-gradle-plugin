@@ -807,7 +807,7 @@ final class BuildProjectDetailsExtractor {
             } else if (BUILD_FILE_INCLUDES_SELECTOR.equals(concept)) {
                 String raw = property(node, BUILD_FILE_INCLUDES_SELECTOR_PATTERN);
                 if (raw != null) {
-                    for (String part : raw.split("[,\\s]+")) {
+                    for (String part : raw.split("[,\\s]+", -1)) {
                         addPattern(includes, part);
                     }
                 }

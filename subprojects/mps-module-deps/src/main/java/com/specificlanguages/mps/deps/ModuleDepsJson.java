@@ -12,11 +12,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
+
 import org.jspecify.annotations.Nullable;
 
 /** Reads and writes canonical {@code <descriptor>.deps.json} files. */
@@ -405,7 +402,7 @@ public final class ModuleDepsJson {
             }
             result.add(readBuildProject(item.asObject(), bpCtx));
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static BuildProjectDeps readBuildProject(JsonObject obj, String ctx) {
@@ -475,7 +472,7 @@ public final class ModuleDepsJson {
                 throw new ModuleDepsFormatException(inCtx + " must have either 'file' or 'dir'");
             }
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static List<BuildTestReportDeps> optionalTestReports(JsonObject obj, String ctx) {
@@ -502,7 +499,7 @@ public final class ModuleDepsJson {
                     : BuildTestReportDeps.OpenTestReportMode.fromJsonValue(modeRaw);
             result.add(new BuildTestReportDeps(reportsDir, mode));
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static @Nullable BuildGeneratorOptionsDeps optionalGeneratorOptions(JsonObject obj, String ctx) {
@@ -535,7 +532,7 @@ public final class ModuleDepsJson {
         for (JsonObject.Member member : value.asObject()) {
             result.put(member.getName(), readPathSpec(member.getValue(), ctx + ".macros." + member.getName()));
         }
-        return result;
+        return Collections.unmodifiableMap(result);
     }
 
     private static List<ListedModuleDeps> optionalListedModules(JsonObject obj, String ctx) {
@@ -562,7 +559,7 @@ public final class ModuleDepsJson {
                     readPathSpec(requiredValue(lm, "descriptor", lmCtx), lmCtx + ".descriptor"),
                     optionalIds(lm, "generators", lmCtx)));
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static @Nullable GenerationPlanDeps optionalGenerationPlan(JsonObject obj, String ctx) {
@@ -598,7 +595,7 @@ public final class ModuleDepsJson {
                     .toList();
             result.put(scope, ids);
         }
-        return result;
+        return Collections.unmodifiableMap(result);
     }
 
     private static JsonValue writePathSpec(PathSpec spec) {
@@ -713,7 +710,7 @@ public final class ModuleDepsJson {
         for (int i = 0; i < array.size(); i++) {
             result.add(readPathSpec(array.get(i), ctx + "." + key + "[" + i + "]"));
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static JsonValue requiredValue(JsonObject obj, String key, String ctx) {
