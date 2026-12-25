@@ -36,6 +36,7 @@ tasks.withType<JavaCompile>().configureEach {
             check("NullAway", CheckSeverity.ERROR)
             option("NullAway:OnlyNullMarked", true)
             option("NullAway:JSpecifyMode", true)
+            option("NullAway:AcknowledgeRestrictiveAnnotations", true)
         }
     }
 }
