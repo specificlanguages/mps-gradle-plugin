@@ -58,9 +58,7 @@
       matchDatasources: ['maven'],
       matchPackageNames: [
         'com.jetbrains:mps',
-        'de.itemis.mps.build-backends:launcher',
-        'de.itemis.mps.build-backends:project-loader',
-        'de.itemis.mps:mps-gradle-plugin',
+        'de.itemis.mps*',
       ],
       registryUrls: [
         'https://artifacts.itemis.cloud/repository/maven-mps/',
