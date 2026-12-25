@@ -109,11 +109,18 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 ### 5. Aggregate
 
-Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or
-rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+Write the combined report to a Markdown file outside the repository working tree (in your session's scratch/artifact
+directory if available, otherwise `$TMPDIR`, named `code-review-<short-head>-round-<n>.md` so later rounds don't
+overwrite earlier ones). Put the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned.
+Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
-End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a
-single winner across axes: that's the reranking the separation exists to prevent.
+In your reply to the user:
+
+1. Link the report file by its absolute path (e.g., `[code-review-a1b2c3d-round-1.md](/abs/path/...)`) so it can be
+   opened directly in a Markdown viewer.
+2. Give a brief summary: total findings per axis, the worst issue _within each axis_ (if any), and (when fixing findings
+   in the same turn) the disposition of each finding (fixed vs. answered/declined). Don't pick a single winner across
+   axes: that's the reranking the separation exists to prevent.
 
 ## Why two axes
 
