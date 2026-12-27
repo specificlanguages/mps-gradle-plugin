@@ -82,8 +82,9 @@ tasks.shadowJar {
 
 // The project-loader dependency that the `mpsMakeWorker` configuration declares by default.
 val workerPropertiesDirectory = layout.buildDirectory.dir("generated/worker-properties")
-val generateWorkerProperties by
-    tasks.registering(WriteProperties::class) {
+val generateWorkerProperties =
+    tasks.register<WriteProperties>("generateWorkerProperties") {
+        description = "Generate worker.properties for the Gradle worker"
         destinationFile = workerPropertiesDirectory.map { it.file("com/specificlanguages/mps/worker.properties") }
         property("projectLoader", libs.mps.project.loader.map { "${it.module}:${it.version}" })
         property("executeGenerators", libs.mps.execute.generators.map { "${it.module}:${it.version}" })
