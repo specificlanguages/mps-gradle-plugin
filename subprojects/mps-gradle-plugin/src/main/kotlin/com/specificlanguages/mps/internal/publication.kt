@@ -75,22 +75,17 @@ private fun Project.registerZipTask(mpsBuilds: DomainObjectCollection<MpsBuild>)
         this.description = "Packages the artifacts of all main published MPS builds into a ZIP archive."
 
         fun addToZipIfPublished(build: MainBuild) {
-            val task = this
             val published = build.published
 
-            task.dependsOn(build.published.map { if (it) build.assembleTask else emptyList<Task>() })
+            dependsOn(published.map { if (it) build.assembleTask else emptyList<Task>() })
 
-            task.into(
-                build.published.map {
-                    if (it) build.artifactsDirectory.locationOnly.map { dir -> dir.asFile.name } else ""
+            into(
+                published.flatMap {
+                    if (it) build.artifactsDirectory.locationOnly.map { dir -> dir.asFile.name }
+                    else providers.provider { "" }
                 }
             ) {
-                from(
-                    build.published.map {
-                        if (it) build.artifactsDirectory else project.layout.buildDirectory.dir("nonexistent")
-                    }
-                )
-                exclude { !published.getOrElse(false) }
+                from(published.map { if (it) build.artifactsDirectory else emptyList<File>() })
             }
         }
 

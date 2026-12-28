@@ -124,8 +124,8 @@ abstract class MakeTask : DefaultTask() {
      * The MPS distribution in [mpsHome], as the task's input: the archive that the MPS platform cache extracted it
      * from, a single file to fingerprint, or else the `lib`, `plugins` and `languages` directories of [mpsHome],
      * without files such as launchers that differ between operating systems. Set by the plugin together with [mpsHome],
-     * except on `generateBuildScripts` in projects that don't call `makeModulesSeparately()`, where it stays empty and
-     * the task doesn't track its state.
+     * except on `generateBuildScripts` in Gradle projects that don't call `makeModulesSeparately()`, where it stays
+     * empty and the task doesn't track its state.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)

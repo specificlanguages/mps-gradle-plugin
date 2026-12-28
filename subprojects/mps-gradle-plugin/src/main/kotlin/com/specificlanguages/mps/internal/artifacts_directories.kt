@@ -16,9 +16,9 @@ import org.gradle.api.tasks.TaskDependency
 internal const val ARTIFACT_DIRECTORIES_VARIANT = "artifactDirectories"
 
 /**
- * Adds a secondary variant to [apiElements] that exposes the artifacts directories of published main builds instead of
- * the zip, for other projects that depend on this one. The variant must not be published because its artifacts are
- * directories.
+ * Adds a secondary variant to [apiElements] that exposes the artifacts directories of published main MPS builds instead
+ * of the zip, for other Gradle projects that depend on this one. The variant must not be published because its
+ * artifacts are directories.
  */
 internal fun registerArtifactDirectoriesVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
@@ -43,13 +43,13 @@ internal fun registerArtifactDirectoriesVariant(
 }
 
 /**
- * Passes the artifacts directories that the Ant scripts of each build may depend on to its Ant tasks:
- * - the published main builds of the Gradle project dependencies among [libraries]. The Ant tasks also depend on
- *   assembling these builds.
- * - the builds of this Gradle project that the build depends on, directly or indirectly.
+ * Passes the artifacts directories that the Ant build scripts of each MPS build may depend on to its Ant tasks:
+ * - the published main MPS builds of the Gradle project dependencies among [libraries]. The Ant tasks also depend on
+ *   assembling these MPS builds.
+ * - the MPS builds of this Gradle project that the MPS build depends on, directly or indirectly.
  * - the top-level directories of the extracted external [libraries]. Zips produced by this plugin contain the artifacts
- *   directory of each published main build as a top-level directory. The directories are listed when the Ant tasks run,
- *   after the libraries have been extracted.
+ *   directory of each published main MPS build as a top-level directory. The directories are listed when the Ant tasks
+ *   run, after the external libraries have been extracted.
  */
 internal fun configureArtifactsDirectories(
     mpsBuilds: DomainObjectCollection<MpsBuild>,
@@ -94,11 +94,11 @@ private fun transitiveDependencies(build: MpsBuild): Set<MainBuild> {
 }
 
 /**
- * The artifacts directory of a main build, built by its `assemble` task.
+ * The artifacts directory of a main MPS build, built by its `assemble` task.
  *
  * `ConfigurationVariant.artifact(...)` would create and configure the artifact for us, but it adds the artifact
  * immediately, so it would have to be called once [MainBuild.published] is known. That is not the case in
- * `mps.builds.all { ... }`: `create(name) { ... }` adds a build to the container before running its configuration
+ * `mps.builds.all { ... }`: `create(name) { ... }` adds an MPS build to the container before running its configuration
  * block. Implementing [PublishArtifact] lets [registerArtifactDirectoriesVariant] add the artifacts lazily through
  * `addAllLater`. Gradle's own plugins use the internal `LazyPublishArtifact` class for the same purpose.
  */

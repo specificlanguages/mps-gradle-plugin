@@ -17,7 +17,7 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.tasks.TaskDependency
 
-internal const val MODULE_OUTPUT_ARTIFACT_TYPE = "mps-module-output"
+private const val MODULE_OUTPUT_ARTIFACT_TYPE = "mps-module-output"
 
 /**
  * Adds one secondary variant to [apiElements] per module in [variantPlans]. Each variant exposes the descriptors,

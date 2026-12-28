@@ -135,16 +135,14 @@ constructor(
             dependsOn(Callable { mpsBuilds.map(MpsBuild::generateTask) })
         }
 
+        fun withMissingDepsFallback(buildTasks: () -> List<TaskProvider<out RunAnt>>) = Callable {
+            val resolved = buildTasks()
+            if (moduleDepsReader.missingDepsFiles.isNotEmpty()) resolved + generateBuildScriptsTask else resolved
+        }
+
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
             dependsOn(
-                Callable {
-                    val assembleTasks = mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask)
-                    if (moduleDepsReader.missingDepsFiles.isNotEmpty()) {
-                        assembleTasks + generateBuildScriptsTask
-                    } else {
-                        assembleTasks
-                    }
-                }
+                withMissingDepsFallback { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) }
             )
         }
 
@@ -154,13 +152,8 @@ constructor(
                 description = "Runs 'check' tasks of all MPS test builds."
 
                 dependsOn(
-                    Callable {
-                        val testTasks = mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask)
-                        if (moduleDepsReader.missingDepsFiles.isNotEmpty()) {
-                            testTasks + generateBuildScriptsTask
-                        } else {
-                            testTasks
-                        }
+                    withMissingDepsFallback {
+                        mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask)
                     }
                 )
             }

@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.internal
 
 import com.specificlanguages.mps.BundledDependency
-import kotlin.collections.find
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.NamedDomainObjectFactory
 import org.gradle.api.Transformer
@@ -33,7 +32,7 @@ private class BundledDependencyFactory(
 
     override fun create(name: String): BundledDependency {
         val configuration = configurations.register(name)
-        val syncTask = tasks.register("resolve" + capitalize(name), Sync::class)
+        val syncTask = tasks.register("resolve" + name.replaceFirstChar(Char::uppercaseChar), Sync::class)
         val bd = objects.newInstance(BundledDependency::class.java, name, configuration, syncTask)
 
         configuration.configure {
@@ -54,7 +53,7 @@ private class BundledDependencyFactory(
 }
 
 private class VersionStrippingTransformer(val artifacts: Provider<ArtifactCollection>) : Transformer<String?, String> {
-    override fun transform(filename: String): String? {
+    override fun transform(filename: String): String {
         val ra = artifacts.get().artifacts.find { ra -> ra.file.name == filename } ?: return filename
         val id = ra.id
         val componentIdentifier = id.componentIdentifier

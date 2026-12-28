@@ -136,14 +136,14 @@ abstract class RunAnt : DefaultTask() {
 
     @TaskAction
     fun build() {
+        val dir = workingDirectory.get().asFile
         if (!preserveWorkingDirectory.get()) {
-            val dir = workingDirectory.get()
             fileSystemOperations.delete { delete(dir) }
-            Files.createDirectories(workingDirectory.get().asFile.toPath())
+            Files.createDirectories(dir.toPath())
         }
 
         execOperations.javaexec {
-            workingDir = this@RunAnt.workingDirectory.get().asFile
+            workingDir = dir
             executable = this@RunAnt.javaLauncher.get().executablePath.toString()
 
             @Suppress("USELESS_CAST")
@@ -157,7 +157,7 @@ abstract class RunAnt : DefaultTask() {
         }
     }
 
-    private fun buildAntArguments(): List<String?> = buildList {
+    private fun buildAntArguments(): List<String> = buildList {
         add("-propertyfile")
         add(writeAntProperties().path)
 

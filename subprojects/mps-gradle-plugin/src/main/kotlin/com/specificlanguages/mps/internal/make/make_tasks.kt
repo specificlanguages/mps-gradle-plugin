@@ -24,7 +24,7 @@ import org.gradle.api.tasks.TaskProvider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 internal const val GENERATE_BUILD_SCRIPTS_TASK_NAME = "generateBuildScripts"
-internal const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
+private const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
 
 internal fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Configuration> =
     configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
@@ -195,7 +195,6 @@ private fun MakeBuildSolutions.configureBuildSolutionPlan(
     nonOptedInArtifacts: Provider<FileCollection>,
 ) {
     val buildSolutionFiles = buildSolutionPlan.files
-    dependsOn(libraries.optedInGradleProjectDependencyBuildSolutions)
     moduleIds.set(buildSolutionPlan.moduleIds.map { it.value() })
     if (buildSolutionFiles.modulesToLoad.isNotEmpty()) {
         modulesToLoad.from(buildSolutionFiles.modulesToLoad)

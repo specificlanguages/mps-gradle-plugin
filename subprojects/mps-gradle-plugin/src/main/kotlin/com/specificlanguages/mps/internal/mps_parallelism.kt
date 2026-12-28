@@ -20,7 +20,7 @@ private const val MEMORY_PER_TASK_BYTES = 3L * BYTES_PER_GIB
 private const val CPUS_PER_TASK = 4
 private const val MIN_PARALLEL_MPS_TASKS = 1
 
-internal data class ResolvedMaxParallelMpsTasks(val value: Int, val reason: String)
+private data class ResolvedMaxParallelMpsTasks(val value: Int, val reason: String)
 
 internal fun defaultMaxParallelMpsTasks(cpus: Int, physicalMemoryBytes: Long?): Int {
     if (physicalMemoryBytes == null || physicalMemoryBytes <= 0L) return MIN_PARALLEL_MPS_TASKS
@@ -39,7 +39,7 @@ internal fun parseMaxParallelMpsTasks(raw: String): Int =
 internal fun hostPhysicalMemoryBytes(): Long? =
     (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)?.totalMemorySize?.takeIf { it > 0L }
 
-internal fun resolveMaxParallelMpsTasks(project: Project): ResolvedMaxParallelMpsTasks {
+private fun resolveMaxParallelMpsTasks(project: Project): ResolvedMaxParallelMpsTasks {
     val override = project.providers.gradleProperty(MAX_PARALLEL_MPS_TASKS_PROPERTY).orNull
     if (override != null) {
         val value = parseMaxParallelMpsTasks(override)

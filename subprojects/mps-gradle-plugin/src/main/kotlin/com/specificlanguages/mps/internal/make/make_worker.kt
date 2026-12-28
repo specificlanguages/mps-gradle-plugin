@@ -45,12 +45,15 @@ private val WORKER_PROPERTIES: Properties by lazy {
     properties
 }
 
-/** The project-loader dependency that the `mpsMakeWorker` configuration declares unless the build declares another. */
+/**
+ * The project-loader dependency that the `mpsMakeWorker` configuration declares unless the Gradle build declares
+ * another.
+ */
 internal val DEFAULT_PROJECT_LOADER_DEPENDENCY: String by lazy { WORKER_PROPERTIES.getProperty("projectLoader") }
 
 /**
- * The execute-generators dependency that the `executeGenerators` configuration declares unless the build declares
- * another.
+ * The execute-generators dependency that the `executeGenerators` configuration declares unless the Gradle build
+ * declares another.
  */
 internal val DEFAULT_EXECUTE_GENERATORS_DEPENDENCY: String by lazy {
     WORKER_PROPERTIES.getProperty("executeGenerators")
