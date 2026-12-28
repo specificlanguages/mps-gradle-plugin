@@ -275,17 +275,18 @@ final class MakeRequestRunner {
      * report that there are no facets to make. Must run in a read action.
      */
     private @Nullable String findLanguageWithoutRuntime(List<SModule> modules) {
-        Set<String> languagesToMake = new HashSet<>();
+        Set<SModuleReference> languagesToMake = new HashSet<>();
         for (SModule module : modules) {
-            if (module instanceof Language) languagesToMake.add(module.getModuleName());
+            if (module instanceof Language) languagesToMake.add(module.getModuleReference());
         }
         LanguageRegistry registry = LanguageRegistry.getInstance(component(env, MPSModuleRepository.class));
         for (SModule module : modules) {
             for (SLanguage language : module.getUsedLanguages()) {
-                if (languagesToMake.contains(language.getQualifiedName()) || registry.getLanguage(language) != null) {
+                if (languagesToMake.contains(language.getSourceModuleReference())
+                        || registry.getLanguage(language) != null) {
                     continue;
                 }
-                return "Module " + module.getModuleName() + " uses language " + language.getQualifiedName()
+                return "Module " + module.getModuleName() + " uses language " + language
                         + ", which has no runtime: it is not compiled or not loaded for this task.";
             }
         }
