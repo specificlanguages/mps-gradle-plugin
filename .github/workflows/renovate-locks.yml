@@ -44,7 +44,7 @@ jobs:
           ./gradlew wrapper --gradle-version "$VERSION"
       - name: Regenerate lockfiles
         run: >-
-          ./gradlew dependencies
+          ./gradlew
           :artifact-transforms:dependencies :jbr-toolchain:dependencies
           :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies
           :mps-module-deps:dependencies :mps-product-info-parser:dependencies

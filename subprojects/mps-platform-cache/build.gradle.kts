@@ -7,8 +7,6 @@ plugins {
 description = "Cache of MPS and JBR, working around the deficiencies in Gradle artifact transforms"
 
 dependencies {
-    gradleApi()
-
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.hamcrest)
 

@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import org.gradle.process.ExecOperations
 
+/** Thin wrapper around `git` CLI invocations rooted at [repositoryRoot] for release and version-policy tasks. */
 internal class Git(
     private val exec: ExecOperations,
     private val repositoryRoot: File,
@@ -45,8 +46,7 @@ internal class Git(
         git("diff", "--name-only", fromRevision, toRevision, "--", path).lines().filter { it.isNotBlank() }
 
     fun commitFiles(files: List<File>, message: String) {
-        val paths =
-            files.map { repositoryRoot.toPath().relativize(it.toPath()).toString().replace('\\', '/') }.toTypedArray()
+        val paths = files.map { it.relativeTo(repositoryRoot).invariantSeparatorsPath }.toTypedArray()
         git("commit", "-m", message, "--", *paths)
     }
 

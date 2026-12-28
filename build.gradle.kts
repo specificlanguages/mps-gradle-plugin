@@ -18,12 +18,9 @@ val subprojectInfos = pluginProjects.map { subproject ->
     SubprojectInfo(
         name = subproject.name,
         version = subproject.version.toString(),
-        path = rootDir.toPath().relativize(subproject.projectDir.toPath()).toString().replace('\\', '/'),
+        path = subproject.projectDir.relativeTo(rootDir).invariantSeparatorsPath,
         dependencies = dependencies,
-        bundledPaths =
-            subproject.bundledLibraries.map {
-                rootDir.toPath().relativize(it.projectDir.toPath()).toString().replace('\\', '/')
-            },
+        bundledPaths = subproject.bundledLibraries.map { it.projectDir.relativeTo(rootDir).invariantSeparatorsPath },
     )
 }
 

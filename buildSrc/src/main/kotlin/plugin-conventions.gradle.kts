@@ -59,8 +59,7 @@ tasks.register<ApiCompatibilityCheckTask>("checkApiCompatibility") {
 // The version of a project dependency lands in the published POM as-is, so publishing must not proceed while
 // a dependency is at a snapshot version, at a prerelease version for a stable release, or not published yet.
 val projectDependencyCoordinates = provider {
-    listOf("api", "implementation")
-        .mapNotNull { configurations.findByName(it) }
+    declaredDependencyConfigurations()
         .flatMap { it.dependencies.withType<ProjectDependency>() }
         .map { "${it.group}:${it.name}:${it.version}" }
 }
@@ -97,7 +96,7 @@ tasks.register<PrepareReleaseTask>("prepareRelease") {
     changelogFile = layout.projectDirectory.file("CHANGELOG.md")
     propertiesFile = layout.projectDirectory.file("gradle.properties")
     repositoryRoot = rootProject.layout.projectDirectory
-    subprojectPath = relativeToRoot(projectDir)
+    subprojectPath = projectDir.relativeTo(rootDir).invariantSeparatorsPath
     directDependencies = provider {
         declaredDependencyConfigurations()
             .flatMap { it.dependencies.withType<ExternalModuleDependency>() }
@@ -107,7 +106,7 @@ tasks.register<PrepareReleaseTask>("prepareRelease") {
     projectDependencyPaths = provider {
         declaredDependencyConfigurations()
             .flatMap { it.dependencies.withType<ProjectDependency>() }
-            .associate { it.name to relativeToRoot(project(it.path).projectDir) }
+            .associate { it.name to project(it.path).projectDir.relativeTo(rootDir).invariantSeparatorsPath }
     }
     dependsOn(":checkReleaseVersions")
     dependsOn(checkSnapshotDependencies)
@@ -115,8 +114,6 @@ tasks.register<PrepareReleaseTask>("prepareRelease") {
 
 fun declaredDependencyConfigurations() =
     listOf("api", "implementation", "runtimeOnly").mapNotNull { configurations.findByName(it) }
-
-fun relativeToRoot(dir: File) = rootDir.toPath().relativize(dir.toPath()).toString().replace('\\', '/')
 
 tasks.register<TagReleaseTask>("tagRelease") {
     group = "publishing"

@@ -26,7 +26,7 @@ jobs:
         # re-enable both checks here.
         run: |
           gitlint --commits ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} \
-            -c general.ignore=body-is-missing \
+            -c general.ignore=body-is-missing,body-min-length \
             -c general.ignore-fixup-commits=false \
             -c general.ignore-squash-commits=false \
             -c general.ignore-fixup-amend-commits=false

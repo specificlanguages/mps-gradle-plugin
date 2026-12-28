@@ -65,13 +65,6 @@ gradlePlugin {
     }
 }
 
-// The worker runs in the JVM of the MPS it makes, which can be a Java 17 one.
-for (sourceSet in listOf(worker, protocol)) {
-    tasks.named<JavaCompile>(sourceSet.compileJavaTaskName) {
-        options.release = 17
-    }
-}
-
 tasks.jar {
     from(worker.output, protocol.output)
 }
@@ -80,7 +73,7 @@ tasks.shadowJar {
     from(worker.output, protocol.output)
 }
 
-// The project-loader dependency that the `mpsMakeWorker` configuration declares by default.
+// Default coordinates for the `mpsMakeWorker` (project-loader) and `executeGenerators` configurations.
 val workerPropertiesDirectory = layout.buildDirectory.dir("generated/worker-properties")
 val generateWorkerProperties =
     tasks.register<WriteProperties>("generateWorkerProperties") {
