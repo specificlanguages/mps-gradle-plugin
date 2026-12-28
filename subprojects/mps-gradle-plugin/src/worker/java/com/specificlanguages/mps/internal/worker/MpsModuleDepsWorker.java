@@ -7,9 +7,6 @@ import com.specificlanguages.mps.internal.worker.protocol.ExtractModuleDepsReque
 import com.specificlanguages.mps.internal.worker.protocol.ExtractModuleDepsResult;
 import com.specificlanguages.mps.internal.worker.protocol.ModuleDepsWorker;
 import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity;
-import de.itemis.mps.gradle.logging.IdeaLogKt;
-import de.itemis.mps.gradle.project.loader.EnvironmentKind;
-import de.itemis.mps.gradle.project.loader.Macro;
 import de.itemis.mps.gradle.project.loader.ProjectLoader;
 import java.io.File;
 import java.io.IOException;
@@ -49,36 +46,7 @@ public final class MpsModuleDepsWorker implements ModuleDepsWorker {
             projectLibraryPaths.addAll(readProjectLibraryPaths(Path.of(projectDir), identity.pathVariables()));
         }
 
-        ProjectLoader loader = ProjectLoader.Companion.build(builder -> {
-            builder.setEnvironmentKind(EnvironmentKind.MPS);
-            builder.setVerbose(false);
-            var envConfig = builder.getEnvironmentConfigBuilder();
-            envConfig.addPluginsRecursivelyFrom(mpsHome.resolve("plugins"));
-            Set<Path> addedLibs = new LinkedHashSet<>();
-            for (Path libPath : projectLibraryPaths) {
-                if (Files.exists(libPath)) {
-                    Path canonical = canonicalOrNormalized(libPath);
-                    if (addedLibs.add(canonical)) {
-                        envConfig.getLibraries().add(canonical.toString());
-                    }
-                }
-            }
-            for (String root : identity.artifactRoots()) {
-                Path rootPath = Path.of(root);
-                if (!Files.exists(rootPath)) {
-                    continue;
-                }
-                Path canonical = canonicalOrNormalized(rootPath);
-                // Always scan artifact roots for packaged MPS plugins even if the same directory also appears in
-                // .mps/libraries.xml, and register it as a library root as well so non-plugin modules load too.
-                envConfig.addPluginsRecursivelyFrom(canonical);
-                if (addedLibs.add(canonical)) {
-                    envConfig.getLibraries().add(canonical.toString());
-                }
-            }
-            identity.pathVariables().forEach((name, value) -> envConfig.getMacros().add(new Macro(name, value)));
-            return Unit.INSTANCE;
-        });
+        ProjectLoader loader = WorkerEnvironment.forModuleDepsWorker(identity, projectLibraryPaths);
 
         Map<Path, ModuleDepsFile> extracted = new TreeMap<>();
         loader.execute(env -> {
@@ -107,7 +75,7 @@ public final class MpsModuleDepsWorker implements ModuleDepsWorker {
 
     @Override
     public String logFile() {
-        return IdeaLogKt.ideaLogFile().getPath();
+        return WorkerEnvironment.ideaLogFile();
     }
 
     private static List<Path> readProjectLibraryPaths(Path projectDir, Map<String, String> pathVariables)
@@ -151,14 +119,5 @@ public final class MpsModuleDepsWorker implements ModuleDepsWorker {
             }
         }
         return value;
-    }
-
-    private static Path canonicalOrNormalized(Path path) {
-        Path abs = path.toAbsolutePath().normalize();
-        try {
-            return abs.toRealPath();
-        } catch (IOException ignored) {
-            return abs;
-        }
     }
 }

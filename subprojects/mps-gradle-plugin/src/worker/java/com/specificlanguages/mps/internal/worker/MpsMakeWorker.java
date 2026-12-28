@@ -4,15 +4,11 @@ import com.specificlanguages.mps.internal.worker.protocol.MakeRequest;
 import com.specificlanguages.mps.internal.worker.protocol.MakeResult;
 import com.specificlanguages.mps.internal.worker.protocol.MakeWorker;
 import com.specificlanguages.mps.internal.worker.protocol.WorkerIdentity;
-import de.itemis.mps.gradle.logging.IdeaLogKt;
-import de.itemis.mps.gradle.project.loader.EnvironmentKind;
-import de.itemis.mps.gradle.project.loader.Macro;
 import de.itemis.mps.gradle.project.loader.ProjectLoader;
 import jetbrains.mps.tool.environment.Environment;
 import kotlin.Unit;
 import org.jspecify.annotations.Nullable;
 
-import java.nio.file.Path;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -49,7 +45,7 @@ public final class MpsMakeWorker implements MakeWorker {
 
     @Override
     public String logFile() {
-        return IdeaLogKt.ideaLogFile().getPath();
+        return WorkerEnvironment.ideaLogFile();
     }
 
     private synchronized Environment start(WorkerIdentity identity) throws InterruptedException {
@@ -72,17 +68,7 @@ public final class MpsMakeWorker implements MakeWorker {
 
     private void runMps(WorkerIdentity identity, CountDownLatch ready) {
         try {
-            ProjectLoader loader = ProjectLoader.Companion.build(builder -> {
-                builder.setEnvironmentKind(EnvironmentKind.MPS);
-                // Writes MPS's log to idea.log instead of to the console.
-                builder.setVerbose(false);
-                var environmentConfig = builder.getEnvironmentConfigBuilder();
-                environmentConfig.addPluginsRecursivelyFrom(Path.of(identity.mpsHome(), "plugins"));
-                for (String root : identity.artifactRoots()) environmentConfig.addPluginsRecursivelyFrom(Path.of(root));
-                identity.pathVariables().forEach((name, value) ->
-                        environmentConfig.getMacros().add(new Macro(name, value)));
-                return Unit.INSTANCE;
-            });
+            ProjectLoader loader = WorkerEnvironment.forMakeWorker(identity);
             loader.execute(env -> {
                 environment = env;
                 ready.countDown();

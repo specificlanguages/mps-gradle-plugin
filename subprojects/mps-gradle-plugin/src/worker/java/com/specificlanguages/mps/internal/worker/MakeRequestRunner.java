@@ -51,6 +51,7 @@ import org.jetbrains.mps.openapi.persistence.PersistenceFacade;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,22 +70,21 @@ final class MakeRequestRunner {
 
     private final Environment env;
     private final MakeRequest request;
-    private final List<String> descriptorFiles;
     private final List<String> errors = new ArrayList<>();
 
     MakeRequestRunner(Environment env, MakeRequest request) {
         this.env = env;
         this.request = request;
-        this.descriptorFiles = request.descriptors();
     }
 
     MakeResult run() {
-        String duplicate = findAlreadyLoadedModule();
+        Collection<ModulesMiner.ModuleHandle> handles = collectModuleHandles();
+        String duplicate = findAlreadyLoadedModule(handles);
         if (duplicate != null) {
             errors.add(duplicate);
             return new MakeResult(errors);
         }
-        Project project = env.createProject(new ModuleFilesStrategy(descriptorFiles));
+        Project project = env.createProject(new ModuleHandlesStrategy(handles));
         try {
             make(project);
         } finally {
@@ -94,22 +94,33 @@ final class MakeRequestRunner {
         return new MakeResult(errors);
     }
 
+    private Collection<ModulesMiner.ModuleHandle> collectModuleHandles() {
+        IFileSystem fs = component(env, VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
+        ModulesMiner miner = new ModulesMiner(env.getPlatform());
+        for (String file : request.descriptors()) miner.collectModules(fs.getFile(file));
+        return miner.getCollectedModules();
+    }
+
     private void make(Project project) {
         ModelAccessHelper modelAccess = new ModelAccessHelper(project.getModelAccess());
-        List<SModule> modules = modelAccess.runReadAction(() -> modulesToMake(project));
+        List<SModule> modules = modelAccess.runReadAction(() -> {
+            List<SModule> loaded = modulesToMake(project);
+            if (!errors.isEmpty()) return List.of();
+            checkExternalModules(project);
+            if (!errors.isEmpty()) return List.of();
+            String missingRuntime = findLanguageWithoutRuntime(loaded);
+            if (missingRuntime != null) {
+                errors.add(missingRuntime);
+                return List.of();
+            }
+            String missingDevKitOrPlan = findMissingDevKitOrGenPlan(loaded);
+            if (missingDevKitOrPlan != null) {
+                errors.add(missingDevKitOrPlan);
+                return List.of();
+            }
+            return loaded;
+        });
         if (!errors.isEmpty()) return;
-        modelAccess.runReadAction(() -> checkExternalModules(project));
-        if (!errors.isEmpty()) return;
-        String missingRuntime = modelAccess.runReadAction(() -> findLanguageWithoutRuntime(modules));
-        if (missingRuntime != null) {
-            errors.add(missingRuntime);
-            return;
-        }
-        String missingDevKitOrPlan = modelAccess.runReadAction(() -> findMissingDevKitOrGenPlan(modules));
-        if (missingDevKitOrPlan != null) {
-            errors.add(missingDevKitOrPlan);
-            return;
-        }
 
         applyGeneratorOptions();
         MakeSession session = new MakeSession(project, this::handle, true);
@@ -153,13 +164,10 @@ final class MakeRequestRunner {
      * Finds a module to load whose ID is already registered, from an IDEA plugin of MPS or of an artifact root. MPS
      * would keep the registered module and ignore the one to load.
      */
-    private @Nullable String findAlreadyLoadedModule() {
-        IFileSystem fs = component(env, VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
-        ModulesMiner miner = new ModulesMiner(env.getPlatform());
-        for (String file : descriptorFiles) miner.collectModules(fs.getFile(file));
+    private @Nullable String findAlreadyLoadedModule(Collection<ModulesMiner.ModuleHandle> handles) {
         MPSModuleRepository repository = component(env, MPSModuleRepository.class);
         return new ModelAccessHelper(repository.getModelAccess()).runReadAction(() -> {
-            for (ModulesMiner.ModuleHandle handle : miner.getCollectedModules()) {
+            for (ModulesMiner.ModuleHandle handle : handles) {
                 var descriptor = handle.getDescriptor();
                 if (descriptor == null) continue;
                 SModule existing = repository.getModule(descriptor.getId());
@@ -371,14 +379,11 @@ final class MakeRequestRunner {
         return component;
     }
 
-    /** A project made of the modules with the given descriptor files. */
-    private record ModuleFilesStrategy(List<String> descriptorFiles) implements ProjectStrategy {
+    /** An MPS project made of the modules mined from the request's descriptor files. */
+    private record ModuleHandlesStrategy(Collection<ModulesMiner.ModuleHandle> handles) implements ProjectStrategy {
         @Override
         public Project create(Environment env) {
-            IFileSystem fs = component(env, VFSManager.class).getFileSystem(VFSManager.JAVA_IO_FILE_FS);
-            ModulesMiner miner = new ModulesMiner(env.getPlatform());
-            for (String file : descriptorFiles) miner.collectModules(fs.getFile(file));
-            return new ProjectModulesFiller(env.createEmptyProject(), miner.getCollectedModules()).load();
+            return new ProjectModulesFiller(env.createEmptyProject(), handles).load();
         }
 
         @Override

@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What MPS in a make worker is started with. MPS takes these only when it starts, so a worker process makes modules for
- * one identity only.
+ * What MPS in a worker process (make worker or module-deps worker) is started with. MPS takes these only when it
+ * starts, so a worker process handles requests for one identity only.
  *
  * @param mpsHome the MPS home directory
- * @param artifactRoots directories that are searched recursively for IDEA plugins to load
+ * @param artifactRoots directories searched recursively for packaged modules and IDEA plugins to load
  * @param pathVariables path variables, by name
  */
 public record WorkerIdentity(String mpsHome, List<String> artifactRoots, Map<String, String> pathVariables)
