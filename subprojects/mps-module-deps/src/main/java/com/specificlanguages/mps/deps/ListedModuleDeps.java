@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.deps;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * An unresolved module listed in an MPS build project, with its portable descriptor {@link PathSpec}.
@@ -15,10 +14,6 @@ import java.util.Objects;
 public record ListedModuleDeps(
         ModuleId id, String name, ListedModuleKind kind, PathSpec descriptor, List<ModuleId> generators) {
     public ListedModuleDeps {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(kind, "kind");
-        Objects.requireNonNull(descriptor, "descriptor");
-        generators = ModuleDeps.sortedIds(generators);
+        generators = DepsCollections.sortedDistinct(generators);
     }
 }

@@ -23,7 +23,6 @@ import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.LANG_BUILD_MPS;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.LANG_BUILD_MPS_TESTS;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.child;
-import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.children;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.concept;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.firstChild;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.isStandardPathConcept;
@@ -62,8 +61,6 @@ final class BuildProjectDetailsExtractor {
             concept(LANG_BUILD, 4903714810883702019L, "jetbrains.mps.build.structure.BuildTextStringPart");
     private static final SProperty BUILD_TEXT_STRING_PART_TEXT =
             prop(LANG_BUILD, 4903714810883702019L, 4903714810883755350L, "text");
-    private static final SConcept BUILD_VAR_REF_STRING_PART =
-            concept(LANG_BUILD, 4903714810883702017L, "jetbrains.mps.build.structure.BuildVarRefStringPart");
 
     private static final SConcept BUILD_INPUT_FILES =
             concept(LANG_BUILD, 5248329904287794596L, "jetbrains.mps.build.structure.BuildInputFiles");
@@ -392,15 +389,9 @@ final class BuildProjectDetailsExtractor {
         }
         SAbstractConcept initConcept = initialValue.getConcept();
         if (BUILD_VARIABLE_MACRO_INIT_WITH_FILE_CONTENT.equals(initConcept)) {
-            SNode fileName = firstChild(initialValue, BUILD_VARIABLE_MACRO_INIT_WITH_FILE_CONTENT_FILE_NAME);
-            if (fileName != null) {
-                addPathAsSingleFile(fileName);
-            }
+            addPathAsSingleFile(firstChild(initialValue, BUILD_VARIABLE_MACRO_INIT_WITH_FILE_CONTENT_FILE_NAME));
         } else if (BUILD_VARIABLE_MACRO_INIT_WITH_VALUE_FROM_FILE.equals(initConcept)) {
-            SNode fileName = firstChild(initialValue, BUILD_VARIABLE_MACRO_INIT_WITH_VALUE_FROM_FILE_FILE_NAME);
-            if (fileName != null) {
-                addPathAsSingleFile(fileName);
-            }
+            addPathAsSingleFile(firstChild(initialValue, BUILD_VARIABLE_MACRO_INIT_WITH_VALUE_FROM_FILE_FILE_NAME));
         } else if (!BUILD_VARIABLE_MACRO_NO_FILE_INITS.contains(initConcept)) {
             recordUnknownConcept(initialValue);
         }
@@ -409,10 +400,7 @@ final class BuildProjectDetailsExtractor {
     void readNonModulePart(SNode part) {
         SAbstractConcept concept = part.getConcept();
         if (BUILD_MPS_IDEA_PLUGIN.equals(concept)) {
-            SNode pluginXml = firstChild(part, BUILD_MPS_IDEA_PLUGIN_PLUGIN_XML);
-            if (pluginXml != null) {
-                addPathAsSingleFile(pluginXml);
-            }
+            addPathAsSingleFile(firstChild(part, BUILD_MPS_IDEA_PLUGIN_PLUGIN_XML));
         } else if (BUILD_SOURCE_JAVA_MODULE.equals(concept)) {
             readJavaModule(part);
         } else if (BUILD_SOURCE_JAVA_LIBRARY.equals(concept)) {
@@ -427,7 +415,7 @@ final class BuildProjectDetailsExtractor {
     }
 
     void readModuleContents(SNode module, boolean useMakeTask) {
-        for (SNode source : children(module, BUILD_MPS_MODULE_SOURCES)) {
+        for (SNode source : module.getChildren(BUILD_MPS_MODULE_SOURCES)) {
             SAbstractConcept concept = source.getConcept();
             if (BUILD_MPS_MODULE_RESOURCES.equals(concept)) {
                 readInputResourceSetChild(firstChild(source, BUILD_MPS_MODULE_RESOURCES_FILES));
@@ -438,35 +426,29 @@ final class BuildProjectDetailsExtractor {
             } else if (BUILD_MPS_MODULE_DOC.equals(concept)) {
                 readInputResourceSetChild(firstChild(source, BUILD_MPS_MODULE_DOC_FILES));
             } else if (BUILD_MPS_MODULE_MODEL_ROOT.equals(concept)) {
-                for (SNode location : children(source, BUILD_MPS_MODULE_MODEL_ROOT_LOCATION)) {
+                for (SNode location : source.getChildren(BUILD_MPS_MODULE_MODEL_ROOT_LOCATION)) {
                     readInputResourceSetChild(location);
                 }
             } else {
                 recordUnknownConcept(source);
             }
         }
-        for (SNode dep : children(module, BUILD_MPS_MODULE_DEPENDENCIES)) {
+        for (SNode dep : module.getChildren(BUILD_MPS_MODULE_DEPENDENCIES)) {
             readModuleDependency(dep);
         }
         if (useMakeTask) {
-            SNode output = firstChild(module, BUILD_MPS_MODULE_OUTPUT);
-            if (output != null) {
-                addPathAsFileset(output, List.of(), List.of());
-            }
+            addPathAsFileset(firstChild(module, BUILD_MPS_MODULE_OUTPUT));
         }
     }
 
     void readLayoutNode(SNode node) {
         SAbstractConcept concept = node.getConcept();
         if (BUILD_LAYOUT_CONTAINERS.contains(concept)) {
-            for (SNode childNode : children(node, BUILD_LAYOUT_CONTAINER_CHILDREN)) {
+            for (SNode childNode : node.getChildren(BUILD_LAYOUT_CONTAINER_CHILDREN)) {
                 readLayoutNode(childNode);
             }
         } else if (BUILD_LAYOUT_FILE.equals(concept)) {
-            SNode path = firstChild(node, BUILD_LAYOUT_FILE_PATH);
-            if (path != null) {
-                addPathAsSingleFile(path);
-            }
+            addPathAsSingleFile(firstChild(node, BUILD_LAYOUT_FILE_PATH));
         } else if (BUILD_LAYOUT_FILES.equals(concept)) {
             addFileset(node, BUILD_LAYOUT_FILES_PATH, BUILD_LAYOUT_FILES_PARAMETERS, false);
         } else if (BUILD_LAYOUT_COPY.equals(concept) || BUILD_LAYOUT_CUSTOM_COPY.equals(concept)) {
@@ -505,10 +487,7 @@ final class BuildProjectDetailsExtractor {
             }
         } else if (BUILD_MPS_MODULE_DEPENDENCY_JAR.equals(concept)) {
             if (firstChild(dep, BUILD_MPS_MODULE_DEPENDENCY_JAR_CUSTOM_LOCATION) == null) {
-                SNode path = firstChild(dep, BUILD_MPS_MODULE_DEPENDENCY_JAR_PATH);
-                if (path != null) {
-                    addPathAsSingleFile(path);
-                }
+                addPathAsSingleFile(firstChild(dep, BUILD_MPS_MODULE_DEPENDENCY_JAR_PATH));
             }
         } else if (!BUILD_MPS_NO_FILE_MODULE_DEPS.contains(concept)) {
             recordUnknownConcept(dep);
@@ -516,7 +495,7 @@ final class BuildProjectDetailsExtractor {
     }
 
     private void readJavaModule(SNode javaModule) {
-        for (SNode source : children(javaModule, BUILD_SOURCE_JAVA_MODULE_SOURCES)) {
+        for (SNode source : javaModule.getChildren(BUILD_SOURCE_JAVA_MODULE_SOURCES)) {
             SAbstractConcept concept = source.getConcept();
             if (BUILD_SOURCE_JAVA_CONTENT_ROOT.equals(concept)) {
                 readJavaContentRoot(source);
@@ -528,7 +507,7 @@ final class BuildProjectDetailsExtractor {
                 recordUnknownConcept(source);
             }
         }
-        for (SNode dep : children(javaModule, BUILD_SOURCE_JAVA_MODULE_DEPENDENCIES)) {
+        for (SNode dep : javaModule.getChildren(BUILD_SOURCE_JAVA_MODULE_DEPENDENCIES)) {
             SAbstractConcept concept = dep.getConcept();
             if (BUILD_SOURCE_JAVA_DEPENDENCY_JAR.equals(concept)) {
                 SNode jar = firstChild(dep, BUILD_SOURCE_JAVA_DEPENDENCY_JAR_JAR);
@@ -547,14 +526,11 @@ final class BuildProjectDetailsExtractor {
         if (baseSpec == null) {
             return;
         }
-        List<SNode> folders = children(contentRoot, BUILD_SOURCE_JAVA_CONTENT_ROOT_FOLDERS);
-        if (folders.isEmpty()) {
-            buildInputs.add(new BuildInputDeps.Fileset(baseSpec, List.of(), List.of()));
-            return;
-        }
+        boolean hasFolders = false;
         List<String> includedFolders = new ArrayList<>();
         List<String> excludedFolders = new ArrayList<>();
-        for (SNode folder : folders) {
+        for (SNode folder : contentRoot.getChildren(BUILD_SOURCE_JAVA_CONTENT_ROOT_FOLDERS)) {
+            hasFolders = true;
             if (!BUILD_SOURCE_JAVA_CONTENT_FOLDER.equals(folder.getConcept())) {
                 recordUnknownConcept(folder);
                 continue;
@@ -569,6 +545,10 @@ final class BuildProjectDetailsExtractor {
             } else {
                 includedFolders.add(rel);
             }
+        }
+        if (!hasFolders) {
+            buildInputs.add(new BuildInputDeps.Fileset(baseSpec, List.of(), List.of()));
+            return;
         }
         for (String rel : includedFolders) {
             List<String> excludes = excludesWithin(rel, excludedFolders);
@@ -603,7 +583,7 @@ final class BuildProjectDetailsExtractor {
     }
 
     private void readJavaLibrary(SNode javaLibrary) {
-        for (SNode element : children(javaLibrary, BUILD_SOURCE_JAVA_LIBRARY_ELEMENTS)) {
+        for (SNode element : javaLibrary.getChildren(BUILD_SOURCE_JAVA_LIBRARY_ELEMENTS)) {
             if (BUILD_SOURCE_JAVA_LIBRARY_CP.equals(element.getConcept())) {
                 SNode cp = firstChild(element, BUILD_SOURCE_JAVA_LIBRARY_CP_CLASSPATH);
                 if (cp != null) {
@@ -619,18 +599,12 @@ final class BuildProjectDetailsExtractor {
         SAbstractConcept concept = cp.getConcept();
         if (BUILD_SOURCE_JAVA_JAR.equals(concept)) {
             if (firstChild(cp, BUILD_SOURCE_JAVA_JAR_CUSTOM_LOCATION) == null) {
-                SNode path = firstChild(cp, BUILD_SOURCE_JAVA_JAR_PATH);
-                if (path != null) {
-                    addPathAsSingleFile(path);
-                }
+                addPathAsSingleFile(firstChild(cp, BUILD_SOURCE_JAVA_JAR_PATH));
             }
         } else if (BUILD_SOURCE_JAVA_JARS.equals(concept)) {
             readInputResourceSetChild(firstChild(cp, BUILD_SOURCE_JAVA_JARS_JARS));
         } else if (BUILD_SOURCE_JAVA_CLASS_FOLDER.equals(concept)) {
-            SNode dir = firstChild(cp, BUILD_SOURCE_JAVA_CLASS_FOLDER_DIR);
-            if (dir != null) {
-                addPathAsFileset(dir, List.of(), List.of());
-            }
+            addPathAsFileset(firstChild(cp, BUILD_SOURCE_JAVA_CLASS_FOLDER_DIR));
         } else if (BUILD_SOURCE_JAVA_FILES.equals(concept)) {
             readInputResourceSetChild(firstChild(cp, BUILD_SOURCE_JAVA_FILES_RESSET));
         } else if (!BUILD_SOURCE_JAVA_EXTERNAL_CP.contains(concept)) {
@@ -648,13 +622,10 @@ final class BuildProjectDetailsExtractor {
     }
 
     private void readTips(SNode tips) {
-        for (SNode imp : children(tips, BUILD_MPS_TIPS_IMPORTS)) {
+        for (SNode imp : tips.getChildren(BUILD_MPS_TIPS_IMPORTS)) {
             SAbstractConcept concept = imp.getConcept();
             if (BUILD_MPS_TIPS_DIR.equals(concept)) {
-                SNode path = firstChild(imp, BUILD_MPS_TIPS_DIR_PATH);
-                if (path != null) {
-                    addPathAsFileset(path, List.of(), List.of());
-                }
+                addPathAsFileset(firstChild(imp, BUILD_MPS_TIPS_DIR_PATH));
             } else if (!BUILD_MPS_TIPS_MPS.equals(concept) && !BUILD_MPS_TIPS_SOLUTION.equals(concept)) {
                 recordUnknownConcept(imp);
             }
@@ -684,17 +655,13 @@ final class BuildProjectDetailsExtractor {
 
     private static OpenTestReportMode readOpenTestReportMode(SNode buildString) {
         StringBuilder text = new StringBuilder();
-        for (SNode part : children(buildString, BUILD_STRING_PARTS)) {
-            SAbstractConcept concept = part.getConcept();
-            if (BUILD_VAR_REF_STRING_PART.equals(concept)) {
+        for (SNode part : buildString.getChildren(BUILD_STRING_PARTS)) {
+            if (!BUILD_TEXT_STRING_PART.equals(part.getConcept())) {
                 return OpenTestReportMode.DYNAMIC;
-            } else if (BUILD_TEXT_STRING_PART.equals(concept)) {
-                String value = property(part, BUILD_TEXT_STRING_PART_TEXT);
-                if (value != null) {
-                    text.append(value);
-                }
-            } else {
-                return OpenTestReportMode.DYNAMIC;
+            }
+            String value = property(part, BUILD_TEXT_STRING_PART_TEXT);
+            if (value != null) {
+                text.append(value);
             }
         }
         String literal = text.toString().trim();
@@ -712,10 +679,7 @@ final class BuildProjectDetailsExtractor {
         if (BUILD_INPUT_FILES.equals(concept)) {
             addFileset(resourceSet, BUILD_INPUT_FILES_DIR, BUILD_INPUT_FILES_SELECTORS, true);
         } else if (BUILD_INPUT_SINGLE_FOLDER.equals(concept)) {
-            SNode path = firstChild(resourceSet, BUILD_INPUT_SINGLE_FOLDER_PATH);
-            if (path != null) {
-                addPathAsFileset(path, List.of(), List.of());
-            }
+            addPathAsFileset(firstChild(resourceSet, BUILD_INPUT_SINGLE_FOLDER_PATH));
         } else if (BUILD_INPUT_FOLDERS.equals(concept)) {
             addFileset(resourceSet, BUILD_INPUT_FOLDERS_DIR, BUILD_INPUT_FOLDERS_SELECTORS, true);
         } else if (!tryReadInputSingleFile(resourceSet)) {
@@ -727,7 +691,7 @@ final class BuildProjectDetailsExtractor {
             SNode node, SContainmentLink dirLink, SContainmentLink selectorsLink, boolean recordUnknownSelectors) {
         SNode dir = firstChild(node, dirLink);
         if (dir != null) {
-            Selectors selectors = readSelectors(children(node, selectorsLink), recordUnknownSelectors);
+            Selectors selectors = readSelectors(node.getChildren(selectorsLink), recordUnknownSelectors);
             addPathAsFileset(dir, selectors.includes(), selectors.excludes());
         }
     }
@@ -735,10 +699,7 @@ final class BuildProjectDetailsExtractor {
     private boolean tryReadInputSingleFile(SNode node) {
         SAbstractConcept concept = node.getConcept();
         if (BUILD_INPUT_SINGLE_FILE.equals(concept)) {
-            SNode path = firstChild(node, BUILD_INPUT_SINGLE_FILE_PATH);
-            if (path != null) {
-                addPathAsSingleFile(path);
-            }
+            addPathAsSingleFile(firstChild(node, BUILD_INPUT_SINGLE_FILE_PATH));
             return true;
         }
         if (BUILD_INPUT_SINGLE_FILE_ABSOLUTE_PATH.equals(concept)) {
@@ -751,8 +712,16 @@ final class BuildProjectDetailsExtractor {
         return false;
     }
 
-    void addPathAsSingleFile(SNode pathNode) {
-        addPath(pathNode, null);
+    void addPathAsSingleFile(@Nullable SNode pathNode) {
+        if (pathNode != null) {
+            addPath(pathNode, null);
+        }
+    }
+
+    private void addPathAsFileset(@Nullable SNode pathNode) {
+        if (pathNode != null) {
+            addPathAsFileset(pathNode, List.of(), List.of());
+        }
     }
 
     private void addPathAsFileset(SNode pathNode, List<String> includes, List<String> excludes) {
@@ -796,7 +765,7 @@ final class BuildProjectDetailsExtractor {
 
     private record Selectors(List<String> includes, List<String> excludes) {}
 
-    private Selectors readSelectors(List<SNode> nodes, boolean recordUnknown) {
+    private Selectors readSelectors(Iterable<? extends SNode> nodes, boolean recordUnknown) {
         List<String> includes = new ArrayList<>();
         List<String> excludes = new ArrayList<>();
         for (SNode node : nodes) {

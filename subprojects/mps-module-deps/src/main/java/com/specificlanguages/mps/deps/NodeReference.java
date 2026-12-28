@@ -1,7 +1,5 @@
 package com.specificlanguages.mps.deps;
 
-import java.util.Objects;
-
 /**
  * A reference to a node of an MPS model, identified by the model ID and node ID.
  *
@@ -9,14 +7,8 @@ import java.util.Objects;
  * @param nodeId the ID of the target node within the model
  */
 public record NodeReference(String modelId, String nodeId) implements Comparable<NodeReference> {
-    public NodeReference {
-        Objects.requireNonNull(modelId, "modelId");
-        Objects.requireNonNull(nodeId, "nodeId");
-    }
-
     /** Parses a reference serialized as {@code modelId/nodeId}. */
     public static NodeReference parse(String value) {
-        Objects.requireNonNull(value, "value");
         int slash = value.lastIndexOf('/');
         if (slash <= 0 || slash == value.length() - 1) {
             throw new ModuleDepsFormatException("Invalid node reference '" + value + "': expected '<modelId>/<nodeId>'");

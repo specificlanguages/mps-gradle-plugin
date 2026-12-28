@@ -2,19 +2,27 @@ package com.specificlanguages.mps.deps;
 
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.Objects;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A portable path recorded in a {@code .deps.json} file: either relative to a base directory (the module directory or
- * build solution directory), or anchored at a named path variable / folder macro.
+ * build solution directory), or anchored at a named path variable or build project macro.
  */
 public sealed interface PathSpec extends Comparable<PathSpec> {
+    /**
+     * Resolves this path against {@code baseDirectory} using {@code macroLookup}. Returns {@code null} if this path
+     * uses a macro for which {@code macroLookup} returns {@code null}.
+     */
+    @Nullable Path resolveOrNull(Path baseDirectory, Function<String, @Nullable Path> macroLookup);
+
     /**
      * Resolves this path against {@code baseDirectory} using {@code pathVariables}. Returns {@code null} if this path
      * uses a macro not present in {@code pathVariables}.
      */
-    @Nullable Path resolveOrNull(Path baseDirectory, Map<String, Path> pathVariables);
+    default @Nullable Path resolveOrNull(Path baseDirectory, Map<String, Path> pathVariables) {
+        return resolveOrNull(baseDirectory, pathVariables::get);
+    }
 
     /** Returns a new {@link PathSpec} obtained by resolving {@code subpath} against this path. */
     PathSpec resolve(String subpath);
@@ -22,18 +30,16 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
     /** A path relative to the owning base directory (using {@code /} separators). */
     record Relative(String path) implements PathSpec {
         public Relative {
-            Objects.requireNonNull(path, "path");
             path = normalizeSeparators(path);
         }
 
         @Override
-        public Path resolveOrNull(Path baseDirectory, Map<String, Path> pathVariables) {
+        public Path resolveOrNull(Path baseDirectory, Function<String, @Nullable Path> macroLookup) {
             return path.isEmpty() ? baseDirectory.normalize() : baseDirectory.resolve(path).normalize();
         }
 
         @Override
         public PathSpec resolve(String subpath) {
-            Objects.requireNonNull(subpath, "subpath");
             return subpath.isEmpty() ? this : new Relative(joinNormalized(path, subpath));
         }
 
@@ -46,11 +52,9 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
         }
     }
 
-    /** A path anchored at a named path variable / folder macro. */
+    /** A path anchored at a named path variable or build project macro. */
     record MacroRelative(String macro, String path) implements PathSpec {
         public MacroRelative {
-            Objects.requireNonNull(macro, "macro");
-            Objects.requireNonNull(path, "path");
             if (macro.isBlank()) {
                 throw new IllegalArgumentException("Macro name must not be blank");
             }
@@ -58,8 +62,8 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
         }
 
         @Override
-        public @Nullable Path resolveOrNull(Path baseDirectory, Map<String, Path> pathVariables) {
-            Path root = pathVariables.get(macro);
+        public @Nullable Path resolveOrNull(Path baseDirectory, Function<String, @Nullable Path> macroLookup) {
+            Path root = macroLookup.apply(macro);
             if (root == null) {
                 return null;
             }
@@ -68,7 +72,6 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
 
         @Override
         public PathSpec resolve(String subpath) {
-            Objects.requireNonNull(subpath, "subpath");
             return subpath.isEmpty() ? this : new MacroRelative(macro, joinNormalized(path, subpath));
         }
 
@@ -83,7 +86,7 @@ public sealed interface PathSpec extends Comparable<PathSpec> {
     }
 
     /** Normalizes {@code path} to forward-slash separators, mapping {@code "."} to {@code ""}. */
-    public static String normalizeRelative(Path path) {
+    static String normalizeRelative(Path path) {
         String normalized = normalizeSeparators(path.normalize().toString());
         return ".".equals(normalized) ? "" : normalized;
     }

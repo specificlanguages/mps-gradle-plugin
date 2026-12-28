@@ -64,6 +64,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 
 /**
  * Extracts {@code <descriptor>.deps.json} files for MPS project modules using MPS's own OpenAPI and core APIs.
@@ -73,7 +74,7 @@ import java.util.TreeMap;
  * model root factories are bypassed so both worlds produce byte-identical output.
  */
 public final class MpsModuleDepsExtractor {
-    private static final String GENPLAN_LANGUAGE_ID = "7ab1a6fa-0a11-4b95-9e48-75f363d6cb00";
+    private static final UUID GENPLAN_LANGUAGE_ID = UUID.fromString("7ab1a6fa-0a11-4b95-9e48-75f363d6cb00");
 
     private MpsModuleDepsExtractor() {}
 
@@ -97,8 +98,6 @@ public final class MpsModuleDepsExtractor {
             @Nullable Path projectDir,
             Map<String, Path> pathVariables,
             @Nullable Path mpsHome) {
-        Objects.requireNonNull(project, "project");
-        Objects.requireNonNull(pathVariables, "pathVariables");
         ModelAccessHelper modelAccess = new ModelAccessHelper(project.getModelAccess());
         return modelAccess.runReadAction(() -> extractModules(
                 project.getProjectModulesWithGenerators(),
@@ -307,8 +306,7 @@ public final class MpsModuleDepsExtractor {
             Set<SModelReference> visited,
             Deque<SModel> pending,
             Set<ModuleId> planModules) {
-        boolean isGenPlanNode = GENPLAN_LANGUAGE_ID.equals(
-                MetaIdHelper.getLanguage(node.getConcept().getLanguage()).getIdValue().toString());
+        boolean isGenPlanNode = isGenPlanNode(node);
         for (SReference ref : node.getReferences()) {
             SModelReference targetRef = ref.getTargetSModelReference();
             if (targetRef == null || !visited.add(targetRef)) {
@@ -339,12 +337,16 @@ public final class MpsModuleDepsExtractor {
 
     private static boolean containsGenPlanNodes(SModel model) {
         for (SNode root : model.getRootNodes()) {
-            if (GENPLAN_LANGUAGE_ID.equals(
-                    MetaIdHelper.getLanguage(root.getConcept().getLanguage()).getIdValue().toString())) {
+            if (isGenPlanNode(root)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isGenPlanNode(SNode node) {
+        return GENPLAN_LANGUAGE_ID.equals(
+                MetaIdHelper.getLanguage(node.getConcept().getLanguage()).getIdValue());
     }
 
     private record ModelImports(
@@ -384,6 +386,7 @@ public final class MpsModuleDepsExtractor {
         return switch (scope) {
             case DEFAULT -> ModuleDeps.SCOPE_DEFAULT;
             case DESIGN -> ModuleDeps.SCOPE_DESIGN;
+            case EXTENDS -> ModuleDeps.SCOPE_EXTEND;
             case GENERATES_INTO -> ModuleDeps.SCOPE_GENERATE_INTO;
             default -> scope.identify();
         };
@@ -394,7 +397,7 @@ public final class MpsModuleDepsExtractor {
         List<PathSpec> result = new ArrayList<>();
         for (ModelRootDescriptor root : descriptor.getModelRootDescriptors()) {
             for (String rawRoot : modelRootRawPaths(root)) {
-                PathSpec spec = shrinker.toPathSpec(rawRoot, true);
+                PathSpec spec = shrinker.toPathSpec(rawRoot);
                 if (spec != null) {
                     result.add(spec);
                 }
@@ -406,7 +409,7 @@ public final class MpsModuleDepsExtractor {
                 if (libPath == null || libPath.isEmpty()) {
                     continue;
                 }
-                PathSpec spec = shrinker.toPathSpec(libPath, true);
+                PathSpec spec = shrinker.toPathSpec(libPath);
                 if (spec != null) {
                     result.add(spec);
                 }
@@ -532,7 +535,7 @@ public final class MpsModuleDepsExtractor {
             @Nullable Path mpsHome,
             @Nullable Path projectDir) {
 
-        @Nullable PathSpec toPathSpec(String rawPath, boolean omitMpsHome) {
+        @Nullable PathSpec toPathSpec(String rawPath) {
             String normalized = rawPath.replace('\\', '/');
             if (normalized.startsWith("${")) {
                 int close = normalized.indexOf('}');
@@ -548,14 +551,14 @@ public final class MpsModuleDepsExtractor {
                     Path base = resolveVariableBase(variable);
                     if (base != null) {
                         Path resolved = rest.isEmpty() ? base : base.resolve(rest);
-                        return shrink(resolved, omitMpsHome);
+                        return shrink(resolved, true);
                     }
                     return new PathSpec.MacroRelative(variable, rest);
                 }
             }
             Path path = Path.of(normalized);
             Path resolved = path.isAbsolute() ? path : moduleDirectory.resolve(path);
-            return shrink(resolved, omitMpsHome);
+            return shrink(resolved, true);
         }
 
         private @Nullable Path resolveVariableBase(String variable) {
@@ -574,18 +577,16 @@ public final class MpsModuleDepsExtractor {
                 return null;
             }
             if (target.startsWith(moduleDirectory)) {
-                String rel = moduleDirectory.relativize(target).toString().replace('\\', '/');
-                return new PathSpec.Relative(rel);
+                return new PathSpec.Relative(moduleDirectory.relativize(target).toString());
             }
             for (Map.Entry<String, Path> variable : sortedPathVariables) {
                 if (target.startsWith(variable.getValue())) {
-                    String rel = variable.getValue().relativize(target).toString().replace('\\', '/');
-                    return new PathSpec.MacroRelative(variable.getKey(), rel);
+                    return new PathSpec.MacroRelative(
+                            variable.getKey(), variable.getValue().relativize(target).toString());
                 }
             }
             if (Objects.equals(moduleDirectory.getRoot(), target.getRoot())) {
-                String rel = moduleDirectory.relativize(target).toString().replace('\\', '/');
-                return new PathSpec.Relative(rel);
+                return new PathSpec.Relative(moduleDirectory.relativize(target).toString());
             }
             return null;
         }
@@ -609,14 +610,8 @@ public final class MpsModuleDepsExtractor {
 
     private static Path normalizePath(Path path) {
         Path abs = path.toAbsolutePath().normalize();
-        if (Files.exists(abs)) {
-            try {
-                return abs.toRealPath();
-            } catch (IOException ignored) {
-                return abs;
-            }
-        }
-        // Resolve symlinks on the nearest existing ancestor (important on macOS where /var -> /private/var).
+        // Resolve symlinks on the path itself or its nearest existing ancestor (important on macOS where /var ->
+        // /private/var).
         Path cur = abs;
         List<Path> tail = new ArrayList<>();
         while (cur != null && !Files.exists(cur)) {

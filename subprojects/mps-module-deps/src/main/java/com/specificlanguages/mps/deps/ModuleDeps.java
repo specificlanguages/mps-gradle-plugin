@@ -1,11 +1,9 @@
 package com.specificlanguages.mps.deps;
 
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,33 +33,6 @@ public sealed interface ModuleDeps permits ModelModuleDeps, DevKitDeps {
 
     /** Returns {@code "solution"}, {@code "language"}, {@code "generator"}, or {@code "devkit"}. */
     String kind();
-
-    /** Canonical helper to sort and deduplicate module ID lists. */
-    static List<ModuleId> sortedIds(List<ModuleId> ids) {
-        return Objects.requireNonNull(ids, "ids").stream().distinct().sorted().toList();
-    }
-
-    /** Canonical helper to sort and deduplicate path specs. */
-    static List<PathSpec> sortedPaths(List<PathSpec> paths) {
-        return Objects.requireNonNull(paths, "paths").stream().distinct().sorted().toList();
-    }
-
-    /** Canonical helper to normalize scope-to-dependencies maps (sorted keys, sorted distinct values, no empty lists). */
-    static Map<String, List<ModuleId>> copyDependencies(Map<String, List<ModuleId>> dependencies) {
-        Objects.requireNonNull(dependencies, "dependencies");
-        Map<String, List<ModuleId>> copy = new TreeMap<>();
-        for (Map.Entry<String, List<ModuleId>> entry : dependencies.entrySet()) {
-            String scope = Objects.requireNonNull(entry.getKey(), "dependency scope");
-            if (scope.isBlank()) {
-                throw new IllegalArgumentException("Dependency scope must not be blank");
-            }
-            List<ModuleId> ids = sortedIds(entry.getValue());
-            if (!ids.isEmpty()) {
-                copy.put(scope, ids);
-            }
-        }
-        return Collections.unmodifiableMap(copy);
-    }
 
     /** Resolves a list of portable {@link PathSpec}s against {@code moduleDirectory} and {@code pathVariables}. */
     static List<Path> resolvePaths(List<PathSpec> specs, Path moduleDirectory, Map<String, Path> pathVariables) {

@@ -1,7 +1,5 @@
 package com.specificlanguages.mps.deps;
 
-import java.util.Objects;
-
 /**
  * Portable test-report specification extracted from a {@code BuildAspect_MpsTestModules} aspect of an MPS build
  * project.
@@ -36,11 +34,6 @@ public record BuildTestReportDeps(PathSpec reportsDir, OpenTestReportMode openTe
             }
             throw new ModuleDepsFormatException("Unknown openTestReport mode '" + value + "'");
         }
-    }
-
-    public BuildTestReportDeps {
-        Objects.requireNonNull(reportsDir, "reportsDir");
-        Objects.requireNonNull(openTestReport, "openTestReport");
     }
 
     @Override

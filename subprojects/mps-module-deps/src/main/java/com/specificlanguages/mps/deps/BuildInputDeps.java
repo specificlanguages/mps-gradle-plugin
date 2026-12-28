@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.deps;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * A portable build-input entry recorded in a {@link BuildProjectDeps}: either a single file or a directory fileset with
@@ -10,10 +9,6 @@ import java.util.Objects;
 public sealed interface BuildInputDeps extends Comparable<BuildInputDeps> {
     /** A single input file at {@code path}. */
     record SingleFile(PathSpec path) implements BuildInputDeps {
-        public SingleFile {
-            Objects.requireNonNull(path, "path");
-        }
-
         @Override
         public int compareTo(BuildInputDeps other) {
             if (other instanceof SingleFile s) {
@@ -26,15 +21,8 @@ public sealed interface BuildInputDeps extends Comparable<BuildInputDeps> {
     /** A directory fileset rooted at {@code directory} with optional Ant-style {@code includes} and {@code excludes}. */
     record Fileset(PathSpec directory, List<String> includes, List<String> excludes) implements BuildInputDeps {
         public Fileset {
-            Objects.requireNonNull(directory, "directory");
-            includes = Objects.requireNonNull(includes, "includes").stream()
-                    .distinct()
-                    .sorted()
-                    .toList();
-            excludes = Objects.requireNonNull(excludes, "excludes").stream()
-                    .distinct()
-                    .sorted()
-                    .toList();
+            includes = DepsCollections.sortedDistinct(includes);
+            excludes = DepsCollections.sortedDistinct(excludes);
         }
 
         @Override

@@ -2,7 +2,6 @@ package com.specificlanguages.mps.deps;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** Direct dependency and metadata facts for an MPS language ({@code .mpl}). */
@@ -22,17 +21,15 @@ public record LanguageDeps(
         List<ModuleId> generators)
         implements ModelModuleDeps {
     public LanguageDeps {
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(id, "id");
-        sources = ModuleDeps.sortedPaths(sources);
-        outputs = ModuleDeps.sortedPaths(outputs);
-        dependencies = ModuleDeps.copyDependencies(dependencies);
-        usedLanguages = ModuleDeps.sortedIds(usedLanguages);
-        importedDevKits = ModuleDeps.sortedIds(importedDevKits);
-        engagedLanguages = ModuleDeps.sortedIds(engagedLanguages);
-        extendedLanguages = ModuleDeps.sortedIds(extendedLanguages);
-        runtimes = ModuleDeps.sortedIds(runtimes);
-        generators = ModuleDeps.sortedIds(generators);
+        sources = DepsCollections.sortedDistinct(sources);
+        outputs = DepsCollections.sortedDistinct(outputs);
+        dependencies = DepsCollections.copyDependencies(dependencies);
+        usedLanguages = DepsCollections.sortedDistinct(usedLanguages);
+        importedDevKits = DepsCollections.sortedDistinct(importedDevKits);
+        engagedLanguages = DepsCollections.sortedDistinct(engagedLanguages);
+        extendedLanguages = DepsCollections.sortedDistinct(extendedLanguages);
+        runtimes = DepsCollections.sortedDistinct(runtimes);
+        generators = DepsCollections.sortedDistinct(generators);
     }
 
     @Override

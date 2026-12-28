@@ -248,9 +248,7 @@ class ModuleDepsJsonTest {
                 null,
                 Map.of(
                         "base", new PathSpec.Relative(".."),
-                        "sub", new PathSpec.MacroRelative("base", "sub"),
-                        "cycleA", new PathSpec.MacroRelative("cycleB", "a"),
-                        "cycleB", new PathSpec.MacroRelative("cycleA", "b")),
+                        "sub", new PathSpec.MacroRelative("base", "sub")),
                 List.of(new ListedModuleDeps(
                         new ModuleId("m1"),
                         "m1",

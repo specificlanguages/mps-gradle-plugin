@@ -154,13 +154,14 @@ final class BuildProjectNodeExtractor {
     }
 
     private static final class ProjectReader {
+        private record BuildProjectMacro(String name, SNode node) {}
+
         private final SNode project;
         private final String modelId;
         private final String modelName;
         private final String name;
         private final Path baseRelative;
-        private final Map<String, SNode> macroNodesById;
-        private final Map<String, String> macroNamesById;
+        private final Map<String, BuildProjectMacro> buildProjectMacrosById;
 
         ProjectReader(SNode project, String modelId, String modelName) {
             this.project = project;
@@ -176,14 +177,12 @@ final class BuildProjectNodeExtractor {
             this.baseRelative = baseDirProp == null || baseDirProp.isEmpty()
                     ? Path.of("")
                     : Path.of(baseDirProp.replace('\\', '/'));
-            this.macroNodesById = new LinkedHashMap<>();
-            this.macroNamesById = new LinkedHashMap<>();
-            for (SNode macro : children(project, BUILD_PROJECT_MACROS)) {
+            this.buildProjectMacrosById = new LinkedHashMap<>();
+            for (SNode macro : project.getChildren(BUILD_PROJECT_MACROS)) {
                 if (BUILD_FOLDER_MACRO.equals(macro.getConcept())) {
                     String nodeId = macro.getNodeId().toString();
                     String macroName = Objects.requireNonNullElse(property(macro, INAMED_NAME), nodeId);
-                    macroNodesById.put(nodeId, macro);
-                    macroNamesById.put(nodeId, macroName);
+                    buildProjectMacrosById.put(nodeId, new BuildProjectMacro(macroName, macro));
                 }
             }
         }
@@ -197,9 +196,9 @@ final class BuildProjectNodeExtractor {
             Map<String, PathSpec> macros = readFolderMacros();
 
             BuildProjectDetailsExtractor detailsExtractor =
-                    new BuildProjectDetailsExtractor(baseRelative, this::decodeRequiredStandardPath);
+                    new BuildProjectDetailsExtractor(baseRelative, pathNode -> pathSpecOf(pathNode, "path"));
 
-            for (SNode macro : children(project, BUILD_PROJECT_MACROS)) {
+            for (SNode macro : project.getChildren(BUILD_PROJECT_MACROS)) {
                 if (!BUILD_FOLDER_MACRO.equals(macro.getConcept())) {
                     detailsExtractor.readNonFolderMacro(macro);
                 }
@@ -207,7 +206,7 @@ final class BuildProjectNodeExtractor {
 
             boolean testBuild = false;
             boolean useMakeTask = false;
-            for (SNode plugin : children(project, BUILD_PROJECT_PLUGINS)) {
+            for (SNode plugin : project.getChildren(BUILD_PROJECT_PLUGINS)) {
                 SAbstractConcept concept = plugin.getConcept();
                 if (BUILD_MODULE_TESTS_PLUGIN.equals(concept)) {
                     testBuild = true;
@@ -218,21 +217,39 @@ final class BuildProjectNodeExtractor {
                 }
             }
 
-            List<SNode> parts = children(project, BUILD_PROJECT_PARTS);
-            List<ListedModuleDeps> listedModules = readParts(parts, useMakeTask, detailsExtractor);
+            List<ListedModuleDeps> listedModules = new ArrayList<>();
+            SNode generatorOptionsNode = null;
+            SNode javaOptions = null;
+            for (SNode part : project.getChildren(BUILD_PROJECT_PARTS)) {
+                SAbstractConcept concept = part.getConcept();
+                if (BUILD_MPS_GROUP.equals(concept)) {
+                    for (SNode member : part.getChildren(BUILD_MPS_GROUP_MODULES)) {
+                        if (!tryReadModuleNode(member, useMakeTask, listedModules, detailsExtractor)) {
+                            detailsExtractor.recordUnknownConcept(member);
+                        }
+                    }
+                } else if (BUILD_MPS_GENERATOR_OPTIONS.equals(concept)) {
+                    if (generatorOptionsNode == null) {
+                        generatorOptionsNode = part;
+                    }
+                } else if (BUILD_SOURCE_JAVA_OPTIONS.equals(concept)) {
+                    if (javaOptions == null) {
+                        javaOptions = part;
+                    }
+                } else if (!tryReadModuleNode(part, useMakeTask, listedModules, detailsExtractor)) {
+                    detailsExtractor.readNonModulePart(part);
+                }
+            }
 
-            SNode generatorOptionsNode = firstPart(parts, BUILD_MPS_GENERATOR_OPTIONS);
             BuildGeneratorOptionsDeps generatorOptions =
                     generatorOptionsNode == null ? null : generatorOptions(generatorOptionsNode);
-
-            SNode javaOptions = firstPart(parts, BUILD_SOURCE_JAVA_OPTIONS);
             String javaLevel = javaOptions == null ? null : property(javaOptions, BUILD_SOURCE_JAVA_OPTIONS_JAVA_LEVEL);
 
             SNode layout = firstChild(project, BUILD_PROJECT_LAYOUT);
             if (layout != null) {
                 detailsExtractor.readLayoutNode(layout);
             }
-            for (SNode aspect : children(project, BUILD_PROJECT_ASPECTS)) {
+            for (SNode aspect : project.getChildren(BUILD_PROJECT_ASPECTS)) {
                 detailsExtractor.readAspect(aspect);
             }
 
@@ -254,7 +271,7 @@ final class BuildProjectNodeExtractor {
 
         private List<NodeReference> readDependencies() {
             List<NodeReference> dependencies = new ArrayList<>();
-            for (SNode dependency : children(project, BUILD_PROJECT_DEPENDENCIES)) {
+            for (SNode dependency : project.getChildren(BUILD_PROJECT_DEPENDENCIES)) {
                 if (!BUILD_PROJECT_DEPENDENCY.equals(dependency.getConcept())) {
                     continue;
                 }
@@ -270,11 +287,10 @@ final class BuildProjectNodeExtractor {
 
         private Map<String, PathSpec> readFolderMacros() {
             Map<String, PathSpec> result = new LinkedHashMap<>();
-            for (Map.Entry<String, SNode> entry : macroNodesById.entrySet()) {
-                String macroName = Objects.requireNonNull(macroNamesById.get(entry.getKey()));
-                SNode defaultPath = firstChild(entry.getValue(), BUILD_FOLDER_MACRO_DEFAULT_PATH);
+            for (BuildProjectMacro macro : buildProjectMacrosById.values()) {
+                SNode defaultPath = firstChild(macro.node(), BUILD_FOLDER_MACRO_DEFAULT_PATH);
                 if (defaultPath != null) {
-                    result.put(macroName, pathSpecOf(defaultPath, "folder macro " + macroName));
+                    result.put(macro.name(), pathSpecOf(defaultPath, "build project macro " + macro.name()));
                 }
             }
             return result;
@@ -291,26 +307,6 @@ final class BuildProjectNodeExtractor {
             return rel.isEmpty() ? baseRelative : baseRelative.resolve(rel);
         }
 
-        private List<ListedModuleDeps> readParts(
-                List<SNode> parts, boolean useMakeTask, BuildProjectDetailsExtractor detailsExtractor) {
-            List<ListedModuleDeps> result = new ArrayList<>();
-            for (SNode part : parts) {
-                SAbstractConcept concept = part.getConcept();
-                if (BUILD_MPS_GROUP.equals(concept)) {
-                    for (SNode member : children(part, BUILD_MPS_GROUP_MODULES)) {
-                        if (!tryReadModuleNode(member, useMakeTask, result, detailsExtractor)) {
-                            detailsExtractor.recordUnknownConcept(member);
-                        }
-                    }
-                } else if (tryReadModuleNode(part, useMakeTask, result, detailsExtractor)) {
-                    // Handled as a listed module or standalone generator.
-                } else if (!BUILD_MPS_GENERATOR_OPTIONS.equals(concept) && !BUILD_SOURCE_JAVA_OPTIONS.equals(concept)) {
-                    detailsExtractor.readNonModulePart(part);
-                }
-            }
-            return result;
-        }
-
         private boolean tryReadModuleNode(
                 SNode node,
                 boolean useMakeTask,
@@ -318,10 +314,7 @@ final class BuildProjectNodeExtractor {
                 BuildProjectDetailsExtractor detailsExtractor) {
             SAbstractConcept concept = node.getConcept();
             if (BUILD_MPS_GENERATOR.equals(concept)) {
-                SNode descriptorPath = firstChild(node, BUILD_MPS_ABSTRACT_MODULE_PATH);
-                if (descriptorPath != null) {
-                    detailsExtractor.addPathAsSingleFile(descriptorPath);
-                }
+                detailsExtractor.addPathAsSingleFile(firstChild(node, BUILD_MPS_ABSTRACT_MODULE_PATH));
                 detailsExtractor.readModuleContents(node, useMakeTask);
                 return true;
             }
@@ -336,7 +329,7 @@ final class BuildProjectNodeExtractor {
                         modelName + ": module " + moduleName + " of build project " + name + " has no path");
             }
             List<ModuleId> generators = new ArrayList<>();
-            for (SNode generator : children(node, BUILD_MPS_LANGUAGE_GENERATOR)) {
+            for (SNode generator : node.getChildren(BUILD_MPS_LANGUAGE_GENERATOR)) {
                 generators.add(id(generator, "generator of module " + moduleName));
                 detailsExtractor.readModuleContents(generator, useMakeTask);
             }
@@ -359,16 +352,7 @@ final class BuildProjectNodeExtractor {
             PathSpec spec = decodeStandardPath(pathNode);
             if (spec == null) {
                 throw new ModuleDepsFormatException(modelName + ": " + context
-                        + " refers to a macro that is not a folder macro of build project " + name);
-            }
-            return spec;
-        }
-
-        private PathSpec decodeRequiredStandardPath(SNode pathNode) {
-            PathSpec spec = decodeStandardPath(pathNode);
-            if (spec == null) {
-                throw new ModuleDepsFormatException(modelName + ": path in build project " + name
-                        + " refers to a macro that is not a folder macro of build project " + name);
+                        + " refers to a macro that is not a build project macro of build project " + name);
             }
             return spec;
         }
@@ -384,11 +368,11 @@ final class BuildProjectNodeExtractor {
                 if (macroRef == null || !macroRef.modelId().equals(modelId)) {
                     return null;
                 }
-                String macroName = macroNamesById.get(macroRef.nodeId());
-                if (macroName == null) {
+                BuildProjectMacro macro = buildProjectMacrosById.get(macroRef.nodeId());
+                if (macro == null) {
                     return null;
                 }
-                return new PathSpec.MacroRelative(macroName, compositePath(pathNode));
+                return new PathSpec.MacroRelative(macro.name(), compositePath(pathNode));
             }
             return null;
         }
@@ -405,15 +389,6 @@ final class BuildProjectNodeExtractor {
                         modelName + ": " + context + " of build project " + name + " has no module ID (uuid)");
             }
             return new ModuleId(uuid);
-        }
-
-        private static @Nullable SNode firstPart(List<SNode> parts, SConcept concept) {
-            for (SNode part : parts) {
-                if (concept.equals(part.getConcept())) {
-                    return part;
-                }
-            }
-            return null;
         }
 
         private static @Nullable ListedModuleKind moduleKind(SAbstractConcept concept) {
@@ -469,14 +444,6 @@ final class BuildProjectNodeExtractor {
 
     static @Nullable String property(SNode node, SProperty property) {
         return node.getProperty(property);
-    }
-
-    static List<SNode> children(SNode node, SContainmentLink link) {
-        List<SNode> result = new ArrayList<>();
-        for (SNode child : node.getChildren(link)) {
-            result.add(child);
-        }
-        return result;
     }
 
     static @Nullable SNode firstChild(SNode node, SContainmentLink link) {

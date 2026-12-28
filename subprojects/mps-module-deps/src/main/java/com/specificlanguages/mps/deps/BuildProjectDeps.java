@@ -3,11 +3,11 @@ package com.specificlanguages.mps.deps;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
  * @param dependencies node references of build projects this one depends on
  * @param generatorOptions generator options, or {@code null} when none are declared
  * @param javaLevel Java language level, or {@code null} when not set
- * @param macros folder macros with default paths (relative to the build solution directory, or macro-relative), keyed
- *     by macro name
+ * @param macros build project macros with default paths (relative to the build solution directory, or macro-relative),
+ *     keyed by macro name
  * @param listedModules modules listed in the build project
  * @param buildInputs portable file and fileset inputs read by the Ant build script
  * @param testReports portable test-report output specifications from {@code BuildAspect_MpsTestModules} aspects
@@ -46,23 +46,19 @@ public record BuildProjectDeps(
         List<BuildTestReportDeps> testReports,
         List<String> unknownConcepts) {
     public BuildProjectDeps {
-        Objects.requireNonNull(reference, "reference");
-        Objects.requireNonNull(name, "name");
-        antBuildScript = Objects.requireNonNull(antBuildScript, "antBuildScript").replace('\\', '/');
-        dependencies = Objects.requireNonNull(dependencies, "dependencies").stream().distinct().sorted().toList();
-        macros = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(macros, "macros")));
-        listedModules = Objects.requireNonNull(listedModules, "listedModules").stream()
-                .sorted((a, b) -> {
-                    int cmp = a.id().compareTo(b.id());
-                    return cmp != 0 ? cmp : a.descriptor().compareTo(b.descriptor());
-                })
+        antBuildScript = antBuildScript.replace('\\', '/');
+        dependencies = DepsCollections.sortedDistinct(dependencies);
+        macros = Collections.unmodifiableMap(new TreeMap<>(macros));
+        listedModules = listedModules.stream()
+                .distinct()
+                .sorted(Comparator.comparing(ListedModuleDeps::id).thenComparing(ListedModuleDeps::descriptor))
                 .toList();
-        buildInputs = Objects.requireNonNull(buildInputs, "buildInputs").stream().distinct().sorted().toList();
-        testReports = Objects.requireNonNull(testReports, "testReports").stream().distinct().sorted().toList();
-        unknownConcepts =
-                Objects.requireNonNull(unknownConcepts, "unknownConcepts").stream().distinct().sorted().toList();
+        buildInputs = DepsCollections.sortedDistinct(buildInputs);
+        testReports = DepsCollections.sortedDistinct(testReports);
+        unknownConcepts = DepsCollections.sortedDistinct(unknownConcepts);
     }
 
+    /** Convenience constructor for build projects without {@code useMakeTask}, extra build inputs, or test reports. */
     public BuildProjectDeps(
             NodeReference reference,
             String name,
@@ -96,9 +92,10 @@ public record BuildProjectDeps(
 
     /**
      * Resolves all {@link #listedModules} against {@code buildSolutionDirectory}, using {@code macroOverrides} for
-     * folder macros and falling back to default paths in {@link #macros}.
+     * build project macros and falling back to default paths in {@link #macros}.
      *
-     * @throws ModuleDepsFormatException if a folder macro has neither a value nor a default path, or refers to itself
+     * @throws ModuleDepsFormatException if a build project macro has neither a value nor a default path, or refers to
+     *     itself
      */
     public List<ResolvedListedModule> resolveListedModules(
             Path buildSolutionDirectory, Map<String, Path> macroOverrides) {
@@ -109,7 +106,7 @@ public record BuildProjectDeps(
                     module.id(),
                     module.name(),
                     module.kind(),
-                    Objects.requireNonNull(resolver.resolvePath(module.descriptor())),
+                    resolver.resolveRequiredPath(module.descriptor()),
                     module.generators()));
         }
         return resolved;
@@ -135,6 +132,8 @@ public record BuildProjectDeps(
                 if (dir != null) {
                     resolved.add(new ResolvedBuildInput.Fileset(dir, fileset.includes(), fileset.excludes()));
                 }
+            } else {
+                throw new AssertionError("Unexpected BuildInputDeps: " + input);
             }
         }
         return resolved;
@@ -145,7 +144,7 @@ public record BuildProjectDeps(
         MacroResolver resolver = new MacroResolver(buildSolutionDirectory, macroOverrides, Set.of());
         List<Path> files = new ArrayList<>();
         for (BuildTestReportDeps report : testReports) {
-            Path dir = Objects.requireNonNull(resolver.resolvePath(report.reportsDir()));
+            Path dir = resolver.resolveRequiredPath(report.reportsDir());
             BuildTestReportDeps.OpenTestReportMode mode = report.openTestReport();
             if (mode != BuildTestReportDeps.OpenTestReportMode.OPENTEST) {
                 files.add(dir.resolve("TEST-junit-jupiter-" + name + ".xml").normalize());
@@ -155,7 +154,7 @@ public record BuildProjectDeps(
                 files.add(dir.resolve("open-test-report.xml").normalize());
             }
         }
-        return files.stream().distinct().sorted().toList();
+        return DepsCollections.sortedDistinct(files);
     }
 
     private final class MacroResolver {
@@ -175,22 +174,16 @@ public record BuildProjectDeps(
             this.externallyTrackedMacros = externallyTrackedMacros;
         }
 
+        Path resolveRequiredPath(PathSpec spec) {
+            Path path = resolvePath(spec);
+            if (path == null) {
+                throw new AssertionError("Unexpected unresolved path with no skipped macros: " + spec);
+            }
+            return path;
+        }
+
         @Nullable Path resolvePath(PathSpec spec) {
-            if (spec instanceof PathSpec.Relative relative) {
-                return relative.path().isEmpty()
-                        ? buildSolutionDirectory.normalize()
-                        : buildSolutionDirectory.resolve(relative.path()).normalize();
-            }
-            if (spec instanceof PathSpec.MacroRelative macroRel) {
-                Path root = resolveMacro(macroRel.macro());
-                if (root == null) {
-                    return null;
-                }
-                return macroRel.path().isEmpty()
-                        ? root.normalize()
-                        : root.resolve(macroRel.path()).normalize();
-            }
-            throw new AssertionError("Unexpected PathSpec: " + spec);
+            return spec.resolveOrNull(buildSolutionDirectory, this::resolveMacro);
         }
 
         private @Nullable Path resolveMacro(String macroName) {
@@ -208,7 +201,7 @@ public record BuildProjectDeps(
             }
             if (!resolving.add(macroName)) {
                 throw new ModuleDepsFormatException(
-                        "Folder macro '" + macroName + "' of build project '" + name + "' refers to itself");
+                        "Build project macro '" + macroName + "' of build project '" + name + "' refers to itself");
             }
             PathSpec defaultPath = macros.get(macroName);
             if (defaultPath == null) {
@@ -217,7 +210,7 @@ public record BuildProjectDeps(
                     skippedMacros.add(macroName);
                     return null;
                 }
-                throw new ModuleDepsFormatException("Folder macro '" + macroName + "' of build project '" + name
+                throw new ModuleDepsFormatException("Build project macro '" + macroName + "' of build project '" + name
                         + "' has no default path and no value was given for it");
             }
             Path value = resolvePath(defaultPath);

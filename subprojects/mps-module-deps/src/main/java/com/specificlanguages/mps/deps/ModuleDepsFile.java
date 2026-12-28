@@ -1,10 +1,8 @@
 package com.specificlanguages.mps.deps;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * The contents of a {@code <descriptor>.deps.json} file: schema version and the module entries belonging to one
@@ -22,22 +20,9 @@ public record ModuleDepsFile(int schemaVersion, List<ModuleDeps> modules) {
             throw new ModuleDepsFormatException(
                     "Unsupported module deps schemaVersion " + schemaVersion + " (expected " + SCHEMA_VERSION + ").");
         }
-        Objects.requireNonNull(modules, "modules");
-        List<ModuleDeps> primary = new ArrayList<>();
-        List<GeneratorDeps> generators = new ArrayList<>();
-        for (ModuleDeps module : modules) {
-            if (module instanceof GeneratorDeps g) {
-                generators.add(g);
-            } else {
-                primary.add(module);
-            }
-        }
-        primary.sort(Comparator.comparing(ModuleDeps::id));
-        generators.sort(Comparator.comparing(GeneratorDeps::id));
-        List<ModuleDeps> ordered = new ArrayList<>(primary.size() + generators.size());
-        ordered.addAll(primary);
-        ordered.addAll(generators);
-        modules = List.copyOf(ordered);
+        modules = modules.stream()
+                .sorted(Comparator.comparing((ModuleDeps m) -> m instanceof GeneratorDeps).thenComparing(ModuleDeps::id))
+                .toList();
     }
 
     /** Creates a v1 {@link ModuleDepsFile}. */
@@ -47,7 +32,6 @@ public record ModuleDepsFile(int schemaVersion, List<ModuleDeps> modules) {
 
     /** Returns the sibling {@code <descriptor>.deps.json} path for {@code descriptorFile}. */
     public static Path depsFileFor(Path descriptorFile) {
-        Objects.requireNonNull(descriptorFile, "descriptorFile");
         Path fileName = descriptorFile.getFileName();
         if (fileName == null) {
             throw new IllegalArgumentException("Descriptor path has no file name: " + descriptorFile);

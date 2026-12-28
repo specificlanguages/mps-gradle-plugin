@@ -13,8 +13,8 @@ import java.util.List;
 public record GenerationPlanDeps(
         List<ModuleId> planModules, List<ModuleId> requiredLanguages, List<ModuleId> requiredGenerators) {
     public GenerationPlanDeps {
-        planModules = ModuleDeps.sortedIds(planModules);
-        requiredLanguages = ModuleDeps.sortedIds(requiredLanguages);
-        requiredGenerators = ModuleDeps.sortedIds(requiredGenerators);
+        planModules = DepsCollections.sortedDistinct(planModules);
+        requiredLanguages = DepsCollections.sortedDistinct(requiredLanguages);
+        requiredGenerators = DepsCollections.sortedDistinct(requiredGenerators);
     }
 }

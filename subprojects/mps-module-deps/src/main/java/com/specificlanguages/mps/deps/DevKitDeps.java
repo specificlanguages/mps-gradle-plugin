@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.deps;
 
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** Direct dependency and metadata facts for an MPS devkit ({@code .devkit}). */
@@ -14,11 +13,9 @@ public record DevKitDeps(
         @Nullable GenerationPlanDeps generationPlan)
         implements ModuleDeps {
     public DevKitDeps {
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(id, "id");
-        exportedLanguages = ModuleDeps.sortedIds(exportedLanguages);
-        exportedSolutions = ModuleDeps.sortedIds(exportedSolutions);
-        extendedDevKits = ModuleDeps.sortedIds(extendedDevKits);
+        exportedLanguages = DepsCollections.sortedDistinct(exportedLanguages);
+        exportedSolutions = DepsCollections.sortedDistinct(exportedSolutions);
+        extendedDevKits = DepsCollections.sortedDistinct(extendedDevKits);
     }
 
     @Override
