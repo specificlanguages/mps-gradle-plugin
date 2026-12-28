@@ -3,11 +3,14 @@ package com.specificlanguages.mps
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
 import java.io.File
+import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.not
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -291,6 +294,16 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                 )
                 .build()
         assertThat(result.output.lines(), hasItem(":updateModuleDeps SKIPPED"))
+
+        for (task in listOf("generateBuildScripts", "assemble", "test")) {
+            val failure = runner(projectDir, task, "--configuration-cache").buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failure.task(":requireModuleDeps")?.outcome)
+            assertNull(failure.task(":setup"), "Expected :setup not to run for $task")
+            assertNull(failure.task(":resolveMpsLibraries"), "Expected :resolveMpsLibraries not to run for $task")
+            assertNull(failure.task(":generateBuildScripts"), "Expected :generateBuildScripts not to run for $task")
+            assertThat(failure.output, containsString("Missing module deps file(s)"))
+            assertThat(failure.output, containsString("updateModuleDeps"))
+        }
     }
 
     @Test

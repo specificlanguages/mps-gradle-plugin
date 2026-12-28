@@ -41,13 +41,19 @@ internal fun Project.registerExecuteGeneratorsConfiguration(): NamedDomainObject
         defaultDependencies { add(project.dependencies.create(DEFAULT_EXECUTE_GENERATORS_DEPENDENCY)) }
     }
 
-internal fun Project.configureMakeTaskDefaults(mps: MpsExtension, libraries: MpsLibraries) {
+internal fun Project.configureMakeTaskDefaults(
+    mps: MpsExtension,
+    libraries: MpsLibraries,
+    missingDepsGuard: MissingDepsGuard,
+) {
     tasks.withType(MakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
         usesService(mps.parallelismService)
         mpsHome.set(mps.mpsHome)
         // Each external library directory is an artifact root, which the make worker searches recursively for modules.
-        artifactRoots.from(libraries.externalLibraryDirectories)
+        // Skip wiring it when .deps.json files are missing so resolveMpsLibraries does not run before
+        // requireModuleDeps.
+        artifactRoots.from(missingDepsGuard.onlyWhenDepsPresent(libraries.externalLibraryDirectories))
         pathVariables.set(mps.pathVariables)
         javaLauncher.convention(mps.javaLauncher)
         maxHeapSize.convention("2g")
@@ -65,14 +71,14 @@ internal fun Project.registerGenerateBuildScriptsTask(
     mps: DefaultMpsExtension,
     libraries: MpsLibraries,
     executeGeneratorsConfiguration: NamedDomainObjectProvider<Configuration>,
-    moduleDepsReader: ModuleDepsReader,
+    missingDepsGuard: MissingDepsGuard,
 ): TaskProvider<MakeBuildSolutions> {
     val generateBuildScriptsTask =
         tasks.register(GENERATE_BUILD_SCRIPTS_TASK_NAME, MakeBuildSolutions::class.java) {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
 
-            dependsOn(libraries.setupTask)
+            dependsOn(missingDepsGuard.orElse(libraries.setupTask))
             useExecuteGenerators.convention(true)
             generateBackendClasspath.from(executeGeneratorsConfiguration)
             environment.putAll(providers.environmentVariablesPrefixedBy(""))
@@ -81,8 +87,6 @@ internal fun Project.registerGenerateBuildScriptsTask(
                     mps.builds.groupBy({ it.mpsProjectDirectory.get() }, { it.buildSolutionDescriptor.get() })
                 }
             )
-            missingDepsFiles.convention(providers.provider { moduleDepsReader.missingDepsFiles })
-            outputs.upToDateWhen { missingDepsFiles.get().isEmpty() }
             moduleIds.convention(emptyList())
             externalModuleIds.convention(emptyList())
 
@@ -129,18 +133,17 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
         useExecuteGenerators.set(false)
         generateBackendClasspath.setFrom(emptyList<Any>())
         workerClasspath.setFrom(workerCodeLocation(), workerConfiguration)
-        dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
     }
 
     val makeTasksByBuild =
         if (plan.missingDepsFiles.isNotEmpty()) {
-            generateBuildScriptsTask.configure { missingDepsFiles.set(plan.missingDepsFiles) }
             emptyMap()
         } else {
             val sources = SourceFileCollections(objects)
             val externalViews = ExternalModuleViews(libraries)
             val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
             generateBuildScriptsTask.configure {
+                dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
                 configureBuildSolutionPlan(
                     plan.buildSolutionPlan,
                     libraries,

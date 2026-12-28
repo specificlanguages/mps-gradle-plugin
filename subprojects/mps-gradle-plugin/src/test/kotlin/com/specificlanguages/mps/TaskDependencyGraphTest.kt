@@ -296,6 +296,62 @@ class TaskDependencyGraphTest {
         )
     }
 
+    @Test
+    fun `missing deps files wire only requireModuleDeps on generateBuildScripts and lifecycle tasks`() {
+        val buildSolution = project.file("solutions/build/build.msd")
+        writeSolutionDescriptor(buildSolution, "build")
+
+        mps.buildsFromBuildSolutions(buildSolution)
+        project.evaluate()
+
+        assertThat(project.tasks.getByName("requireModuleDeps").group, emptyOrNullString())
+        assertThat(taskDependencyNames("generateBuildScripts"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("generate"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("assemble"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("test"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("updateModuleDeps"), not(hasItem("requireModuleDeps")))
+        assertThat(taskDependencyNames("checkModuleDeps"), not(hasItem("requireModuleDeps")))
+    }
+
+    @Test
+    fun `missing deps files with manual MPS builds still wire only requireModuleDeps on lifecycle tasks`() {
+        val buildSolution = project.file("solutions/build/build.msd")
+        writeSolutionDescriptor(buildSolution, "build")
+
+        mpsBuilds.create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(buildSolution)
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+        mpsBuilds.create("tests", TestBuild::class.java) { buildSolutionDescriptor.set(buildSolution) }
+        mps.makeModulesSeparately()
+        project.evaluate()
+
+        assertThat(taskDependencyNames("generateBuildScripts"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("generate"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("assemble"), containsInAnyOrder("requireModuleDeps"))
+        assertThat(taskDependencyNames("test"), containsInAnyOrder("requireModuleDeps"))
+    }
+
+    @Test
+    fun `requireModuleDeps is not wired or realized when no deps files are missing`() {
+        val realized = mutableSetOf<String>()
+        project.tasks.configureEach { realized.add(name) }
+
+        mpsBuilds.create("main", MainBuild::class.java) {
+            buildSolutionDescriptor.set(project.file("main.msd"))
+            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
+        }
+
+        project.evaluate()
+
+        assertThat(taskDependencyNames("generateBuildScripts"), hasItem("setup"))
+        assertThat(taskDependencyNames("generateBuildScripts"), not(hasItem("requireModuleDeps")))
+        assertThat(taskDependencyNames("generate"), not(hasItem("requireModuleDeps")))
+        assertThat(taskDependencyNames("assemble"), not(hasItem("requireModuleDeps")))
+        assertThat(taskDependencyNames("test"), not(hasItem("requireModuleDeps")))
+        assertThat(realized, not(hasItem("requireModuleDeps")))
+    }
+
     private fun taskDependencyNames(taskName: String): Set<String> {
         val task = project.tasks.getByName(taskName)
         return task.taskDependencies.getDependencies(task).map(Task::getName).toSet()

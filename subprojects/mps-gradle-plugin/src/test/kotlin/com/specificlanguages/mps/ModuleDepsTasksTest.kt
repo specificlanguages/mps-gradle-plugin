@@ -39,19 +39,7 @@ class ModuleDepsTasksTest {
 
         // Before updateModuleDeps, generateBuildScripts, assemble, and test must all fail with an actionable message
         // while Gradle configuration succeeds.
-        for (task in listOf(":mps-json:generateBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
-            val missingFailure = runner(rootDir, task).buildAndFail()
-            assertThat(
-                "Expected $task to report missing deps",
-                missingFailure.output,
-                containsString("Missing module deps file(s)"),
-            )
-            assertThat(
-                "Expected $task to suggest updateModuleDeps",
-                missingFailure.output,
-                containsString("updateModuleDeps"),
-            )
-        }
+        assertMissingDepsFailLifecycleTasks(rootDir)
 
         // updateModuleDeps and checkModuleDeps run cleanly in the same Gradle invocation even while .deps.json files
         // are missing at configuration time (exercises fresh disposable classloader per MpsEnvironment lifecycle).
@@ -146,8 +134,13 @@ class ModuleDepsTasksTest {
         val rootDir = workDir.resolve("multi-project")
         writeMpsCacheGradleProperties(rootDir)
 
+        assertMissingDepsFailLifecycleTasks(rootDir)
+    }
+
+    private fun assertMissingDepsFailLifecycleTasks(rootDir: File) {
         for (task in listOf(":mps-json:generateBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
             val failure = runner(rootDir, task).buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failure.task(":mps-json:requireModuleDeps")?.outcome)
             assertThat(
                 "Expected $task to report missing deps",
                 failure.output,

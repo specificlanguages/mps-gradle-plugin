@@ -52,7 +52,6 @@ public abstract class com/specificlanguages/mps/MakeBuildSolutions : com/specifi
 	protected abstract fun getExecOperations ()Lorg/gradle/process/ExecOperations;
 	public abstract fun getGenerateBackendClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getListedModuleDescriptors ()Lorg/gradle/api/file/ConfigurableFileCollection;
-	public abstract fun getMissingDepsFiles ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getUseExecuteGenerators ()Lorg/gradle/api/provider/Property;
 	public final fun make ()V
 }

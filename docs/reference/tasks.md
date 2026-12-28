@@ -161,7 +161,6 @@ abstract class MakeBuildSolutions : MakeTask() {
     abstract val buildSolutionDescriptorsByProject: MapProperty<Directory, List<RegularFile>>
     abstract val generateBackendClasspath: ConfigurableFileCollection
     abstract val environment: MapProperty<String, String>
-    abstract val missingDepsFiles: ListProperty<File>
     abstract val listedModuleDescriptors: ConfigurableFileCollection
     abstract val antBuildScripts: ConfigurableFileCollection
 
@@ -180,15 +179,12 @@ abstract class MakeBuildSolutions : MakeTask() {
 - `generateBackendClasspath` – `execute-generators` backend classpath (populated from the `executeGenerators`
   configuration in `execute-generators` mode).
 - `environment` – environment variables passed to `execute-generators`. Defaults to the current process environment.
-- `missingDepsFiles` – missing `<descriptor>.deps.json` files detected during configuration; when non-empty, `make()`
-  fails immediately directing the user to run `updateModuleDeps`.
 - `listedModuleDescriptors` – descriptors of listed modules read by MPS when generating Ant build scripts. Set by the
   plugin when [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled.
 - `antBuildScripts` – Ant build scripts written by MPS. Declared as outputs only when
   [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) is enabled; otherwise the task does not track state
   and runs every time.
-- `make()` – fails if `missingDepsFiles` is non-empty, otherwise generates Ant build scripts via `execute-generators` or
-  the make worker.
+- `make()` – generates Ant build scripts via `execute-generators` or the make worker.
 
 **Learn:** [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts).
 

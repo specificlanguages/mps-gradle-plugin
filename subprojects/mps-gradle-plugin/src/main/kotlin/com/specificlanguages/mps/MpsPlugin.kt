@@ -9,11 +9,13 @@ import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configurePublication
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
+import com.specificlanguages.mps.internal.make.MissingDepsGuard
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.configureMakeTaskDefaults
 import com.specificlanguages.mps.internal.make.gradleFileReader
 import com.specificlanguages.mps.internal.make.registerExecuteGeneratorsConfiguration
 import com.specificlanguages.mps.internal.make.registerGenerateBuildScriptsTask
+import com.specificlanguages.mps.internal.make.registerMissingDepsGuard
 import com.specificlanguages.mps.internal.make.registerModuleDepsTasks
 import com.specificlanguages.mps.internal.make.registerWorkerConfiguration
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
@@ -22,7 +24,6 @@ import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mps.internal.registerMpsParallelismService
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import java.io.File
-import java.util.concurrent.Callable
 import javax.inject.Inject
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
@@ -102,14 +103,15 @@ constructor(
             val workerConfiguration = registerWorkerConfiguration()
             val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
 
+            val missingDepsGuard = registerMissingDepsGuard(moduleDepsReader)
             configureTaskDefaults(tasks, providers, mps)
-            configureMakeTaskDefaults(mps, libraries)
+            configureMakeTaskDefaults(mps, libraries, missingDepsGuard)
             val generateBuildScriptsTask =
-                registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, moduleDepsReader)
+                registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, missingDepsGuard)
             registerModuleDepsTasks(mps, libraries, workerConfiguration, discoveredMpsProjects)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
             configureMbeddrIntegration(project, mps)
-            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask, moduleDepsReader)
+            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask, missingDepsGuard)
         }
     }
 
@@ -125,24 +127,20 @@ constructor(
         tasks: TaskContainer,
         mpsBuilds: DomainObjectCollection<MpsBuild>,
         generateBuildScriptsTask: TaskProvider<MakeBuildSolutions>,
-        moduleDepsReader: ModuleDepsReader,
+        missingDepsGuard: MissingDepsGuard,
     ) {
         tasks.register("generate") {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts and generates and compiles the modules of all MPS builds."
 
-            dependsOn(generateBuildScriptsTask)
-            dependsOn(Callable { mpsBuilds.map(MpsBuild::generateTask) })
-        }
-
-        fun withMissingDepsFallback(buildTasks: () -> List<TaskProvider<out RunAnt>>) = Callable {
-            val resolved = buildTasks()
-            if (moduleDepsReader.missingDepsFiles.isNotEmpty()) resolved + generateBuildScriptsTask else resolved
+            dependsOn(
+                missingDepsGuard.orElse { listOf(generateBuildScriptsTask) + mpsBuilds.map(MpsBuild::generateTask) }
+            )
         }
 
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
             dependsOn(
-                withMissingDepsFallback { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) }
+                missingDepsGuard.orElse { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) }
             )
         }
 
@@ -152,7 +150,7 @@ constructor(
                 description = "Runs 'check' tasks of all MPS test builds."
 
                 dependsOn(
-                    withMissingDepsFallback {
+                    missingDepsGuard.orElse {
                         mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask)
                     }
                 )
