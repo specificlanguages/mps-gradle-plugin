@@ -16,7 +16,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
-@Suppress("UNCHECKED_CAST")
 class TaskDependencyGraphTest {
 
     private lateinit var project: ProjectInternal

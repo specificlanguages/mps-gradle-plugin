@@ -218,8 +218,6 @@ internal class Expectations {
 
     fun fromCache(vararg tasks: String) = expect(tasks, TaskOutcome.FROM_CACHE)
 
-    fun skipped(vararg tasks: String) = expect(tasks, TaskOutcome.SKIPPED)
-
     private fun expect(tasks: Array<out String>, outcome: TaskOutcome) {
         for (task in tasks) {
             val path = if (task.startsWith(":")) task else ":$task"

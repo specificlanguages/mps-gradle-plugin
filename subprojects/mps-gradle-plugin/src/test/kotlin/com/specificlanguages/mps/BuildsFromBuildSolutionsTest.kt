@@ -1,7 +1,9 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
+import com.specificlanguages.mps.scenario.MpsJsonFixture
 import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
 import org.hamcrest.MatcherAssert.assertThat
@@ -18,7 +20,7 @@ class BuildsFromBuildSolutionsTest {
     fun `derives mps-json builds and dependencies from build solutions without makeModulesSeparately`(
         @TempDir projectDir: File
     ) {
-        File("etc/test-projects/mps-json").copyRecursively(projectDir)
+        MpsJsonFixture.directory.copyRecursively(projectDir)
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "mps-json"""")
         projectDir
             .resolve("build.gradle.kts")
@@ -558,9 +560,7 @@ class BuildsFromBuildSolutionsTest {
     }
 
     @Test
-    fun `supports Configuration Cache and Isolated Projects and invalidates on build solution or model edits`(
-        @TempDir projectDir: File
-    ) {
+    fun `supports Configuration Cache and Isolated Projects and invalidates on deps edits`(@TempDir projectDir: File) {
         val modules = TestModules(projectDir)
         val buildSol = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("sol"))))
         val buildModel = buildSol.parentFile.resolve("models/build.mps")
@@ -598,7 +598,7 @@ class BuildsFromBuildSolutionsTest {
         buildModel.appendText("\n")
         assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
 
-        val buildDepsFile = com.specificlanguages.mps.deps.ModuleDepsFile.depsFileFor(buildSol.toPath()).toFile()
+        val buildDepsFile = ModuleDepsFile.depsFileFor(buildSol.toPath()).toFile()
         buildDepsFile.appendText("\n")
         val afterDepsEdit = runner(projectDir, *args).build()
         assertThat(afterDepsEdit.output, containsString("build.msd.deps.json' has changed"))

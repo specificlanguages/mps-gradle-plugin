@@ -22,7 +22,7 @@ class ModuleGraphTest {
         val unrelated = modules.solution("unrelated", "4")
         val graph = graph(build, runtime, util, unrelated)
 
-        assertEquals(listOf(runtime, util), graph.runtimeClosure(graph.modulesOf(listOf(build))).files())
+        assertEquals(listOf(runtime, util), graph.runtimeClosure(graph.modulesOf(listOf(build))).files)
     }
 
     @Test
@@ -45,7 +45,7 @@ class ModuleGraphTest {
         val runtimes = listOf("rt", "base-rt", "core-rt", "target-rt").map { modules.solution(it, it) }
         val graph = graph(user, lang, depLang, depLangRuntime, base, core, target, *runtimes.toTypedArray())
 
-        assertEquals(runtimes.sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+        assertEquals(runtimes.sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files)
     }
 
     @Test
@@ -62,7 +62,7 @@ class ModuleGraphTest {
         val other = modules.language("other", "other")
         val graph = graph(user, lang, target, other)
 
-        assertEquals(listOf(lang), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+        assertEquals(listOf(lang), graph.runtimeClosure(graph.modulesOf(listOf(user))).files)
     }
 
     @Test
@@ -85,10 +85,10 @@ class ModuleGraphTest {
         val language = listOfNotNull(graph.module(ModuleId("lang")))
         val generator = listOfNotNull(graph.module(ModuleId("lang-generator")))
 
-        assertEquals(listOf(sharedTarget), graph.runtimeClosure(language).files())
+        assertEquals(listOf(sharedTarget), graph.runtimeClosure(language).files)
         assertEquals(
             listOf(lang, sharedDesign, sharedTarget).sorted(),
-            graph.runtimeClosure(generator).files(),
+            graph.runtimeClosure(generator).files,
         )
         val makeOrder = MakeOrder(graph)
         assertEquals(ids("shared-target", "only-target"), makeOrder.reachableFrom(ids("lang")))
@@ -118,7 +118,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(explicitDefault, extended, custom).sorted(),
-            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files,
         )
         assertEquals(ids("explicit-default", "extended", "custom"), MakeOrder(graph).reachableFrom(ids("user")))
     }
@@ -131,7 +131,7 @@ class ModuleGraphTest {
         val plan = modules.solution("plan", "plan")
         val graph = graph(user, lang, kit, plan)
 
-        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+        assertEquals(emptyList<File>(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files)
     }
 
     @Test
@@ -145,7 +145,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(kit, plan, baseKit, basePlan).sorted(),
-            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files,
         )
         assertEquals(ids("kit", "plan", "base-kit", "base-plan"), MakeOrder(graph).reachableFrom(ids("1")))
     }
@@ -168,7 +168,7 @@ class ModuleGraphTest {
         val templates = modules.language("templates", "templates")
         val graph = graph(user, lang, base, runtime, helper, templates)
 
-        assertEquals(listOf(lang, base).sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+        assertEquals(listOf(lang, base).sorted(), graph.runtimeClosure(graph.modulesOf(listOf(user))).files)
     }
 
     @Test
@@ -192,7 +192,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(lang, base, runtime, helper, templates, templatesRuntime).sorted(),
-            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files,
         )
     }
 
@@ -206,8 +206,8 @@ class ModuleGraphTest {
         val graph = graph(user, engaged, runtime, helper)
         val users = graph.modulesOf(listOf(user))
 
-        assertEquals(listOf(runtime), graph.runtimeClosure(users).files())
-        assertEquals(listOf(engaged, runtime, helper).sorted(), graph.generationClosure(users).files())
+        assertEquals(listOf(runtime), graph.runtimeClosure(users).files)
+        assertEquals(listOf(engaged, runtime, helper).sorted(), graph.generationClosure(users).files)
         assertEquals(listOf(ModuleId("engaged-generator")), graph.generationClosure(users).generators())
         assertEquals(ids("engaged", "engaged-generator", "rt", "helper"), MakeOrder(graph).reachableFrom(ids("user")))
     }
@@ -220,7 +220,7 @@ class ModuleGraphTest {
         val graph = graph(user, lang, engaged)
 
         val closure = graph.generationClosure(graph.modulesOf(listOf(user)))
-        assertEquals(listOf(lang, engaged).sorted(), closure.files())
+        assertEquals(listOf(lang, engaged).sorted(), closure.files)
         assertEquals(
             setOf(ModuleId("lang-generator"), ModuleId("engaged-generator")),
             closure.generators().toSet(),
@@ -234,7 +234,7 @@ class ModuleGraphTest {
 
         val closure = graph.runtimeClosure(graph.modulesOf(listOf(user)))
 
-        assertEquals(emptyList<File>(), closure.files())
+        assertEquals(emptyList<File>(), closure.files)
         assertEquals(ids("jdk", "baseLanguage"), closure.external)
     }
 
@@ -258,9 +258,9 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(lang, runtime, generatorRuntime, target, targetRuntime).sorted(),
-            graph.generationClosure(graph.modulesOf(listOf(user))).files(),
+            graph.generationClosure(graph.modulesOf(listOf(user))).files,
         )
-        assertEquals(listOf(runtime), graph.runtimeClosure(graph.modulesOf(listOf(user))).files())
+        assertEquals(listOf(runtime), graph.runtimeClosure(graph.modulesOf(listOf(user))).files)
     }
 
     @Test
@@ -282,7 +282,7 @@ class ModuleGraphTest {
 
         val closure = graph.generationClosure(graph.modulesOf(listOf(user)))
 
-        assertEquals(listOf(lang, base, baseTarget, templates, templatesTarget).sorted(), closure.files())
+        assertEquals(listOf(lang, base, baseTarget, templates, templatesTarget).sorted(), closure.files)
         assertEquals(ids("mps"), closure.external)
     }
 
@@ -302,10 +302,10 @@ class ModuleGraphTest {
         val language = listOfNotNull(graph.module(lang))
         val generator = listOfNotNull(graph.module(ModuleId("lang-generator")))
 
-        assertEquals(listOf(lang, helper, templates).sorted(), graph.generationClosure(generator).files())
+        assertEquals(listOf(lang, helper, templates).sorted(), graph.generationClosure(generator).files)
         assertEquals(listOf(ModuleId("templates-generator")), graph.generationClosure(generator).generators())
-        assertEquals(emptyList<File>(), graph.generationClosure(language).files())
-        assertEquals(emptyList<File>(), graph.runtimeClosure(language).files())
+        assertEquals(emptyList<File>(), graph.generationClosure(language).files)
+        assertEquals(emptyList<File>(), graph.runtimeClosure(language).files)
     }
 
     @Test
@@ -362,7 +362,7 @@ class ModuleGraphTest {
         val runtime = modules.solution("runtime", "3")
         val graph = graph(build, otherBuild, runtime)
 
-        assertEquals(listOf(runtime), graph.runtimeClosure(graph.modulesOf(listOf(build, otherBuild))).files())
+        assertEquals(listOf(runtime), graph.runtimeClosure(graph.modulesOf(listOf(build, otherBuild))).files)
     }
 
     @Test
@@ -384,7 +384,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(baseKit, basePlan, kit, plan).sorted(),
-            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files,
         )
     }
 
@@ -416,11 +416,11 @@ class ModuleGraphTest {
 
         assertEquals(
             (listOf(baseKit, kit) + runtimes).sorted(),
-            graph.runtimeClosure(graph.modulesOf(listOf(user))).files(),
+            graph.runtimeClosure(graph.modulesOf(listOf(user))).files,
         )
         assertEquals(
             (listOf(baseKit, kit) + languages + runtimes).sorted(),
-            graph.generationClosure(graph.modulesOf(listOf(user))).files(),
+            graph.generationClosure(graph.modulesOf(listOf(user))).files,
         )
         assertEquals(
             ids("kit", "base-kit") +
@@ -449,7 +449,7 @@ class ModuleGraphTest {
 
         val closure = graph.exportClosure(graph.module(ModuleId("sol"))!!)
 
-        assertEquals(listOf(sol, dep, trans).sorted(), closure.files())
+        assertEquals(listOf(sol, dep, trans).sorted(), closure.files)
         assertEquals(ids("ext-dep", "used-ext"), closure.external)
     }
 
@@ -480,7 +480,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(lang, base, tmplLang, rt, baseRt, targetRt, genDep, tmplRt).sorted(),
-            closure.files(),
+            closure.files,
         )
         assertEquals(ids("lang-generator", "tmpl-lang-generator"), closure.generators().toSet())
         assertEquals(ids("ext-lang", "ext-tmpl-lang", "ext-gen-tmpl"), closure.external)
@@ -513,7 +513,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(lang, base, extGen, rt, baseRt, targetRt, genDep, extGenRt).sorted(),
-            closure.files(),
+            closure.files,
         )
         assertEquals(ids("lang-generator", "ext-gen-generator"), closure.generators().toSet())
         assertEquals(ids("missing-gen"), closure.external)
@@ -543,7 +543,7 @@ class ModuleGraphTest {
 
         assertEquals(
             listOf(kit, baseKit, lang, baseLang, sol, solDep, baseSol, langRt, baseLangRt).sorted(),
-            closure.files(),
+            closure.files,
         )
         assertEquals(ids("base-lang-generator"), closure.generators().toSet())
         assertEquals(ids("missing-lang", "missing-sol", "missing-kit"), closure.external)
@@ -559,7 +559,7 @@ class ModuleGraphTest {
 
         val closure = graph.exportClosure(graph.module(lang)!!)
 
-        assertEquals(listOf(lang, tmpl, tmplBase, tmplBaseRt).sorted(), closure.files())
+        assertEquals(listOf(lang, tmpl, tmplBase, tmplBaseRt).sorted(), closure.files)
     }
 
     @Test
@@ -589,8 +589,6 @@ class ModuleGraphTest {
     }
 
     private fun reader() = ModuleDepsReader(readFromDisk)
-
-    private fun ModuleClosure.files() = files
 
     /** The IDs of the generators in the closure. */
     private fun ModuleClosure.generators() = modules.filter { it.deps is GeneratorDeps }.map { it.id }

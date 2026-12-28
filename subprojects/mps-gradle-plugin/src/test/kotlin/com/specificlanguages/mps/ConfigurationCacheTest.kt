@@ -1,8 +1,17 @@
 package com.specificlanguages.mps
 
+import com.specificlanguages.mps.deps.BuildProjectDeps
+import com.specificlanguages.mps.deps.ListedModuleDeps
+import com.specificlanguages.mps.deps.ListedModuleKind
+import com.specificlanguages.mps.deps.ModuleDeps
+import com.specificlanguages.mps.deps.ModuleDepsFile
+import com.specificlanguages.mps.deps.ModuleDepsJson
+import com.specificlanguages.mps.deps.ModuleId
+import com.specificlanguages.mps.deps.NodeReference
+import com.specificlanguages.mps.deps.PathSpec
+import com.specificlanguages.mps.deps.SolutionDeps
 import com.specificlanguages.mps.internal.make.TestModules
-import com.specificlanguages.mps.scenario.BuildModelXml
-import com.specificlanguages.mps.scenario.buildModelXml
+import com.specificlanguages.mps.scenario.MpsJsonFixture
 import java.io.File
 import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
@@ -176,8 +185,6 @@ class ConfigurationCacheTest {
             listedModuleId = "runtime",
         )
         writeSolution(producerRuntime, "runtime")
-        // The build project in the build model lists the runtime solution, so the producer publishes it.
-        writeBuildModel(rootDir.resolve("producer/solutions/build/models/build.mps"), "solutions/runtime/runtime.msd")
         writeSolution(consumerBuild, "consumer-build", "producer-build", listedModulePath = null, listedModuleId = null)
 
         runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
@@ -394,7 +401,7 @@ class ConfigurationCacheTest {
 
     /** Copies the `mps-json` test project into [projectDir] with a build script that makes its modules separately. */
     private fun writeMpsJsonProjectThatMakesModulesSeparately(projectDir: File) {
-        File("etc/test-projects/mps-json").copyRecursively(projectDir)
+        MpsJsonFixture.directory.copyRecursively(projectDir)
         projectDir.resolve("settings.gradle.kts").writeText("")
         projectDir
             .resolve("build.gradle.kts")
@@ -432,8 +439,10 @@ class ConfigurationCacheTest {
             )
     }
 
-    /** Writes a solution descriptor whose module ID is its [name], with module dependencies on [dependencies]. */
-    /** Writes a solution; with [withModels], its models are in its `models` directory. */
+    /**
+     * Writes a solution descriptor and `.deps.json` whose module ID is [name], with module dependencies on
+     * [dependencies]; with [withModels], its models are in its `models` directory.
+     */
     private fun writeSolution(
         descriptor: File,
         name: String,
@@ -460,15 +469,13 @@ class ConfigurationCacheTest {
             """
                 .trimIndent()
         )
-        val depIds = dependencies.map { com.specificlanguages.mps.deps.ModuleId(it) }
-        val depsMap =
-            if (depIds.isEmpty()) emptyMap()
-            else mapOf(com.specificlanguages.mps.deps.ModuleDeps.SCOPE_DEFAULT to depIds)
+        val depIds = dependencies.map(::ModuleId)
+        val depsMap = if (depIds.isEmpty()) emptyMap() else mapOf(ModuleDeps.SCOPE_DEFAULT to depIds)
         val buildProjects =
             if (listedModulePath != null && listedModuleId != null) {
                 listOf(
-                    com.specificlanguages.mps.deps.BuildProjectDeps(
-                        com.specificlanguages.mps.deps.NodeReference("r:build", "bp-1"),
+                    BuildProjectDeps(
+                        NodeReference("r:build", "bp-1"),
                         "build",
                         "../../build.xml",
                         false,
@@ -477,11 +484,11 @@ class ConfigurationCacheTest {
                         null,
                         emptyMap(),
                         listOf(
-                            com.specificlanguages.mps.deps.ListedModuleDeps(
-                                com.specificlanguages.mps.deps.ModuleId(listedModuleId),
+                            ListedModuleDeps(
+                                ModuleId(listedModuleId),
                                 listedModuleId,
-                                com.specificlanguages.mps.deps.ListedModuleKind.SOLUTION,
-                                com.specificlanguages.mps.deps.PathSpec.Relative(listedModulePath),
+                                ListedModuleKind.SOLUTION,
+                                PathSpec.Relative(listedModulePath),
                                 emptyList(),
                             )
                         ),
@@ -489,8 +496,8 @@ class ConfigurationCacheTest {
                 )
             } else if (name.endsWith("-build")) {
                 listOf(
-                    com.specificlanguages.mps.deps.BuildProjectDeps(
-                        com.specificlanguages.mps.deps.NodeReference("r:$name", "bp-1"),
+                    BuildProjectDeps(
+                        NodeReference("r:$name", "bp-1"),
                         "main",
                         "../../build.xml",
                         false,
@@ -504,21 +511,20 @@ class ConfigurationCacheTest {
             } else {
                 emptyList()
             }
-        com.specificlanguages.mps.deps.ModuleDepsJson.write(
-            com.specificlanguages.mps.deps.ModuleDepsFile.depsFileFor(descriptor.toPath()),
-            com.specificlanguages.mps.deps.ModuleDepsFile.v1(
+        ModuleDepsJson.write(
+            ModuleDepsFile.depsFileFor(descriptor.toPath()),
+            ModuleDepsFile.v1(
                 listOf(
-                    com.specificlanguages.mps.deps.SolutionDeps(
+                    SolutionDeps(
                         name,
-                        com.specificlanguages.mps.deps.ModuleId(name),
+                        ModuleId(name),
                         true,
-                        if (withModels) listOf(com.specificlanguages.mps.deps.PathSpec.Relative("models"))
-                        else emptyList(),
-                        com.specificlanguages.mps.deps.PathSpec.Relative("source_gen"),
+                        if (withModels) listOf(PathSpec.Relative("models")) else emptyList(),
+                        PathSpec.Relative("source_gen"),
                         listOf(
-                            com.specificlanguages.mps.deps.PathSpec.Relative("classes_gen"),
-                            com.specificlanguages.mps.deps.PathSpec.Relative("source_gen"),
-                            com.specificlanguages.mps.deps.PathSpec.Relative("source_gen.caches"),
+                            PathSpec.Relative("classes_gen"),
+                            PathSpec.Relative("source_gen"),
+                            PathSpec.Relative("source_gen.caches"),
                         ),
                         depsMap,
                         emptyList(),
@@ -528,38 +534,6 @@ class ConfigurationCacheTest {
                     )
                 )
             ),
-        )
-    }
-
-    /**
-     * Writes a build model at [model], in the `models` directory of a build solution two directories below the project
-     * directory, with an MPS build project that generates `build.xml` and lists the solution [descriptor], a path
-     * relative to the project directory. The ID of the solution is its name.
-     */
-    private fun writeBuildModel(model: File, descriptor: String) {
-        val name = descriptor.substringAfterLast('/').substringBefore('.')
-        model.parentFile.mkdirs()
-        model.writeText(
-            buildModelXml(
-                modelName = "build",
-                mpsBuildProjects =
-                    listOf(
-                        BuildModelXml.MpsBuildProject(
-                            name = "build",
-                            baseDirectory = "../..",
-                            antBuildScript = "build.xml",
-                            modules =
-                                listOf(
-                                    BuildModelXml.ListedModule(
-                                        id = name,
-                                        name = name,
-                                        kind = BuildModelXml.ListedModule.Kind.SOLUTION,
-                                        descriptorPath = descriptor,
-                                    )
-                                ),
-                        )
-                    ),
-            )
         )
     }
 }

@@ -11,17 +11,7 @@ internal fun buildModelXml(
     imports: Map<String, String> = emptyMap(),
 ): String = BuildModelXml().model(modelName, mpsBuildProjects, modelId, imports)
 
-/**
- * The XML files of a file-per-root build model (`.model` header plus one `<name>.mpsr` file per entry in
- * [mpsBuildProjects]), keyed by filename.
- */
-internal fun filePerRootBuildModelXml(
-    modelName: String,
-    mpsBuildProjects: List<BuildModelXml.MpsBuildProject>,
-    modelId: String = "r:00000000-0000-0000-0000-000000000001",
-    imports: Map<String, String> = emptyMap(),
-): Map<String, String> = BuildModelXml().filePerRootModel(modelName, mpsBuildProjects, modelId, imports)
-
+/** Builds MPS XML for synthetic build models used in tests. */
 internal class BuildModelXml {
     /** A dependency declared by an [MpsBuildProject] in its `dependencies` role. */
     sealed interface Dependency {
@@ -85,42 +75,7 @@ internal class BuildModelXml {
         mpsBuildProjects: List<MpsBuildProject>,
         modelId: String = "r:00000000-0000-0000-0000-000000000001",
         imports: Map<String, String> = emptyMap(),
-    ): String = modelDocument(modelName, modelId, content = null, imports, mpsBuildProjects)
-
-    fun filePerRootModel(
-        modelName: String,
-        mpsBuildProjects: List<MpsBuildProject>,
-        modelId: String = "r:00000000-0000-0000-0000-000000000001",
-        imports: Map<String, String> = emptyMap(),
-    ): Map<String, String> = buildMap {
-        put(
-            ".model",
-            """
-            |<model ref="$modelId($modelName)" content="header">
-            |  <persistence version="9" />
-            |  <languages />
-            |  <imports />
-            |  <registry />
-            |</model>
-            |"""
-                .trimMargin(),
-        )
-        for (mpsBuildProject in mpsBuildProjects) {
-            put(
-                "${mpsBuildProject.name}.mpsr",
-                modelDocument(modelName, modelId, content = "root", imports, listOf(mpsBuildProject)),
-            )
-        }
-    }
-
-    private fun modelDocument(
-        modelName: String,
-        modelId: String,
-        content: String?,
-        imports: Map<String, String>,
-        mpsBuildProjects: List<MpsBuildProject>,
     ): String {
-        val contentAttr = if (content == null) "" else """ content="$content""""
         val importsTag =
             if (imports.isEmpty()) ""
             else
@@ -128,7 +83,7 @@ internal class BuildModelXml {
                     imports.entries.joinToString("") { (i, r) -> """<import index="$i" ref="$r" />""" } +
                     "</imports>"
         return """
-        |<model ref="$modelId($modelName)"$contentAttr>
+        |<model ref="$modelId($modelName)">
         |  <persistence version="9" />$importsTag
         |  <registry>
         |    <language id="798100da-4f0a-421a-b991-71f8c50ce5d2" name="jetbrains.mps.build">

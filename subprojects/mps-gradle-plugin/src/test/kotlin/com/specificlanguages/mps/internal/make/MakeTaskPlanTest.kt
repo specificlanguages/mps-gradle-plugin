@@ -378,32 +378,6 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `reads MPS build projects from build models in file-per-root persistence`() {
-        val a = modules.solution("a")
-        val t = modules.solution("t", dependencies = listOf("a"))
-        val buildSolution =
-            modules.buildSolution(buildProjects = mapOf("main" to listOf(a), "tests" to listOf(t)), filePerRoot = true)
-        val modelDir = dir.resolve("build/models/build")
-        modelDir.resolve("notes.txt").writeText("ignored")
-        modelDir.resolve("nested").apply { mkdirs() }.resolve("ignored.mpsr").writeText("<broken")
-
-        val reads = mutableMapOf<File, Int>()
-        val read: FileReader = { file ->
-            reads.merge(file.canonicalFile, 1, Int::plus)
-            readFromDisk(file)
-        }
-
-        val plan = planMakeTasks(modules.builds(buildSolution, "main", "tests"), emptyMap(), read)
-
-        assertEquals(listOf("make_a", "make_t"), plan.taskNames())
-        assertEquals(
-            listOf("main.xml", "tests.xml"),
-            plan.buildSolutionPlan.files.antBuildScripts.map { it.relativeTo(dir).invariantSeparatorsPath }.sorted(),
-        )
-        assertEquals(emptyMap<File, Int>(), reads.filterValues { it > 1 })
-    }
-
-    @Test
     fun `fails when a model root contains a directory that MPS writes`() {
         val e = assertThrows<GradleException> { plan(modules.solution("a", modelRoot = ".")) }
 

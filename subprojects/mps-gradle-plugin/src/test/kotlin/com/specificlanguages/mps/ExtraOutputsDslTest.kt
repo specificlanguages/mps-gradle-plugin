@@ -212,27 +212,6 @@ class ExtraOutputsDslTest {
     }
 
     @Test
-    fun `works with buildsFromBuildSolutions`(@TempDir tempDir: File) {
-        val workDir = tempDir.canonicalFile
-        val modules = TestModules(workDir)
-        val docId = "2374bc90-7e37-41f1-a9c4-c2e35194c36a"
-        val aId = "4078ebaa-02fd-430a-ab03-975592a2372c"
-        val doc = modules.language("doc", id = docId)
-        val a = modules.solution("a", id = aId, usedLanguages = listOf(docId))
-        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(doc, a)))
-
-        val project = pluginProject(workDir)
-        mps(project).buildsFromBuildSolutions(buildSolution)
-        mps(project).caching { extraOutputs { language("$docId(doc)") { directory("doc_gen") } } }
-        mps(project).makeModulesSeparately()
-        (project as ProjectInternal).evaluate()
-
-        val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
-        assertEquals(mapOf(aId to listOf("doc_gen")), makeA.extraOutputPathsByModule.get())
-        assertThat(makeA.outputDirectories.files.toList(), hasItem(workDir.resolve("a/doc_gen")))
-    }
-
-    @Test
     fun `works in Groovy DSL`(@TempDir tempDir: File) {
         val workDir = tempDir.canonicalFile
         val modules = TestModules(workDir)

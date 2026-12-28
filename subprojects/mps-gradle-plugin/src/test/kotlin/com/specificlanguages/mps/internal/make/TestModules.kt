@@ -17,7 +17,6 @@ import com.specificlanguages.mps.deps.PathSpec
 import com.specificlanguages.mps.deps.SolutionDeps
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
-import com.specificlanguages.mps.scenario.filePerRootBuildModelXml
 import java.io.File
 import java.util.UUID
 
@@ -307,13 +306,13 @@ internal class TestModules(private val dir: File) {
      */
     fun buildSolution(
         name: String = "build",
+        id: String = name,
         buildProjects: Map<String, List<File>>,
         dependencies: List<String> = emptyList(),
         usedLanguages: List<String> = emptyList(),
         settings: Map<String, BuildSettings> = emptyMap(),
-        filePerRoot: Boolean = false,
     ): File {
-        val descriptor = solution(name, dependencies = dependencies, usedLanguages = usedLanguages)
+        val descriptor = solution(name, id = id, dependencies = dependencies, usedLanguages = usedLanguages)
         val mpsBuildProjects = buildProjects.map { (mpsBuildProject, modules) ->
             BuildModelXml.MpsBuildProject(
                 name = mpsBuildProject,
@@ -324,13 +323,7 @@ internal class TestModules(private val dir: File) {
                 javaLevel = settings[mpsBuildProject]?.javaLevel,
             )
         }
-        if (filePerRoot) {
-            filePerRootBuildModelXml(name, mpsBuildProjects).forEach { (fileName, content) ->
-                write("$name/models/$name/$fileName", content)
-            }
-        } else {
-            write("$name/models/$name.mps", buildModelXml(name, mpsBuildProjects))
-        }
+        write("$name/models/$name.mps", buildModelXml(name, mpsBuildProjects))
         val buildSolDir = descriptor.parentFile.toPath()
         val modelId = "r:${UUID.nameUUIDFromBytes(name.toByteArray())}"
         val buildProjectDeps =

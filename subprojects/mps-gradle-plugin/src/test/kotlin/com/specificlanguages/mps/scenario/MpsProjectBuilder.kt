@@ -69,8 +69,6 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
         uuid: UUID = UUID.nameUUIDFromBytes(name.toByteArray()),
     ) = add(Module(name, Module.Kind.LANGUAGE, dependsOn, uuid = uuid))
 
-    fun language(name: String, dependsOn: String) = language(name, listOf(dependsOn))
-
     fun extraOutputs(block: String) {
         extraOutputsBlock = block
     }

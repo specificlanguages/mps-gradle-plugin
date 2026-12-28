@@ -94,7 +94,6 @@ class OutputDirectoriesTest {
                 emptyList(),
             ),
         )
-    private val modules = listOf(language, gen1, gen2)
 
     private fun solution(
         path: String,
@@ -102,8 +101,6 @@ class OutputDirectoriesTest {
         made: Boolean = true,
         outputRoot: PathSpec? = PathSpec.Relative("source_gen"),
         outputs: List<PathSpec> = emptyList(),
-        usedLanguages: List<ModuleId> = emptyList(),
-        importedDevKits: List<ModuleId> = emptyList(),
     ): LoadedModule =
         LoadedModule(
             Path.of(path).toAbsolutePath(),
@@ -115,8 +112,8 @@ class OutputDirectoriesTest {
                 outputRoot,
                 outputs,
                 emptyMap(),
-                usedLanguages,
-                importedDevKits,
+                emptyList(),
+                emptyList(),
                 emptyList(),
                 emptyList(),
             ),
