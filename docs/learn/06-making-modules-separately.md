@@ -187,9 +187,9 @@ per task):
   extracted from each `test modules` aspect in the MPS build project (`TEST-junit-jupiter-<buildProjectName>.xml` and
   `TEST-junit-vintage-<buildProjectName>.xml` in `reportsDir`, or the MPS build project's base directory when
   `reportsDir` is unset; `open-test-report.xml` when `openTestReport` is `true`; or all three when `openTestReport`
-  references a macro or property). Declaring individual files avoids overlapping outputs when multiple test builds share
-  a report directory; `artifactsDirectory` is not declared as an output on test builds, and test builds with no
-  `test modules` aspect stay untracked.
+  references a build project macro or property). Declaring individual files avoids overlapping outputs when multiple
+  test builds share a report directory; `artifactsDirectory` is not declared as an output on test builds, and test
+  builds with no `test modules` aspect stay untracked.
 
 If an MPS build project contains a concept from a custom build-language extension that `updateModuleDeps` does not
 recognize, it records the concept name in `<descriptor>.deps.json` (without traversing its children), and the plugin

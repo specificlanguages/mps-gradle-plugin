@@ -37,12 +37,14 @@ com.specificlanguages.mps-platform-cache.cacheRoot=~/.mps-platform-cache
 
 ## Extraction
 
-The `mpsPlatformCache` extension provides two methods, `getJbrRoot()` and `getMpsRoot()`. Each method accepts a Gradle
-`Provider<Configuration>` and returns a `Provider<File>` that when evaluated triggers dependency resolution and
-extraction and returns the root directory of the extracted archive. The configuration is expected to contain a single
-dependency and resolve to a single artifact. The difference between MPS and JBR extraction is that JBR extraction is
-performed using native tools on Unix-like systems (Linux and macOS) in order to preserve symlinks and file permissions,
-whereas MPS extraction is done using Java/Gradle means.
+The `mpsPlatformCache` extension provides `getJbrRoot()`, `getMpsRoot()`, and `getMpsDistribution()`. Each method
+accepts a Gradle `Provider<out Configuration>` and returns a `Provider<File>`; `getJbrRoot()` and `getMpsRoot()` trigger
+dependency resolution and extraction when evaluated and return the root directory of the extracted archive, while
+`getMpsDistribution()` returns the resolved MPS archive itself without extracting it. The configuration is expected to
+resolve to a single artifact (whether declared directly or reached transitively through a marker artifact). The
+difference between MPS and JBR extraction is that JBR extraction is performed using native tools on Unix-like systems
+(Linux and macOS) in order to preserve symlinks and file permissions, whereas MPS extraction is done using Java/Gradle
+means.
 
 Extraction is atomic and parallel-safe.
 

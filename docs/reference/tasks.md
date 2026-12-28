@@ -45,8 +45,9 @@ abstract class RunAnt : DefaultTask() {
   `version` (lazily evaluated from `project.version.toString()`).
 - `artifactsDirectories` – artifacts directories of dependency MPS build projects. Each directory `X` is written as
   `artifacts.X`. Only directory paths are task inputs (not contents); the task depends on the tasks that produce the
-  directories. For MPS build tasks, pre-configured with the artifacts directories of transitive MPS build dependencies,
-  published main builds of Gradle project dependencies, and top-level directories of extracted external libraries.
+  directories. For MPS build tasks, pre-configured with the artifacts directories of transitive MPS build project
+  dependencies, published main builds of Gradle project dependencies, and top-level directories of extracted external
+  libraries.
 - `options` – extra Ant command-line options (such as `-silent` or `-verbose`). Task inputs.
 - `jvmArguments` – JVM arguments passed to the forked Ant process.
 - `environment` – environment variables for the forked process. Defaults to the current process environment.
@@ -273,8 +274,8 @@ abstract class ExtractModuleDeps : DefaultTask() {
   worker configuration matching [`MakeTask`](#maketask) (default `workerDirectory` is `build/tmp/mpsModuleDepsWorker`).
 - `run()` – opens each directory in `mpsProjectDirectories` inside an `EnvironmentKind.MPS` worker (using a fresh
   classloader per invocation) and either writes changed `.deps.json` files (`checkOnly = false`) or fails with a
-  line-level diff if any file is missing or differs from disk (`checkOnly = true`). Fails if `mpsProjectDirectories` is
-  empty.
+  line-level diff if any file is missing or differs from disk (`checkOnly = true`). Does no work (`didWork = false`)
+  when `mpsProjectDirectories` resolves to no existing directories.
 
 All `ExtractModuleDeps` tasks automatically use [`MpsExtension.parallelismService`](extension.md#mpsextension).
 
