@@ -4,7 +4,7 @@
 plugins {
     id("subproject-conventions")
     `java-library`
-    id("null-checking-conventions")
+    id("errorprone-conventions")
 }
 
 // A library exposes the annotations to its consumers' compilation. The annotations are not needed at run time.

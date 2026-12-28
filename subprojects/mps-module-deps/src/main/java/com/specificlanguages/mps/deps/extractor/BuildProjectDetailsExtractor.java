@@ -1,5 +1,24 @@
 package com.specificlanguages.mps.deps.extractor;
 
+import com.specificlanguages.mps.deps.BuildInputDeps;
+import com.specificlanguages.mps.deps.BuildTestReportDeps;
+import com.specificlanguages.mps.deps.BuildTestReportDeps.OpenTestReportMode;
+import com.specificlanguages.mps.deps.PathSpec;
+import org.jetbrains.mps.openapi.language.SAbstractConcept;
+import org.jetbrains.mps.openapi.language.SConcept;
+import org.jetbrains.mps.openapi.language.SContainmentLink;
+import org.jetbrains.mps.openapi.language.SProperty;
+import org.jetbrains.mps.openapi.model.SNode;
+import org.jspecify.annotations.Nullable;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.LANG_BUILD;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.LANG_BUILD_MPS;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.LANG_BUILD_MPS_TESTS;
@@ -10,24 +29,6 @@ import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.isStandardPathConcept;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.prop;
 import static com.specificlanguages.mps.deps.extractor.BuildProjectNodeExtractor.property;
-
-import com.specificlanguages.mps.deps.BuildInputDeps;
-import com.specificlanguages.mps.deps.BuildTestReportDeps;
-import com.specificlanguages.mps.deps.BuildTestReportDeps.OpenTestReportMode;
-import com.specificlanguages.mps.deps.PathSpec;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.Set;
-import org.jetbrains.mps.openapi.language.SAbstractConcept;
-import org.jetbrains.mps.openapi.language.SConcept;
-import org.jetbrains.mps.openapi.language.SContainmentLink;
-import org.jetbrains.mps.openapi.language.SProperty;
-import org.jetbrains.mps.openapi.model.SNode;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Single-pass extractor of build inputs, layout entries, test report configurations, and unknown concepts inside a
@@ -681,7 +682,7 @@ final class BuildProjectDetailsExtractor {
         testReports.add(new BuildTestReportDeps(reportsDir, openTestReport));
     }
 
-    private OpenTestReportMode readOpenTestReportMode(SNode buildString) {
+    private static OpenTestReportMode readOpenTestReportMode(SNode buildString) {
         StringBuilder text = new StringBuilder();
         for (SNode part : children(buildString, BUILD_STRING_PARTS)) {
             SAbstractConcept concept = part.getConcept();

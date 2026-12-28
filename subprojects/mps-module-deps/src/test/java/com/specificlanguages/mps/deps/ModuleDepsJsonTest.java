@@ -1,8 +1,7 @@
 package com.specificlanguages.mps.deps;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,8 +9,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModuleDepsJsonTest {
     @Test
@@ -198,8 +201,8 @@ class ModuleDepsJsonTest {
                 () -> ModuleDepsJson.read("""
                         {"schemaVersion": 99, "modules": []}
                         """, "bad.deps.json"));
-        assertTrue(ex.getMessage().contains("unsupported schemaVersion 99"));
-        assertTrue(ex.getMessage().contains("updateModuleDeps"));
+        assertThat(ex.getMessage(), containsString("unsupported schemaVersion 99"));
+        assertThat(ex.getMessage(), containsString("updateModuleDeps"));
     }
 
     @Test
@@ -226,7 +229,7 @@ class ModuleDepsJsonTest {
                 """;
         ModuleDepsFormatException ex = assertThrows(
                 ModuleDepsFormatException.class, () -> ModuleDepsJson.read(invalidJson, "both.deps.json"));
-        assertTrue(ex.getMessage().contains("must not have both 'file' and 'dir'"));
+        assertThat(ex.getMessage(), containsString("must not have both 'file' and 'dir'"));
 
         assertEquals(new PathSpec.Relative("../a/b"), new PathSpec.Relative("../a").resolve("b"));
         assertEquals(new PathSpec.MacroRelative("ext", "a/b"), new PathSpec.MacroRelative("ext", "a").resolve("b"));

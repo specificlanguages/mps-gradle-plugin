@@ -78,7 +78,7 @@ version, changelog, or API dump of its own; its runtime dependencies are also lo
 ## Null checking
 
 Applies when working on Java sources (configured by
-[`null-checking-conventions.gradle.kts`](buildSrc/src/main/kotlin/null-checking-conventions.gradle.kts) with
+[`errorprone-conventions.gradle.kts`](buildSrc/src/main/kotlin/errorprone-conventions.gradle.kts) with
 [NullAway](https://github.com/uber/NullAway) and [JSpecify](https://jspecify.dev/)):
 
 - Give every new Java package a `package-info.java` with `@NullMarked`, and annotate nullable fields, parameters, and

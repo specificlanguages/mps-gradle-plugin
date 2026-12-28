@@ -5,6 +5,8 @@ import com.eclipsesource.json.JsonArray;
 import com.eclipsesource.json.JsonObject;
 import com.eclipsesource.json.JsonValue;
 import com.eclipsesource.json.ParseException;
+import org.jspecify.annotations.Nullable;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +19,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 
 /**
  * How to launch the MPS runtime of an MPS installation: its class path and the JVM arguments that extend the boot class
@@ -49,7 +50,9 @@ public final class MpsProductInfo {
      *     selected for the host platform
      */
     public static MpsProductInfo read(Path mpsHome) {
-        return read(mpsHome, System.getProperty("os.name"), System.getProperty("os.arch"));
+        String osName = Objects.requireNonNull(System.getProperty("os.name"), "os.name system property");
+        String osArch = Objects.requireNonNull(System.getProperty("os.arch"), "os.arch system property");
+        return read(mpsHome, osName, osArch);
     }
 
     /**
@@ -248,7 +251,8 @@ public final class MpsProductInfo {
         }
         try (Stream<Path> entries = Files.list(directory)) {
             return entries
-                    .filter(entry -> Files.isRegularFile(entry) && entry.getFileName().toString().endsWith(".jar"))
+                    .filter(entry -> Files.isRegularFile(entry)
+                            && Objects.requireNonNull(entry.getFileName()).toString().endsWith(".jar"))
                     .sorted()
                     .collect(Collectors.toList());
         } catch (IOException e) {

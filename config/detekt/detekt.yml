@@ -10,11 +10,7 @@ complexity:
 
 style:
   WildcardImport:
-    excludeImports:
-      - 'java.util.*'
-      - 'org.gradle.kotlin.dsl.*'
-      - 'org.hamcrest.Matchers.*'
-      - 'org.junit.jupiter.api.Assertions.*'
+    excludeImports: []
   StringShouldBeRawString:
     # Line breaks are clearer as escapes than as blank lines in a raw string.
     ignoredCharacters: ['\n']

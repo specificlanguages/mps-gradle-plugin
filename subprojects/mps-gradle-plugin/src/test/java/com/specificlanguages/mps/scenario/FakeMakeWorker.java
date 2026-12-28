@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -96,7 +97,7 @@ public final class FakeMakeWorker implements MakeWorker {
         if (!errors.isEmpty()) return new MakeResult(errors);
 
         for (MakeTarget target : targets) {
-            Path moduleDirectory = target.descriptor().getParent();
+            Path moduleDirectory = Objects.requireNonNull(target.descriptor().getParent());
             Path outputBase = target.generator() ? moduleDirectory.resolve("generator") : moduleDirectory;
             Path modelRoot = outputBase.resolve(target.generator() ? "templates" : "models");
             String digest = digestOfModels(outputBase);
@@ -134,7 +135,7 @@ public final class FakeMakeWorker implements MakeWorker {
     private static List<String> extractModuleIds(String content) {
         List<String> ids = new ArrayList<>();
         Matcher matcher = MODULE_ID.matcher(content);
-        while (matcher.find()) ids.add(matcher.group(1));
+        while (matcher.find()) ids.add(Objects.requireNonNull(matcher.group(1)));
         return ids;
     }
 
@@ -144,7 +145,7 @@ public final class FakeMakeWorker implements MakeWorker {
             if (!Files.isDirectory(root)) continue;
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path path : files.filter(Files::isRegularFile).toList()) {
-                    String name = path.getFileName().toString();
+                    String name = Objects.requireNonNull(path.getFileName()).toString();
                     if (isDescriptorName(name)) {
                         loadedIds.addAll(extractModuleIds(Files.readString(path)));
                     } else if (name.endsWith(".jar")) {
@@ -161,7 +162,8 @@ public final class FakeMakeWorker implements MakeWorker {
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 if (!entry.isDirectory() && isDescriptorName(entry.getName())) {
-                    String content = new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+                    String content = new String(
+                            Objects.requireNonNull(zip.getInputStream(entry)).readAllBytes(), StandardCharsets.UTF_8);
                     loadedIds.addAll(extractModuleIds(content));
                 }
             }
@@ -194,7 +196,7 @@ public final class FakeMakeWorker implements MakeWorker {
 
     private static void write(Path file, String content) {
         try {
-            Files.createDirectories(file.getParent());
+            Files.createDirectories(Objects.requireNonNull(file.getParent()));
             Files.writeString(file, content);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

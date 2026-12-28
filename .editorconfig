@@ -1,2 +1,15 @@
 [*]
 max_line_length = 120
+insert_final_newline = true
+
+[*.java]
+ij_java_imports_layout = *, |, javax.**, java.**, |, $*
+ij_java_class_count_to_use_import_on_demand = 999
+ij_java_names_count_to_use_import_on_demand = 999
+ij_java_packages_to_use_import_on_demand = unset
+
+[*.{kt,kts}]
+ij_kotlin_imports_layout = *
+ij_kotlin_name_count_to_use_star_import = 2147483647
+ij_kotlin_name_count_to_use_star_import_for_members = 2147483647
+ij_kotlin_packages_to_use_import_on_demand = unset

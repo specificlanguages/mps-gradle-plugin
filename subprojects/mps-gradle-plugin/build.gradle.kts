@@ -1,6 +1,6 @@
 plugins {
     `bundled-libraries`
-    `null-checking-conventions`
+    `errorprone-conventions`
 }
 
 repositories {

@@ -1,5 +1,7 @@
 package com.specificlanguages.mps.scenario;
 
+import org.jspecify.annotations.Nullable;
+
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -33,7 +35,7 @@ public final class ConcurrencyProbe {
         enter(Path.of(args[0]), args[1], () -> {});
     }
 
-    public static void reset(Path probeDir, Integer barrierCount, long holdMs) throws IOException {
+    public static void reset(Path probeDir, @Nullable Integer barrierCount, long holdMs) throws IOException {
         Files.createDirectories(probeDir);
         deleteRecursivelyIfPresent(probeDir.resolve("active"));
         deleteRecursivelyIfPresent(probeDir.resolve("arrived"));

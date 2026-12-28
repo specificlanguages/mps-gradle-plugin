@@ -8,5 +8,6 @@ dependencies {
     implementation(libs.minimal.json)
 
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.hamcrest)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

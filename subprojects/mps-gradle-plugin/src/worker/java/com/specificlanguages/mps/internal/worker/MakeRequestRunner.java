@@ -255,17 +255,16 @@ final class MakeRequestRunner {
 
     private static @Nullable String hintFromLanguage(SLanguage language, String id) {
         SModuleReference ref = language.getSourceModuleReference();
-        if (ref == null) return null;
         String fromRef = hintFromReference(ref, id);
         if (fromRef != null) return fromRef;
         SModuleId moduleId = ref.getModuleId();
-        return moduleId != null && id.equals(moduleId.toString()) ? language.getQualifiedName() : null;
+        return id.equals(moduleId.toString()) ? language.getQualifiedName() : null;
     }
 
     private static @Nullable String hintFromReference(@Nullable SModuleReference ref, String id) {
         if (ref == null) return null;
         SModuleId moduleId = ref.getModuleId();
-        if (moduleId == null || !id.equals(moduleId.toString())) return null;
+        if (!id.equals(moduleId.toString())) return null;
         String name = ref.getModuleName();
         return name != null && !name.isEmpty() ? name : null;
     }

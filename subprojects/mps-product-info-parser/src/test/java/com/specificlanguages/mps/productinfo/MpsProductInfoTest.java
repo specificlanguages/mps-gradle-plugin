@@ -1,18 +1,21 @@
 package com.specificlanguages.mps.productinfo;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.jar.JarOutputStream;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MpsProductInfoTest {
     @TempDir
@@ -116,8 +119,8 @@ class MpsProductInfoTest {
         MpsProductInfoException exception = assertThrows(
                 MpsProductInfoException.class, () -> MpsProductInfo.read(mpsHome, "Mac OS X", "aarch64"));
 
-        assertTrue(exception.getMessage().contains("Ambiguous launch entries"), exception.getMessage());
-        assertTrue(exception.getMessage().contains(descriptor.toString()), exception.getMessage());
+        assertThat(exception.getMessage(), containsString("Ambiguous launch entries"));
+        assertThat(exception.getMessage(), containsString(descriptor.toString()));
     }
 
     @Test
@@ -154,9 +157,9 @@ class MpsProductInfoTest {
         MpsProductInfoException exception =
                 assertThrows(MpsProductInfoException.class, () -> MpsProductInfo.read(mpsHome, "Linux", "amd64"));
 
-        assertTrue(exception.getMessage().contains("Invalid MPS product descriptor"), exception.getMessage());
-        assertTrue(exception.getMessage().contains(descriptor.toString()), exception.getMessage());
-        assertTrue(exception.getMessage().contains("launch[0].os is not a string"), exception.getMessage());
+        assertThat(exception.getMessage(), containsString("Invalid MPS product descriptor"));
+        assertThat(exception.getMessage(), containsString(descriptor.toString()));
+        assertThat(exception.getMessage(), containsString("launch[0].os is not a string"));
     }
 
     @Test
@@ -180,7 +183,7 @@ class MpsProductInfoTest {
     }
 
     private static Path emptyJar(Path path) throws IOException {
-        Files.createDirectories(path.getParent());
+        Files.createDirectories(Objects.requireNonNull(path.getParent(), "path should have a parent"));
         new JarOutputStream(Files.newOutputStream(path)).close();
         return path;
     }
@@ -190,7 +193,7 @@ class MpsProductInfoTest {
     }
 
     private static void write(Path path, String content) throws IOException {
-        Files.createDirectories(path.getParent());
+        Files.createDirectories(Objects.requireNonNull(path.getParent(), "path should have a parent"));
         Files.writeString(path, content);
     }
 
