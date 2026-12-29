@@ -133,6 +133,11 @@ private fun planBuildSolutionMakeTask(
     )
 }
 
+private class PlannedModuleCycles(
+    val cyclePlans: List<ModuleCycleMakeTaskPlan>,
+    val taskByModule: Map<ModuleId, ModuleCycleMakeTaskPlan>,
+)
+
 private class ModuleCyclePlanner(
     private val builds: List<ResolvedMpsBuild>,
     private val buildSolutions: List<LoadedModule>,
@@ -151,20 +156,25 @@ private class ModuleCyclePlanner(
         checkOutputsOutsideSources(graph.modules, outputsWritten, pathVariables)
         checkOutputsDontOverlap(outputsWritten)
 
+        val plannedCycles = planModuleCycles(buildProjects, buildOf, madeIds, buildSolutionIds)
+        val variantPlans = planModuleVariants(buildOf, madeIds, buildSolutionIds, plannedCycles.taskByModule)
+        val mpsBuildAntTaskPlans = planMpsBuildAntTasks(buildProjects, buildOf)
+        return ModulePlans(plannedCycles.cyclePlans, variantPlans, mpsBuildAntTaskPlans)
+    }
+
+    private fun planModuleCycles(
+        buildProjects: Map<String, LoadedBuildProject>,
+        buildOf: Map<ModuleId, String>,
+        madeIds: Set<ModuleId>,
+        buildSolutionIds: Set<ModuleId>,
+    ): PlannedModuleCycles {
         val makeOrder = MakeOrder(graph)
         val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
         val cyclePlans = mutableListOf<ModuleCycleMakeTaskPlan>()
         for (component in makeOrder.stronglyConnectedComponents()) {
             val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name }
             if (targets.isEmpty()) continue
-            val buildNames = targets.map { buildOf.getValue(it.id) }.toSet()
-            if (buildNames.size > 1) {
-                throw GradleException(
-                    "Modules ${targets.joinToString { it.name }} depend on each other cyclically but belong to " +
-                        "different MPS builds (${buildNames.joinToString()})."
-                )
-            }
-            val buildName = buildNames.single()
+            val buildName = singleBuildNameOf(targets, buildOf)
             val madeBefore = makeOrder.reachableFrom(targets.map { it.id }).map { graph.module(it)!! }
             val closure = graph.generationClosure(targets)
             val loaded = (closure.modules + madeBefore).distinct().filter { it !in targets }
@@ -195,9 +205,18 @@ private class ModuleCyclePlanner(
             cyclePlans.add(plan)
             targets.forEach { taskByModule[it.id] = plan }
         }
-        val variantPlans = planModuleVariants(buildOf, madeIds, buildSolutionIds, taskByModule)
-        val mpsBuildAntTaskPlans = planMpsBuildAntTasks(buildProjects, buildOf)
-        return ModulePlans(cyclePlans, variantPlans, mpsBuildAntTaskPlans)
+        return PlannedModuleCycles(cyclePlans, taskByModule)
+    }
+
+    private fun singleBuildNameOf(targets: List<LoadedModule>, buildOf: Map<ModuleId, String>): String {
+        val buildNames = targets.map { buildOf.getValue(it.id) }.toSet()
+        if (buildNames.size > 1) {
+            throw GradleException(
+                "Modules ${targets.joinToString { it.name }} depend on each other cyclically but belong to " +
+                    "different MPS builds (${buildNames.joinToString()})."
+            )
+        }
+        return buildNames.single()
     }
 
     private fun planMpsBuildAntTasks(

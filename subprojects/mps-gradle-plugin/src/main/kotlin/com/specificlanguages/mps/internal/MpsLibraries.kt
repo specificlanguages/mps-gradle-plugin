@@ -167,45 +167,9 @@ internal fun Project.registerMpsLibraries(
             attributes.attribute(MpsAttributes.CONTENTS, MpsAttributes.CONTENTS_ARTIFACTS)
         }
 
-    val resolveTask =
-        tasks.register("resolveMpsLibraries", Sync::class.java) {
-            // Gradle project dependencies are skipped: setup expects their sources to be found through project library
-            // entries, and the Ant tasks use their artifacts directories directly (see configureArtifactsDirectories),
-            // so they don't need to be zipped and unzipped.
-            val externalLibraries = mpsLibraries.map { cfg ->
-                cfg.incoming.artifactView { componentFilter { it !is ProjectComponentIdentifier } }.files
-            }
-            dependsOn(externalLibraries)
-            from(externalLibraries.map { files -> files.map(project::zipTree) })
-
-            into(layout.buildDirectory.dir("dependencies"))
-            // Without external libraries, the external libraries directory is still created, empty: make tasks pass it
-            // to the make worker as an artifact root, and MPS fails to start if an artifact root does not exist.
-            skipWhenSourceIsEmpty = false
-            group = "build setup"
-            description = "Downloads and extracts all external MPS libraries."
-        }
-
+    val resolveTask = registerResolveMpsLibrariesTask(mpsLibraries)
     externalLibraryDirectories.convention(resolveTask.flatMap { it.destinationDirectory })
-
-    val setupTask =
-        tasks.register("setup") {
-            dependsOn(externalLibraryDirectories)
-            dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
-            dependsOn(
-                Callable {
-                    dependencyScopes
-                        .map { it.get() }
-                        .flatMap { it.dependencies.withType(ProjectDependency::class.java) }
-                        .map { dependency -> if (dependency.path == ":") ":setup" else "${dependency.path}:setup" }
-                        .distinct()
-                }
-            )
-
-            group = "build setup"
-            description =
-                "Sets up the Gradle project and the Gradle projects it depends on so that it can be opened in MPS."
-        }
+    val setupTask = registerSetupTask(externalLibraryDirectories, bundledDependencies, dependencyScopes)
 
     return MpsLibraries(
         api,
@@ -216,3 +180,49 @@ internal fun Project.registerMpsLibraries(
         externalLibraryDirectories,
     )
 }
+
+@Suppress("UnstableApiUsage")
+private fun Project.registerResolveMpsLibrariesTask(
+    mpsLibraries: NamedDomainObjectProvider<ResolvableConfiguration>
+): TaskProvider<Sync> =
+    tasks.register("resolveMpsLibraries", Sync::class.java) {
+        // Gradle project dependencies are skipped: setup expects their sources to be found through project library
+        // entries, and the Ant tasks use their artifacts directories directly (see configureArtifactsDirectories),
+        // so they don't need to be zipped and unzipped.
+        val externalLibraries = mpsLibraries.map { cfg ->
+            cfg.incoming.artifactView { componentFilter { it !is ProjectComponentIdentifier } }.files
+        }
+        dependsOn(externalLibraries)
+        from(externalLibraries.map { files -> files.map(project::zipTree) })
+
+        into(layout.buildDirectory.dir("dependencies"))
+        // Without external libraries, the external libraries directory is still created, empty: make tasks pass it
+        // to the make worker as an artifact root, and MPS fails to start if an artifact root does not exist.
+        skipWhenSourceIsEmpty = false
+        group = "build setup"
+        description = "Downloads and extracts all external MPS libraries."
+    }
+
+@Suppress("UnstableApiUsage")
+private fun Project.registerSetupTask(
+    externalLibraryDirectories: ConfigurableFileCollection,
+    bundledDependencies: DomainObjectCollection<BundledDependency>,
+    dependencyScopes: List<NamedDomainObjectProvider<DependencyScopeConfiguration>>,
+): TaskProvider<Task> =
+    tasks.register("setup") {
+        dependsOn(externalLibraryDirectories)
+        dependsOn(Callable { bundledDependencies.map(BundledDependency::resolveTask) })
+        dependsOn(
+            Callable {
+                dependencyScopes
+                    .map { it.get() }
+                    .flatMap { it.dependencies.withType(ProjectDependency::class.java) }
+                    .map { dependency -> if (dependency.path == ":") ":setup" else "${dependency.path}:setup" }
+                    .distinct()
+            }
+        )
+
+        group = "build setup"
+        description =
+            "Sets up the Gradle project and the Gradle projects it depends on so that it can be opened in MPS."
+    }
