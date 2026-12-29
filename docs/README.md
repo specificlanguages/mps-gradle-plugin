@@ -66,8 +66,7 @@ Hand-written reference covering every public type, task, configuration, and Grad
 
 - [jbr-toolchain](../subprojects/jbr-toolchain/README.md) – standalone JetBrains Runtime JVM toolchain plugin.
 - [mps-platform-cache](../subprojects/mps-platform-cache/README.md) – shared MPS and JBR extraction cache plugin.
-- [Architecture decision records](adr/2026-12-17-unified-mps-extension.md) – design decisions recorded under
-  `docs/adr/`.
+- [Architecture decision records](adr/) – design decisions recorded under `docs/adr/`.
 
 ## Sample projects
 
