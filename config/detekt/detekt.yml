@@ -7,6 +7,9 @@ complexity:
   LongMethod:
     # Plugin tests set up whole Gradle builds inline, so their methods are long by design.
     excludes: ['**/test/**']
+  TooManyFunctions:
+    # Enforce small public and internal module interfaces without discouraging private helper decomposition.
+    ignorePrivate: true
 
 style:
   WildcardImport:
