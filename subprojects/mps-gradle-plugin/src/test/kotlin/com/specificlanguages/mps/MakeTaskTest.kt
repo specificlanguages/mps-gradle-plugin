@@ -193,7 +193,7 @@ class MakeTaskTest {
         val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
         val published = variant.artifacts.files.files.map { it.relativeTo(workDir).invariantSeparatorsPath }
         // Loading the build solution also needs language l, which the variant doesn't publish yet: see
-        // registerBuildSolutionsVariant.
+        // populateBuildSolutionsVariant in publication.kt.
         assertThat(published, hasItems(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR, "solutions/a/a.msd"))
     }
 

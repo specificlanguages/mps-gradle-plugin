@@ -1,7 +1,5 @@
 package com.specificlanguages.mps.internal
 
-import org.gradle.api.NamedDomainObjectProvider
-import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.attributes.Attribute
 
 /** The descriptors, sources and make outputs of one published module and its export closure. */
@@ -21,16 +19,3 @@ internal val MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE: Attribute<String> =
 
 internal const val MPS_MAKES_MODULES_SEPARATELY_TRUE = "true"
 internal const val MPS_MAKES_MODULES_SEPARATELY_FALSE = "false"
-
-/** Marks the secondary variant [variantName] of [apiElements] with [MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE]. */
-@Suppress("UnstableApiUsage")
-internal fun markVariantMakesModulesSeparately(
-    apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
-    variantName: String,
-    makesModulesSeparately: Boolean,
-) {
-    val value = if (makesModulesSeparately) MPS_MAKES_MODULES_SEPARATELY_TRUE else MPS_MAKES_MODULES_SEPARATELY_FALSE
-    apiElements.configure {
-        outgoing.variants.named(variantName) { attributes.attribute(MPS_MAKES_MODULES_SEPARATELY_ATTRIBUTE, value) }
-    }
-}

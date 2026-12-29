@@ -9,9 +9,9 @@ import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.ConfigurationNames
 import com.specificlanguages.mps.internal.MpsLibraries
-import com.specificlanguages.mps.internal.isModuleDescriptor
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
+import java.io.File
 import java.util.concurrent.Callable
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectProvider
@@ -25,6 +25,10 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 internal const val GENERATE_BUILD_SCRIPTS_TASK_NAME = "generateBuildScripts"
 private const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
+private val MODULE_DESCRIPTOR_EXTENSIONS = setOf("msd", "mpl", "devkit")
+
+/** Whether [file] is a module descriptor, by its extension, whether or not it exists. */
+private fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_DESCRIPTOR_EXTENSIONS
 
 internal fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Configuration> =
     configurations.register(ConfigurationNames.MPS_MAKE_WORKER) {
