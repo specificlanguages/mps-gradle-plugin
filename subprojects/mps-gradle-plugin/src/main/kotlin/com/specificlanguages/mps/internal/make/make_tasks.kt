@@ -41,6 +41,17 @@ internal fun Project.configureMakeTasks(
     val workerConfiguration = registerWorkerConfiguration()
     val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
 
+    configureMpsWorkerTaskDefaults(mps)
+    configureMakeTaskDefaults(libraries, missingDepsGuard)
+    configureExtractModuleDepsTaskDefaults(libraries)
+
+    val generateBuildScriptsTask =
+        registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, missingDepsGuard)
+    registerModuleDepsTasks(mps, libraries, workerConfiguration)
+    return generateBuildScriptsTask
+}
+
+private fun Project.configureMpsWorkerTaskDefaults(mps: DefaultMpsExtension) {
     tasks.withType(DefaultMpsWorkerTask::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.set(mps.mpsHome)
@@ -49,6 +60,9 @@ internal fun Project.configureMakeTasks(
         javaLauncher.convention(mps.javaLauncher)
         maxHeapSize.convention("2g")
     }
+}
+
+private fun Project.configureMakeTaskDefaults(libraries: MpsLibraries, missingDepsGuard: MissingDepsGuard) {
     tasks.withType(DefaultMakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
         // Each external library directory is an artifact root, which the make worker searches recursively for modules.
@@ -58,11 +72,13 @@ internal fun Project.configureMakeTasks(
         workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
         extraOutputPathsByModule.convention(emptyMap())
     }
+}
 
-    val generateBuildScriptsTask =
-        registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, missingDepsGuard)
-    registerModuleDepsTasks(mps, libraries, workerConfiguration, mps.discoveredMpsProjects)
-    return generateBuildScriptsTask
+private fun Project.configureExtractModuleDepsTaskDefaults(libraries: MpsLibraries) {
+    tasks.withType(DefaultExtractModuleDeps::class.java).configureEach {
+        artifactRoots.from(libraries.externalLibraryDirectories)
+        workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsModuleDepsWorker"))
+    }
 }
 
 private fun Project.registerWorkerConfiguration(): NamedDomainObjectProvider<Configuration> =
@@ -122,6 +138,49 @@ private fun Project.registerGenerateBuildScriptsTask(
     return generateBuildScriptsTask
 }
 
+/** Registers `updateModuleDeps` and `checkModuleDeps` for the MPS projects of this Gradle project. */
+private fun Project.registerModuleDepsTasks(
+    mps: DefaultMpsExtension,
+    libraries: MpsLibraries,
+    mpsMakeWorkerConfiguration: NamedDomainObjectProvider<Configuration>,
+) {
+    val projectDirsProvider = providers.provider {
+        val dirs = linkedSetOf<File>()
+        for (build in mps.builds) {
+            dirs.add(build.mpsProjectDirectory.get().asFile)
+        }
+        dirs.addAll(mps.discoveredMpsProjects)
+        if (dirs.isEmpty()) {
+            val rootDir = layout.projectDirectory.asFile
+            if (rootDir.resolve(".mps").isDirectory) {
+                dirs.add(rootDir)
+            }
+        }
+        dirs.toList()
+    }
+
+    fun DefaultExtractModuleDeps.configureCommon(check: Boolean) {
+        dependsOn(libraries.setupTask)
+        mpsProjectDirectories.convention(projectDirsProvider)
+        checkOnly.set(check)
+        workerClasspath.from(moduleDepsWorkerCodeLocations(), mpsMakeWorkerConfiguration)
+    }
+
+    val updateTask =
+        tasks.register("updateModuleDeps", DefaultExtractModuleDeps::class.java) {
+            group = "build setup"
+            description = "Extracts and updates checked-in <descriptor>.deps.json files for all MPS projects."
+            configureCommon(check = false)
+        }
+
+    tasks.register("checkModuleDeps", DefaultExtractModuleDeps::class.java) {
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        description = "Verifies that checked-in <descriptor>.deps.json files match the MPS projects."
+        mustRunAfter(updateTask)
+        configureCommon(check = true)
+    }
+}
+
 /**
  * Switches `generateBuildScripts` to the make worker, wires `mpsDistribution` onto make tasks, registers the per-module
  * `make_<module>` tasks for [plan], configures incremental `assemble<Name>` / `check<Name>` tracking, and points each
@@ -138,19 +197,7 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     val mpsDistributionFiles = mpsDistribution(mps.mpsHome)
     tasks.withType(DefaultMakeTask::class.java).configureEach { mpsDistribution.from(mpsDistributionFiles) }
 
-    generateBuildScriptsTask.configure {
-        if (stateTrackingDisabled) {
-            throw GradleException(
-                "Task '$GENERATE_BUILD_SCRIPTS_TASK_NAME' was already realized before mps.makeModulesSeparately() " +
-                    "was called, so Gradle disabled state tracking on it. Configure it lazily with " +
-                    "tasks.named(\"$GENERATE_BUILD_SCRIPTS_TASK_NAME\") { ... } or call " +
-                    "mps.makeModulesSeparately() earlier."
-            )
-        }
-        useExecuteGenerators.set(false)
-        generateBackendClasspath.setFrom(emptyList<Any>())
-        workerClasspath.setFrom(workerCodeLocation(), workerConfiguration)
-    }
+    reconfigureGenerateBuildScriptsForMakeWorker(generateBuildScriptsTask, workerConfiguration)
 
     val makeTasksByBuild =
         if (plan.missingDepsFiles.isNotEmpty()) {
@@ -189,6 +236,25 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
 
     for (build in mps.builds) {
         build.generateStepTasks.set(makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask)
+    }
+}
+
+private fun reconfigureGenerateBuildScriptsForMakeWorker(
+    generateBuildScriptsTask: TaskProvider<DefaultMakeBuildSolutions>,
+    workerConfiguration: NamedDomainObjectProvider<Configuration>,
+) {
+    generateBuildScriptsTask.configure {
+        if (stateTrackingDisabled) {
+            throw GradleException(
+                "Task '$GENERATE_BUILD_SCRIPTS_TASK_NAME' was already realized before mps.makeModulesSeparately() " +
+                    "was called, so Gradle disabled state tracking on it. Configure it lazily with " +
+                    "tasks.named(\"$GENERATE_BUILD_SCRIPTS_TASK_NAME\") { ... } or call " +
+                    "mps.makeModulesSeparately() earlier."
+            )
+        }
+        useExecuteGenerators.set(false)
+        generateBackendClasspath.setFrom(emptyList<Any>())
+        workerClasspath.setFrom(workerCodeLocation(), workerConfiguration)
     }
 }
 
