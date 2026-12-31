@@ -18,8 +18,8 @@ com.specificlanguages.mps-platform-cache.cacheRoot=~/.mps-platform-cache
 
 ## 2. Verify with any Gradle build
 
-Run any task that needs MPS or JBR (such as `./gradlew generateBuildScripts`). Subsequent Gradle builds using the same
-MPS or JBR coordinates reuse the extracted directories under `~/.mps-platform-cache`.
+Run any task that needs MPS or JBR (such as `./gradlew generateAntBuildScripts`). Subsequent Gradle builds using the
+same MPS or JBR coordinates reuse the extracted directories under `~/.mps-platform-cache`.
 
 Unused distributions are not cleaned up automatically; remove old directories under `~/.mps-platform-cache` when you no
 longer need them.

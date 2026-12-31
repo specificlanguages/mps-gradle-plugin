@@ -33,8 +33,7 @@ convention plugin.
 To plan make tasks and track inputs accurately without downloading or starting MPS at configuration time, the plugin
 reads checked-in `<descriptor>.deps.json` files placed next to each module descriptor (`.mpl`, `.msd`, `.devkit`).
 
-Generate or refresh these files with `updateModuleDeps` (type
-[`ExtractModuleDeps`](../reference/tasks.md#extractmoduledeps)) and check them into Git:
+Generate or refresh these files with `updateModuleDeps` and check them into Git:
 
 ```shell
 ./gradlew updateModuleDeps
@@ -75,7 +74,7 @@ Making modules separately enforces a stricter MPS project layout than Ant. Confi
 
 A listed module does not need to be a project module (listed in `.mps/modules.xml`), though `updateModuleDeps` extracts
 modules from the configured MPS projects
-([`ExtractModuleDeps.mpsProjectDirectories`](../reference/tasks.md#extractmoduledeps)).
+([`MpsExtension.mpsProjectDirectories`](../reference/extension.md#mpsextension)).
 
 ## Make tasks and module cycles
 
@@ -90,33 +89,34 @@ build solution's `.msd` or XML build models invalidates it directly).
 
 From that graph, the plugin registers:
 
-- `make_<module>` ([`MakeModuleCycle`](../reference/tasks.md#makemodulecycle)) for each made module (languages and their
-  generators get separate tasks);
-- `make_<module>_cycle` ([`MakeModuleCycle`](../reference/tasks.md#makemodulecycle)) for each module cycle (named after
-  its alphabetically first module).
+- `make_<module>` ([`MakeTask`](../reference/tasks.md#maketask)) for each made module (languages and their generators
+  get separate tasks);
+- `make_<module>_cycle` ([`MakeTask`](../reference/tasks.md#maketask)) for each module cycle (named after its
+  alphabetically first module);
+- `makeBuildSolutionsUsingWorker` ([`MakeTask`](../reference/tasks.md#maketask)), which makes the build solutions in the
+  cacheable make worker and backs the `generateAntBuildScripts` lifecycle task.
 
-Modules that MPS does not generate (such as devkits and `compile="ext"` modules) get no make task. Build solutions are
-made by `generateBuildScripts` ([`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions)), which also becomes
-cacheable in a make worker once [`makeModulesSeparately()`](../reference/extension.md#mpsextension) is enabled.
+Modules that MPS does not generate (such as devkits and `compile="ext"` modules) get no make task.
 
 <details>
-<summary>What modules generateBuildScripts loads in make worker mode and how to debug failures</summary>
+<summary>What modules makeBuildSolutionsUsingWorker loads and how to debug failures</summary>
 
-Before making the build solutions, `generateBuildScripts` deletes each build solution's declared output directories (its
-output root, `.caches` sibling, `classes_gen` when compiled by MPS, and any matching extra output directories). Existing
-Ant build scripts stay on disk until MPS overwrites them, so a failed run does not delete tracked scripts.
+Before making the build solutions, `makeBuildSolutionsUsingWorker` deletes each build solution's declared output
+directories (its output root, `.caches` sibling, `classes_gen` when compiled by MPS, and any matching extra output
+directories). Existing Ant build scripts stay on disk until MPS overwrites them, so a failed run does not delete tracked
+scripts.
 
-`generateBuildScripts` loads the build solutions as source modules alongside the listed modules of this Gradle project
-that generating the build solutions needs: their declared dependencies, imported devkits (with exported solutions and
-generation plans), and used or engaged languages (with generators and runtimes).
+`makeBuildSolutionsUsingWorker` loads the build solutions as source modules alongside the listed modules of this Gradle
+project that generating the build solutions needs: their declared dependencies, imported devkits (with exported
+solutions and generation plans), and used or engaged languages (with generators and runtimes).
 
 Build solutions of opted-in Gradle project dependencies are loaded as source modules; build solutions of Ant-generated
 Gradle project dependencies are loaded as packaged modules from their artifacts directories; build solutions of external
 libraries are always loaded as packaged modules from
 [`MpsExtension.externalLibraryDirectories`](../reference/extension.md#mpsextension).
 
-When making fails, `generateBuildScripts` prints MPS's errors and points to the worker's `idea.log` under
-`build/tmp/mpsMakeWorker/worker-<n>/system/log` (also logged at `--info` on success).
+When making fails, `makeBuildSolutionsUsingWorker` prints MPS's errors and points to the worker's `idea.log` under
+`<settingsDir>/.gradle/mps-make-worker/worker-<n>/system/log` (also logged at `--info` on success).
 
 The make worker uses `project-loader` from [mps-build-backends](https://github.com/mbeddr/mps-build-backends), resolved
 through the `mpsMakeWorker` [configuration](../reference/configurations-and-properties.md#configurations). Declare a
@@ -140,8 +140,8 @@ How a make task loads modules from a Gradle project dependency depends on whethe
   through a per-module variant of
   [`apiElements`](../reference/configurations-and-properties.md#resolvable-and-consumable-configurations) (including
   transitive forwarding across `api` and `embedded` Gradle project dependency chains). Downstream make tasks (and
-  `generateBuildScripts`, for build-language extensions) load only the needed upstream modules from their sources and
-  make outputs without running upstream `assemble<Name>`. Modules in unpublished
+  `makeBuildSolutionsUsingWorker`, for build-language extensions) load only the needed upstream modules from their
+  sources and make outputs without running upstream `assemble<Name>`. Modules in unpublished
   [`MainBuild`](../reference/builds.md#mainbuild)s (`published = false`) or
   [`TestBuild`](../reference/builds.md#testbuild)s are not exposed directly, though a published module pulls any
   unpublished helper modules it depends on transitively.
@@ -159,10 +159,11 @@ plan models) are present in the repository and fails naming any missing module o
 Re-making unchanged modules wastes CI and local build time, while stale `classes_gen` files can cause MPS to skip needed
 recompilation.
 
-Every [`MakeModuleCycle`](../reference/tasks.md#makemodulecycle) task (and `generateBuildScripts` when making modules
-separately) is `@CacheableTask`. Before running, each make task deletes its declared output directories, then caches the
-directories that MPS writes for its modules (the output root—`source_gen` by default—`classes_gen`, `test_gen`,
-plain-text and documentation facet directories, their `.caches` siblings, and any declared extra output directories).
+Every [`MakeTask`](../reference/tasks.md#maketask) (`make_<module>`, `make_<module>_cycle`, and
+`makeBuildSolutionsUsingWorker`) is `@CacheableTask`. Before running, each make task deletes its declared output
+directories, then caches the directories that MPS writes for its modules (the output root—`source_gen` by
+default—`classes_gen`, `test_gen`, plain-text and documentation facet directories, their `.caches` siblings, and any
+declared extra output directories).
 
 All file inputs use relative path sensitivity, so build-cache entries are relocatable across checkouts at different
 paths for Java-only modules. Modules compiled with Kotlin are not relocatable (MPS writes absolute paths into
@@ -256,21 +257,22 @@ and validation errors.
 Running make tasks one at a time leaves CPU cores idle, while starting an unlimited number of MPS JVMs exhausts RAM.
 
 Make tasks run concurrently across multiple make worker processes. Each worker isolates its MPS configuration, system,
-and log files in a locked `worker-<n>` subdirectory under [`MakeTask.workerDirectory`](../reference/tasks.md#maketask)
-(`build/tmp/mpsMakeWorker` by default), wiped when the worker starts.
+and log files in a locked `worker-<n>` subdirectory under `<settingsDir>/.gradle/mps-make-worker`, wiped when the worker
+starts. Because that directory is shared across the Gradle build, subprojects with matching
+`externalLibraryDirectories`, `pathVariables`, `javaLauncher`, `maxHeapSize`, and `environment` automatically reuse the
+same make worker processes.
 
-All [`MakeTask`](../reference/tasks.md#maketask) and [`ExtractModuleDeps`](../reference/tasks.md#extractmoduledeps)
-(`updateModuleDeps`, `checkModuleDeps`) tasks automatically share the Gradle build's
+All [`MakeTask`](../reference/tasks.md#maketask)s, `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and
+`checkModuleDeps` tasks automatically share the Gradle build's
 [parallel MPS task limit](05-build-lifecycle.md#limiting-parallel-mps-tasks) via
 [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension) (overridable with
 [`com.specificlanguages.mps.maxParallelMpsTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmpstasks)).
 
-Configure JVM settings on [`MakeTask`](../reference/tasks.md#maketask) uniformly so tasks share the same worker pool:
+Configure worker JVM heap size once on [`MpsExtension.maxHeapSize`](../reference/extension.md#mpsextension) so all make
+tasks, `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and `checkModuleDeps` share uniform JVM settings:
 
 ```kotlin
-import com.specificlanguages.mps.MakeTask
-
-tasks.withType<MakeTask>().configureEach {
+mps {
     maxHeapSize = "4g"
 }
 ```
@@ -283,7 +285,7 @@ For a release build, you may want to bypass per-module make tasks and build cach
 Pass [`-Pmps.makeModulesSeparately=false`](../reference/configurations-and-properties.md#mpsmakemodulesseparately) (or
 skip calling [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension)) to return the generate step
 of every MPS build to Ant (`generate<Name>` → `antGenerate<Name>`), omit per-module make tasks and per-module
-cross-project variants, and run `generateBuildScripts` uncached via `execute-generators`. Neither manual
+cross-project variants, and run `generateAntBuildScripts` uncached via `execute-generators`. Neither manual
 `builds { ... }` declarations nor [`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) require
 `.deps.json` files in Ant mode. `assemble<Name>` and `check<Name>` continue running through Ant as usual.
 

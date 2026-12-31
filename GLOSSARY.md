@@ -163,8 +163,9 @@ module descriptor: by default `source_gen` in the module directory, or `generato
 generation caches next to it, in a directory with the suffix `.caches`. _Avoid_: source_gen (when the descriptor may set
 another directory), generator output path (the attribute, not the directory)
 
-**Build solution make task**: The **make task** of the **build solutions**, `generateBuildScripts`, whose output is the
-**Ant build scripts** themselves. _Avoid_: build solution make, build script generation
+**Build solution make task**: The **make task** of the **build solutions**, `makeBuildSolutionsUsingWorker` (invoked
+through the `generateAntBuildScripts` lifecycle task), whose output is the **Ant build scripts** themselves. _Avoid_:
+build solution make, build script generation
 
 **Single make task**: The experimental option "Execute a complete MPS make task" (`BuildMPSPlugin.useMakeTask`) of the
 MPS plugin settings of an **MPS build project**, in which the **generate step** has MPS generate and compile all its

@@ -21,15 +21,16 @@ dependency. It does not run MPS or build Gradle project dependencies.
 Checking generated Ant build scripts into Git and remembering to regenerate them in MPS after every build-model edit
 causes drift between MPS and CI.
 
-The `generateBuildScripts` task (type [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions)) regenerates all
-Ant build scripts of the Gradle project from your build solutions. By default it runs `execute-generators` from
+The `generateAntBuildScripts` lifecycle task regenerates all Ant build scripts of the Gradle project from your build
+solutions. By default it delegates to `makeBuildSolutionsUsingBackend`, which runs `execute-generators` from
 [mps-build-backends](https://github.com/mbeddr/mps-build-backends) (resolved through the `executeGenerators`
 [configuration](../reference/configurations-and-properties.md#configurations)) on each MPS project holding your build
-solutions, and the task runs uncached.
+solutions without task state tracking.
 
 When you opt into [making modules separately](06-making-modules-separately.md#make-tasks-and-module-cycles)
-([`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension)), `generateBuildScripts` switches to a
-cacheable [make worker](01-why-mps-gradle-plugin.md#the-three-worlds-of-mps) instead of `execute-generators`.
+([`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension)), `generateAntBuildScripts` delegates to
+the cacheable `makeBuildSolutionsUsingWorker` [make worker](01-why-mps-gradle-plugin.md#the-three-worlds-of-mps) task
+instead of `makeBuildSolutionsUsingBackend`.
 
 ## Generating, assembling, and testing
 
@@ -41,7 +42,7 @@ For every [`MpsBuild`](../reference/builds.md#mpsbuild) named `<name>`, the plug
 [Task dependency graph](../reference/tasks.md#task-dependency-graph)):
 
 1. `generate<Name>` – lifecycle task that generates and compiles the MPS build's modules. By default it depends on
-   `antGenerate<Name>`, which runs the Ant `generate` target (generate step) after `generateBuildScripts`.
+   `antGenerate<Name>`, which runs the Ant `generate` target (generate step) after `generateAntBuildScripts`.
 2. `assemble<Name>` ([`MainBuild`](../reference/builds.md#mainbuild) only) – runs Ant `clean` and `assemble` (assemble
    step) in that order, placing packaged modules in `artifactsDirectory`.
 3. `check<Name>` ([`TestBuild`](../reference/builds.md#testbuild) only) – runs Ant `clean` and `check` in that order (in
@@ -97,11 +98,11 @@ execute concurrently across the entire Gradle build based on host CPUs and physi
 [`com.specificlanguages.mps.maxParallelMpsTasks`](../reference/configurations-and-properties.md#comspecificlanguagesmpsmaxparallelmpstasks)
 for the default formula and how to override it.
 
-The service is attached automatically to the plugin's MPS-running tasks (such as `generateBuildScripts`,
-`antGenerate<Name>`, and `check<Name>`; see [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension)
-for the full list). It is **not** attached to `assemble<Name>` (which runs Ant `javac` and packaging without starting
-MPS) or to user-registered [`RunAnt`](../reference/tasks.md#runant) tasks, so cheap packaging tasks are not stalled
-behind MPS JVMs.
+The service is attached automatically to the plugin's MPS-running tasks (such as `makeBuildSolutionsUsingBackend`,
+`makeBuildSolutionsUsingWorker`, `make_*`, `updateModuleDeps`, `checkModuleDeps`, `antGenerate<Name>`, and
+`check<Name>`; see [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension) for the full list). It is
+**not** attached to `assemble<Name>` (which runs Ant `javac` and packaging without starting MPS) or to user-registered
+[`RunAnt`](../reference/tasks.md#runant) tasks, so cheap packaging tasks are not stalled behind MPS JVMs.
 
 If you register a custom task (such as a [`RunAnt`](../reference/tasks.md#runant) task invoking a custom MPS target)
 that launches MPS, attach [`MpsExtension.parallelismService`](../reference/extension.md#mpsextension) so it shares the

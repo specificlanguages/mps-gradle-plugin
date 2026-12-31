@@ -11,8 +11,8 @@ Configure the itemis Nexus Maven repository (or an internal mirror of it) in two
   from [mps-build-backends](https://github.com/mbeddr/mps-build-backends) (used to configure JVM launch options per MPS
   version).
 - As a **project repository** in `build.gradle.kts` alongside `mavenCentral()`, so Gradle can download MPS, the JBR,
-  `project-loader` (which runs MPS inside the make worker), `execute-generators` (which runs `generateBuildScripts` by
-  default), and their transitive dependencies.
+  `project-loader` (which runs MPS inside the make worker), `execute-generators` (which runs `generateAntBuildScripts`
+  by default), and their transitive dependencies.
 
 ```kotlin
 // settings.gradle.kts

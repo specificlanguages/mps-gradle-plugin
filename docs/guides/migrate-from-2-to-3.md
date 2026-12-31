@@ -109,18 +109,17 @@ tasks.named<RunAnt>("antGenerateLanguages") {
 }
 ```
 
-- `GenerateBuildScripts` is replaced by [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (a subtype of
-  [`MakeTask`](../reference/tasks.md#maketask)). Update any `tasks.withType<GenerateBuildScripts>()` or
-  `tasks.named<GenerateBuildScripts>("generateBuildScripts")` customizations to
-  [`MakeTask`](../reference/tasks.md#maketask) or [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions), and
-  move any `GenerateBuildScripts.environment` customization to
-  [`mps.environment`](../reference/extension.md#mpsextension) (see
+- `GenerateBuildScripts` is removed, and `generateBuildScripts` is renamed to the `generateAntBuildScripts` lifecycle
+  task (`Task`), delegating to `makeBuildSolutionsUsingBackend` by default or `makeBuildSolutionsUsingWorker` (type
+  [`MakeTask`](../reference/tasks.md#maketask)) when
+  [`mps.makeModulesSeparately()`](../reference/extension.md#mpsextension) is enabled. Update CLI invocations and task
+  references from `generateBuildScripts` to `generateAntBuildScripts`, and move any `GenerateBuildScripts.environment`
+  customization to [`mps.environment`](../reference/extension.md#mpsextension) and heap-size customization to
+  [`mps.maxHeapSize`](../reference/extension.md#mpsextension) (see
   [Generating Ant build scripts](../learn/05-build-lifecycle.md#generating-ant-build-scripts)):
 
 ```kotlin
-import com.specificlanguages.mps.MakeTask
-
-tasks.withType<MakeTask>().configureEach {
+mps {
     maxHeapSize = "4g"
 }
 ```
@@ -162,19 +161,24 @@ dependencies {
 
 ## 5. Complete migration checklist
 
-| 2.x                                                                                                   | 3.0                                                                                                                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `mpsDefaults { ... }` (`MpsDefaultsExtension`)                                                        | `mps { ... }` ([`MpsExtension`](../reference/extension.md#mpsextension))                                                                                                                                                                                                             |
-| `mpsDefaults.mpsLibrariesDirectory`                                                                   | `tasks.named<Sync>("resolveMpsLibraries") { into(...) }` (or [`mps.externalLibraryDirectories`](../reference/extension.md#mpsextension)`.setFrom(...)` for externally managed directories)                                                                                           |
-| `mpsBuilds { ... }`                                                                                   | `mps { builds { ... } }`                                                                                                                                                                                                                                                             |
-| `bundledDependencies { ... }`                                                                         | `mps { bundledDependencies { ... } }`                                                                                                                                                                                                                                                |
-| `MpsBuild.buildFile`                                                                                  | [`MpsBuild.antBuildScript`](../reference/builds.md#mpsbuild)                                                                                                                                                                                                                         |
-| `MpsBuild.buildArtifactsDirectory`                                                                    | [`MpsBuild.artifactsDirectory`](../reference/builds.md#mpsbuild)                                                                                                                                                                                                                     |
-| [`MpsBuild.generateTask`](../reference/builds.md#mpsbuild) ([`RunAnt`](../reference/tasks.md#runant)) | Lifecycle `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`](../reference/tasks.md#runant))                                                                                                                                                                                 |
-| `GenerateBuildScripts`                                                                                | [`MakeBuildSolutions`](../reference/tasks.md#makebuildsolutions) (uses `executeGenerators` by default; `mpsMakeWorker` with [`makeModulesSeparately()`](../reference/extension.md#mpsextension); `environment` moved to [`mps.environment`](../reference/extension.md#mpsextension)) |
-| `setup` built and extracted Gradle project dependencies                                               | Add project library entries to upstream sources                                                                                                                                                                                                                                      |
-| `assemble` ran `zip` and skipped `published = false` [`MainBuild`](../reference/builds.md#mainbuild)s | `assemble` builds all [`MainBuild`](../reference/builds.md#mainbuild)s and no longer runs `zip`; run `zip` or `publish` to package published MPS builds                                                                                                                              |
-| Non-plugin Gradle project dependency resolved zip implicitly (or via `configuration = "default"`)     | Specify `artifact { type = "zip" }` (`default` configuration is no longer configured)                                                                                                                                                                                                |
-| [`RunAnt`](../reference/tasks.md#runant) passed properties via `-D`                                   | Passes properties via `-propertyfile`                                                                                                                                                                                                                                                |
+| 2.x                                                     | 3.0                                                                                 |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `mpsDefaults { ... }` (`MpsDefaultsExtension`)          | `mps { ... }` ([`MpsExtension`][ext])                                               |
+| `mpsDefaults.mpsLibrariesDirectory`                     | `resolveMpsLibraries` `into(...)` or [`mps.externalLibraryDirectories`][ext]        |
+| `mpsBuilds { ... }`                                     | `mps { builds { ... } }`                                                            |
+| `bundledDependencies { ... }`                           | `mps { bundledDependencies { ... } }`                                               |
+| `MpsBuild.buildFile`                                    | [`MpsBuild.antBuildScript`][build]                                                  |
+| `MpsBuild.buildArtifactsDirectory`                      | [`MpsBuild.artifactsDirectory`][build]                                              |
+| [`MpsBuild.generateTask`][build] ([`RunAnt`][ant])      | `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`][ant])                   |
+| `generateBuildScripts` (`GenerateBuildScripts`)         | `generateAntBuildScripts` (`Task`); `environment` and `maxHeapSize` on [`mps`][ext] |
+| `setup` built and extracted Gradle project dependencies | Add project library entries to upstream sources                                     |
+| `assemble` ran `zip`, skipped `published = false`       | `assemble` builds all [`MainBuild`][main]s; run `zip` or `publish` to package       |
+| Non-plugin project dependency resolved zip implicitly   | Specify `artifact { type = "zip" }` (`default` configuration removed)               |
+| [`RunAnt`][ant] passed properties via `-D`              | Passes properties via `-propertyfile`                                               |
+
+[ext]: ../reference/extension.md#mpsextension
+[build]: ../reference/builds.md#mpsbuild
+[main]: ../reference/builds.md#mainbuild
+[ant]: ../reference/tasks.md#runant
 
 After migrating, you can optionally adopt [Make modules separately (experimental)](make-modules-separately.md).

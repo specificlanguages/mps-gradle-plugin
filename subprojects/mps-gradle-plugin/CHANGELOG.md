@@ -27,12 +27,19 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   [MPS-39543](https://youtrack.jetbrains.com/issue/MPS-39543/Build-language-allow-transitive-dependencies) (2026.1 and
   later).
 - `MpsExtension.environment`: additional environment variables merged on top of the current process environment for
-  processes started by `RunAnt`, `MakeTask`, and `ExtractModuleDeps`.
+  processes started by `RunAnt`, `MakeTask`s, `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and
+  `checkModuleDeps`.
+- `MpsExtension.maxHeapSize`: maximum heap size (`-Xmx`, default `"2g"`) for MPS processes started by `MakeTask`s,
+  `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and `checkModuleDeps` (excluding `RunAnt`).
+- `MpsExtension.mpsProjectDirectories` (experimental): `ConfigurableFileCollection` of MPS project directories extracted
+  or verified by `updateModuleDeps` and `checkModuleDeps` (defaults to the distinct `MpsBuild.mpsProjectDirectory`
+  directories of `mps.builds`, or the Gradle project directory if `.mps/` exists; supports `from(...)` and
+  `setFrom(...)`).
 - `RunAnt.artifactsDirectories`: passes each dependency artifacts directory `X` to Ant as `artifacts.X`, tracking only
   directory paths as task inputs.
-- `generate`: lifecycle task depending on `generateBuildScripts` and `generate<Name>` of every MPS build (published and
-  unpublished main builds, and test builds).
-- `updateModuleDeps` and `checkModuleDeps` (`ExtractModuleDeps`, experimental): extract and verify checked-in per-module
+- `generate`: lifecycle task depending on `generateAntBuildScripts` and `generate<Name>` of every MPS build (published
+  and unpublished main builds, and test builds).
+- `updateModuleDeps` and `checkModuleDeps` (experimental): extract and verify checked-in per-module
   `<descriptor>.deps.json` files using MPS's own APIs in `EnvironmentKind.MPS`, including devkit `<generation-plan>`
   dependencies (plan modules, required languages, and required generators).
 - `mps.buildsFromBuildSolutions(...)` (experimental): reads the given build solution descriptors and their XML build
@@ -45,13 +52,14 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   configuration if any are missing; pass `-Pmps.makeModulesSeparately=false` to disable cleanly for bootstrapping
   `updateModuleDeps` or falling back to Ant) to replace the Ant generate step of main and test builds with cacheable
   per-module and per-cycle make tasks (`make_<module>`, `make_<module>_cycle`) in MPS make order (with separate tasks
-  for generators) and makes `generateBuildScripts` cacheable in a long-lived MPS make worker. Locks `mps.builds` and
-  snapshotted properties (`pathVariables`, `buildSolutionDescriptor`, `antBuildScript`, `MainBuild.published`, and
-  `mps.caching` rules) against further changes. Opted-in Gradle projects expose per-module variants (with transitive
-  forwarding across `api` and `embedded` Gradle project dependencies) so downstream make tasks load only needed upstream
-  modules without assembling upstream MPS builds, falling back to artifacts directories for Ant-generated Gradle project
-  dependencies. Make tasks verify required external module IDs and directly imported devkit generation plans at
-  execution time. See [Making modules separately](../../docs/learn/06-making-modules-separately.md).
+  for generators) and switches `generateAntBuildScripts` from `makeBuildSolutionsUsingBackend` to the cacheable
+  `makeBuildSolutionsUsingWorker` task running in a long-lived MPS make worker. Locks `mps.builds` and snapshotted
+  properties (`pathVariables`, `buildSolutionDescriptor`, `antBuildScript`, `MainBuild.published`, and `mps.caching`
+  rules) against further changes. Opted-in Gradle projects expose per-module variants (with transitive forwarding across
+  `api` and `embedded` Gradle project dependencies) so downstream make tasks load only needed upstream modules without
+  assembling upstream MPS builds, falling back to artifacts directories for Ant-generated Gradle project dependencies.
+  Make tasks verify required external module IDs and directly imported devkit generation plans at execution time. See
+  [Making modules separately](../../docs/learn/06-making-modules-separately.md).
 - `mps.caching { extraOutputs { ... } }` (`CachingOptions`, `ExtraOutputs`, `ExtraOutputDirectories`, experimental):
   declare extra output directories by language, devkit, or module (additively across repeated calls before
   `makeModulesSeparately()`) for make tasks to delete before running, cache, forward across Gradle project dependencies,
@@ -66,20 +74,22 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   one-time warning and can be silenced with `mps.caching { ignoreBuildConcepts(...) }`
   (`CachingOptions.ignoreBuildConcepts`, experimental). See
   [Incremental assemble and check tasks](../../docs/learn/06-making-modules-separately.md#incremental-assemble-and-check-tasks).
-- `MakeTask`, `MakeBuildSolutions`, and `MakeModuleCycle` (experimental): public task interfaces for configuring make
-  tasks (such as `maxHeapSize`, `javaLauncher`, and `workerDirectory`).
+- `MakeTask` (experimental): public task interface extending `Task` implemented by `makeBuildSolutionsUsingWorker` and
+  all `make_<module>` / `make_<module>_cycle` tasks, for targeting all make tasks at once with
+  `tasks.withType<MakeTask>()`. Worker JVM settings (`javaLauncher`, `maxHeapSize`, `environment`) are configured once
+  on `MpsExtension` so make tasks share make worker processes uniformly.
 - `MpsAttributes`: public Gradle attribute constants (`CONTENTS`, `CONTENTS_ARTIFACTS`, `CONTENTS_BUILD_SOLUTIONS`) for
   selecting MPS variants of `apiElements` in custom configurations and artifact views. See
   [Configurations, component, and Gradle properties](../../docs/reference/configurations-and-properties.md#attributes).
 - Shared MPS task parallelism service (`MpsExtension.parallelismService`, experimental): a build-wide Gradle
   `BuildService` caps concurrent MPS-running tasks across the Gradle build to
   `max(1, min(cpus / 4, (physicalMemory - 8 GiB) / 3 GiB))` (further limited by `--max-workers`) and is overridable with
-  `com.specificlanguages.mps.maxParallelMpsTasks`. Wired automatically onto `MakeTask` (`generateBuildScripts`,
-  `make_*`), `ExtractModuleDeps` (`updateModuleDeps`, `checkModuleDeps`), MPS-spawning `RunAnt` tasks
-  (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks (`MpsCheck`, `MpsExecute`, `MpsGenerate`, `MpsMigrate`,
-  `Remigrate`), while leaving `assemble<Name>` and custom `RunAnt` tasks uncapped unless they call
-  `usesService(mps.parallelismService)`. Make tasks run concurrently across isolated `worker-<n>` processes under
-  `MakeTask.workerDirectory`. See
+  `com.specificlanguages.mps.maxParallelMpsTasks`. Wired automatically onto `MakeTask`s
+  (`makeBuildSolutionsUsingWorker`, `make_*`), `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, `checkModuleDeps`,
+  MPS-spawning `RunAnt` tasks (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks (`MpsCheck`, `MpsExecute`,
+  `MpsGenerate`, `MpsMigrate`, `Remigrate`), while leaving `assemble<Name>` and custom `RunAnt` tasks uncapped unless
+  they call `usesService(mps.parallelismService)`. Make tasks run concurrently across isolated `worker-<n>` processes
+  under `<settingsDir>/.gradle/mps-make-worker` (sharing make workers across subprojects with matching settings). See
   [Limiting parallel MPS tasks](../../docs/learn/05-build-lifecycle.md#limiting-parallel-mps-tasks) and
   [Parallel make workers](../../docs/learn/06-making-modules-separately.md#parallel-make-workers).
 - `BundledDependency` now implements Gradle's `Dependencies` interface, allowing `dependency(project(":..."))` directly
@@ -96,11 +106,13 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   without running `resolveMpsLibraries`.
 - **Breaking:** Renamed `MpsBuild.buildFile` to `antBuildScript` and `MpsBuild.buildArtifactsDirectory` to
   `artifactsDirectory`.
-- **Breaking:** Replaced `GenerateBuildScripts` with `MakeBuildSolutions` (subtype of `MakeTask`), and moved
-  `GenerateBuildScripts.environment` to `MpsExtension.environment`. By default `generateBuildScripts` continues to run
-  `execute-generators` (using the `executeGenerators` configuration) as in 2.x without requiring `.deps.json` files;
-  when `mps.makeModulesSeparately()` is enabled, it runs in the cacheable MPS make worker (using the `mpsMakeWorker`
-  configuration for `project-loader`), loading only the modules needed to generate the build solutions. See
+- **Breaking:** Removed `GenerateBuildScripts` and replaced `generateBuildScripts` with the `generateAntBuildScripts`
+  lifecycle task (`Task`), moving `GenerateBuildScripts.environment` to `MpsExtension.environment` and JVM heap
+  configuration to `MpsExtension.maxHeapSize`. By default `generateAntBuildScripts` delegates to
+  `makeBuildSolutionsUsingBackend` (using the `executeGenerators` configuration) as in 2.x without requiring
+  `.deps.json` files; when `mps.makeModulesSeparately()` is enabled, it delegates to the cacheable
+  `makeBuildSolutionsUsingWorker` task (`MakeTask`, using the `mpsMakeWorker` configuration for `project-loader`),
+  loading only the modules needed to generate the build solutions. See
   [Generating Ant build scripts](../../docs/learn/05-build-lifecycle.md#generating-ant-build-scripts).
 - **Breaking:** `generate<Name>` is now a lifecycle task (`MpsBuild.generateTask` is `TaskProvider<Task>`). The Ant
   `generate` target runs in `antGenerate<Name>`, which `generate<Name>` depends on unless the Gradle project makes

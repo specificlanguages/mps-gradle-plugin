@@ -27,8 +27,8 @@ already in `build.gradle.kts`, pass
 
 If a Gradle project holds multiple MPS projects that are not all referenced by
 [`mps.builds`](../reference/extension.md#mpsextension), configure
-[`ExtractModuleDeps.mpsProjectDirectories`](../reference/tasks.md#extractmoduledeps) on
-[`ExtractModuleDeps`](../reference/tasks.md#extractmoduledeps) tasks before running `updateModuleDeps`.
+[`MpsExtension.mpsProjectDirectories`](../reference/extension.md#mpsextension) (calling `from(...)` to append or
+`setFrom(...)` to replace the default) before running `updateModuleDeps`.
 
 Add `./gradlew checkModuleDeps` to CI so out-of-date `.deps.json` files are caught automatically.
 
@@ -59,12 +59,11 @@ opt-in call in `afterEvaluate { mps.makeModulesSeparately() }` inside the conven
 
 ## 3. Configure worker heap and parallelism (optional)
 
-Adjust the worker JVM heap on [`MakeTask`](../reference/tasks.md#maketask) so all make tasks share the same worker pool:
+Adjust the MPS worker JVM heap once on [`MpsExtension.maxHeapSize`](../reference/extension.md#mpsextension) so make
+tasks, `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and `checkModuleDeps` share uniform JVM settings:
 
 ```kotlin
-import com.specificlanguages.mps.MakeTask
-
-tasks.withType<MakeTask>().configureEach {
+mps {
     maxHeapSize = "4g"
 }
 ```
@@ -85,8 +84,8 @@ Run with cached per-module make tasks (enable Gradle's build cache with `--build
 ./gradlew build --build-cache
 ```
 
-Fall back to the Ant generate step and uncached `execute-generators` `generateBuildScripts` (for example, when cutting a
-clean release):
+Fall back to the Ant generate step and uncached `execute-generators` `generateAntBuildScripts` (for example, when
+cutting a clean release):
 
 ```shell
 ./gradlew clean build --no-build-cache -Pmps.makeModulesSeparately=false
@@ -99,7 +98,6 @@ clean release):
 
 ```kotlin
 import com.specificlanguages.mps.MainBuild
-import com.specificlanguages.mps.MakeTask
 import com.specificlanguages.mps.TestBuild
 
 plugins {
@@ -118,6 +116,8 @@ dependencies {
 }
 
 mps {
+    maxHeapSize = "4g"
+
     builds {
         val languages = create<MainBuild>("languages") {
             artifactsDirectory = layout.buildDirectory.dir("artifacts/my.languages")
@@ -140,10 +140,6 @@ mps {
     }
 
     makeModulesSeparately()
-}
-
-tasks.withType<MakeTask>().configureEach {
-    maxHeapSize = "4g"
 }
 ```
 
