@@ -105,10 +105,10 @@ interface MpsExtension {
 - `builds(action)` – configures `builds`.
 - `bundledDependencies(action)` – configures `bundledDependencies`.
 - `caching(action)` (`@Incubating`) – configures `caching`. Repeated calls add to earlier configuration.
-- `buildsFromBuildSolutions(vararg descriptors)` (`@Incubating`) – reads the checked-in `<descriptor>.deps.json` files
-  of each build solution descriptor (resolved as by `Project.files`, canonicalized, and deduplicated within each call)
-  and creates one [`MpsBuild`](builds.md#mpsbuild) per MPS build project root under its verbatim name:
-  [`TestBuild`](builds.md#testbuild) if it applies `jetbrains.mps.build.mps.tests`, otherwise
+- `buildsFromBuildSolutions(vararg descriptors)` (`@Incubating`) – reads each build solution descriptor (resolved as by
+  `Project.files`, canonicalized, and deduplicated within each call) and its XML build models (`.mps` or file-per-root
+  `.model`/`*.mpsr`) and creates one [`MpsBuild`](builds.md#mpsbuild) per MPS build project root under its verbatim
+  name: [`TestBuild`](builds.md#testbuild) if it applies `jetbrains.mps.build.mps.tests`, otherwise
   [`MainBuild`](builds.md#mainbuild). Applies conventions for:
   - `mpsProjectDirectory` – nearest ancestor of the build solution inside the Gradle settings directory containing
     `.mps/` (leaving `layout.projectDirectory` if none exists);
@@ -121,13 +121,12 @@ interface MpsExtension {
   Wires `dependsOn` edges between derived MPS builds of the same Gradle project matching `BuildProjectDependency`
   targets across all calls in either order (external targets and manually declared MPS builds are not wired
   automatically). May be called more than once, before or after manually declared MPS builds, and before configuring
-  `pathVariables`. Leaves `builds` open for later adjustments (`named(...)`) or manual entries. If a build solution's
-  `.deps.json` file is missing, logs a warning and defers failure to execution time so `updateModuleDeps` can run.
+  `pathVariables`. Leaves `builds` open for later adjustments (`named(...)`) or manual entries.
   - **Errors:** fails configuration if `makeModulesSeparately()` was already called, if zero descriptors are resolved,
-    if a path is missing or not a file or not a solution descriptor, if two MPS build projects share a name or node
-    reference (including across calls or against a manually declared MPS build), if an MPS build project depends on
-    itself or on a [`TestBuild`](builds.md#testbuild), or if a `.deps.json` file cannot be parsed. Logs a warning if a
-    build solution contains zero MPS build projects.
+    if a path is missing or not a file or not a `<solution>` descriptor, if a build solution contains a binary model
+    (`.mpb`) or malformed/non-v9 XML model, if two MPS build projects share a name or node reference (including across
+    calls or against a manually declared MPS build), or if an MPS build project depends on itself or on a
+    [`TestBuild`](builds.md#testbuild). Logs a warning if a build solution contains zero MPS build projects.
 
 - `makeModulesSeparately()` (`@Incubating`) – reads checked-in `<descriptor>.deps.json` files to replace the generate
   step of every MPS build of the Gradle project with cacheable [`MakeModuleCycle`](tasks.md#makemodulecycle) make tasks,
@@ -135,13 +134,16 @@ interface MpsExtension {
   `assemble<Name>` and `check<Name>` so unchanged tasks are marked `UP-TO-DATE`. Locks `builds` against additions and
   removals, freezes [`caching`](#cachingoptions) rules, and finalizes snapshotted properties (`pathVariables`, each MPS
   build's `buildSolutionDescriptor` and `antBuildScript`, and each `MainBuild`'s `published`) against further changes.
-  If any `.deps.json` file is missing, configuration still succeeds so `updateModuleDeps` can run while lifecycle and
-  make tasks fail at execution time.
-  - **Errors:** fails configuration if called more than once, if an MPS build is added or removed afterwards, if
-    snapshotted properties or `caching` rules are mutated afterwards, or if the MPS project layout violates any
-    requirement: duplicate listed modules, a listed module descriptor missing on disk, a module cycle spanning two MPS
-    builds, overlapping output directories or source/output overlap, missing `antBuildScript`, or no MPS build project
-    matching an MPS build's `antBuildScript`.
+  When the [`mps.makeModulesSeparately`](configurations-and-properties.md#mpsmakemodulesseparately) Gradle property is
+  set to `false`, the call is a no-op, leaving the Gradle project in Ant mode (for bootstrapping `updateModuleDeps` or
+  falling back to Ant).
+  - **Errors:** fails configuration if the `mps.makeModulesSeparately` Gradle property is neither `true` nor `false`, if
+    called more than once, if any required `<descriptor>.deps.json` file is missing (listing all missing files and
+    instructing `./gradlew updateModuleDeps -Pmps.makeModulesSeparately=false`), if an MPS build is added or removed
+    afterwards, if snapshotted properties or `caching` rules are mutated afterwards, or if the MPS project layout
+    violates any requirement: duplicate listed modules, a build solution or listed module descriptor missing on disk, a
+    module cycle spanning two MPS builds, overlapping output directories or source/output overlap, missing
+    `antBuildScript`, or no MPS build project matching an MPS build's `antBuildScript`.
 
 **Learn:** [Pinning MPS and the JetBrains Runtime](../learn/02-mps-and-jbr.md#pinning-mps-and-the-jetbrains-runtime),
 [Declaring MPS builds](../learn/03-mps-builds.md#declaring-mps-builds),

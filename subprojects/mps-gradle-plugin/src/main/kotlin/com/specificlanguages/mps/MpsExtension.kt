@@ -70,9 +70,10 @@ interface MpsExtension {
     fun builds(action: Action<in PolymorphicDomainObjectContainer<MpsBuild>>)
 
     /**
-     * Reads checked-in `<descriptor>.deps.json` files of each given build solution descriptor (resolved as by
-     * `Project.files`) and populates [builds] with one [MpsBuild] per MPS build project root under its verbatim name:
-     * [TestBuild] when the MPS build project applies `jetbrains.mps.build.mps.tests`, otherwise [MainBuild].
+     * Reads each given build solution descriptor (resolved as by `Project.files`) and its XML build models (`.mps` or
+     * file-per-root `.model`/`*.mpsr`), and populates [builds] with one [MpsBuild] per MPS build project root under its
+     * verbatim name: [TestBuild] when the MPS build project applies `jetbrains.mps.build.mps.tests`, otherwise
+     * [MainBuild].
      *
      * Must be called before [makeModulesSeparately]. May be called more than once and alongside manually declared MPS
      * builds; dependencies between MPS build projects derived across calls are wired automatically, and [builds] stays
@@ -106,7 +107,9 @@ interface MpsExtension {
      * afterwards MPS builds cannot be added or removed, [caching] rules are frozen, and snapshotted properties
      * ([pathVariables], each MPS build's [MpsBuild.buildSolutionDescriptor] and [MpsBuild.antBuildScript], and each
      * [MainBuild.published]) are locked against further changes. It reads checked-in `<descriptor>.deps.json` files of
-     * the MPS builds when it is called.
+     * the MPS builds when it is called and fails configuration if any required `.deps.json` file is missing. Pass
+     * `-Pmps.makeModulesSeparately=false` to disable it cleanly (for example to bootstrap `.deps.json` files with
+     * `updateModuleDeps` or fall back to Ant).
      */
     @Incubating fun makeModulesSeparately()
 }

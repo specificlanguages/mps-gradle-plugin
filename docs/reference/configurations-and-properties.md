@@ -84,6 +84,17 @@ publications {
 
 ## Gradle properties
 
+### `mps.makeModulesSeparately`
+
+Boolean (`true` or `false`, case-insensitive, trimmed) controlling whether
+[`MpsExtension.makeModulesSeparately`](extension.md#mpsextension) takes effect. Set `-Pmps.makeModulesSeparately=false`
+on the command line to disable per-module make tasks and return the Gradle project to normal Ant mode—for example to
+bootstrap missing `<descriptor>.deps.json` files with `./gradlew updateModuleDeps -Pmps.makeModulesSeparately=false` or
+to run a clean Ant release build.
+
+- **Default:** `true`.
+- **Errors:** fails configuration if the value is neither `true` nor `false`.
+
 ### `com.specificlanguages.mps.maxParallelMpsTasks`
 
 Positive integer (`>= 1`) capping concurrent tasks using [`MpsExtension.parallelismService`](extension.md#mpsextension)

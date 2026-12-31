@@ -140,7 +140,7 @@ interface MakeBuildSolutions : MakeTask
 
 - **Default mode** (without [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension)): runs
   `execute-generators` from the `executeGenerators` configuration against each MPS project without task state tracking
-  (requiring no `.deps.json` files unless [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) is used).
+  (requiring no `.deps.json` files).
 - **Make-worker mode** (with [`MpsExtension.makeModulesSeparately`](extension.md#mpsextension)): runs in the cacheable
   make worker (`@CacheableTask`), additionally tracking listed module descriptors as inputs and generated Ant build
   scripts as outputs.
@@ -181,9 +181,8 @@ interface ExtractModuleDeps : Task {
 ```
 
 - `mpsProjectDirectories` – MPS project directories to open and extract. Defaults to the MPS project directories of
-  `mps.builds` and build solutions passed to [`MpsExtension.buildsFromBuildSolutions`](extension.md#mpsextension) (or
-  the Gradle project directory if it contains `.mps/`). Project library entries declared in each MPS project's
-  `.mps/libraries.xml` are also loaded alongside `mps.externalLibraryDirectories`.
+  `mps.builds` (or the Gradle project directory if it contains `.mps/`). Project library entries declared in each MPS
+  project's `.mps/libraries.xml` are also loaded alongside `mps.externalLibraryDirectories`.
 - `javaLauncher`, `maxHeapSize`, `workerDirectory` – worker JVM configuration matching [`MakeTask`](#maketask) (default
   `workerDirectory` is `build/tmp/mpsModuleDepsWorker`).
 

@@ -40,11 +40,15 @@ Generate or refresh these files with `updateModuleDeps` (type
 ./gradlew updateModuleDeps
 ```
 
-When setting up a Gradle project for the first time, run `./gradlew updateModuleDeps` and commit the generated
-`.deps.json` files **before** switching `build.gradle.kts` to
-[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension) or
-[`makeModulesSeparately()`](../reference/extension.md#mpsextension) (so derived builds exist before any
-`builds.named(...)` or task customizations run).
+When setting up a Gradle project for the first time, run `./gradlew updateModuleDeps` before enabling
+[`makeModulesSeparately()`](../reference/extension.md#mpsextension) — or, if `makeModulesSeparately()` is already
+enabled in `build.gradle.kts`, pass
+[`-Pmps.makeModulesSeparately=false`](../reference/configurations-and-properties.md#mpsmakemodulesseparately) to
+bootstrap:
+
+```shell
+./gradlew updateModuleDeps -Pmps.makeModulesSeparately=false
+```
 
 `updateModuleDeps` opens the Gradle project's MPS projects in a lightweight `EnvironmentKind.MPS` worker and uses MPS's
 own APIs to extract each module's descriptor dependencies, model language/devkit/engaged imports, devkit
@@ -55,8 +59,9 @@ CI that checked-in `.deps.json` files stay in sync with your MPS sources using:
 ./gradlew checkModuleDeps
 ```
 
-If `.deps.json` files are missing (for example on a fresh opt-in), Gradle configuration still succeeds so
-`updateModuleDeps` can run, while lifecycle and make tasks fail at execution time pointing to the missing files.
+If any required `.deps.json` file is missing when [`makeModulesSeparately()`](../reference/extension.md#mpsextension)
+runs, Gradle fails fast during configuration listing the missing file(s) and instructing you to run
+`./gradlew updateModuleDeps -Pmps.makeModulesSeparately=false`.
 
 ## Requirements
 
@@ -78,8 +83,10 @@ Generating modules in the wrong order breaks compilation, while re-reading every
 break Gradle's configuration cache.
 
 When [`makeModulesSeparately()`](../reference/extension.md#mpsextension) runs at configuration time, the plugin reads
-the checked-in `<descriptor>.deps.json` files of the build solutions and their listed modules (so editing a model
-invalidates Gradle's configuration cache only when its `.deps.json` changes).
+the checked-in `<descriptor>.deps.json` files of the build solutions and their listed modules (so editing a non-build
+model—or any model when `mps.builds` is declared manually—invalidates Gradle's configuration cache only when its
+`.deps.json` changes; when [`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) is used, editing a
+build solution's `.msd` or XML build models invalidates it directly).
 
 From that graph, the plugin registers:
 
@@ -273,16 +280,14 @@ tasks.withType<MakeTask>().configureEach {
 For a release build, you may want to bypass per-module make tasks and build caching—analogous to running Gradle with
 `--no-build-cache`—so Ant runs the generate step directly.
 
-Because [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) is purely opt-in and independent
-of [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension), skipping the call returns the
-generate step of every MPS build to Ant (`generate<Name>` → `antGenerate<Name>`), omits per-module make tasks and
-per-module cross-project variants, and runs `generateBuildScripts` uncached via `execute-generators`. If
-[`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) is used, it still reads the build solution
-`.deps.json` files; manual `builds { ... }` declarations without
-[`makeModulesSeparately()`](../reference/extension.md#mpsextension) require no `.deps.json` files at all.
-`assemble<Name>` and `check<Name>` continue running through Ant as usual.
+Pass [`-Pmps.makeModulesSeparately=false`](../reference/configurations-and-properties.md#mpsmakemodulesseparately) (or
+skip calling [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension)) to return the generate step
+of every MPS build to Ant (`generate<Name>` → `antGenerate<Name>`), omit per-module make tasks and per-module
+cross-project variants, and run `generateBuildScripts` uncached via `execute-generators`. Neither manual
+`builds { ... }` declarations nor [`buildsFromBuildSolutions(...)`](../reference/extension.md#mpsextension) require
+`.deps.json` files in Ant mode. `assemble<Name>` and `check<Name>` continue running through Ant as usual.
 
-See [Make modules separately (experimental)](../guides/make-modules-separately.md) for the Gradle-property toggle
-recipe.
+See [Make modules separately (experimental)](../guides/make-modules-separately.md) for the complete setup and fallback
+commands.
 
 **Next:** [7. Publishing](07-publishing.md) covers layout prerequisites, Maven publication, and non-plugin consumers.

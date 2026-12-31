@@ -16,12 +16,13 @@ tuning, and a Gradle property toggle to fall back to Ant (for example during rel
 
 ## 1. Generate and check in `.deps.json` files
 
-Before switching `build.gradle.kts` to [`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)
-or [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension), generate sibling
-`<descriptor>.deps.json` files next to every module descriptor and check them into Git:
+Before enabling [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension), generate sibling
+`<descriptor>.deps.json` files next to every module descriptor and check them into Git (if `makeModulesSeparately()` is
+already in `build.gradle.kts`, pass
+[`-Pmps.makeModulesSeparately=false`](../reference/configurations-and-properties.md#mpsmakemodulesseparately)):
 
 ```shell
-./gradlew updateModuleDeps
+./gradlew updateModuleDeps -Pmps.makeModulesSeparately=false
 ```
 
 If a Gradle project holds multiple MPS projects that are not all referenced by
@@ -31,12 +32,12 @@ If a Gradle project holds multiple MPS projects that are not all referenced by
 
 Add `./gradlew checkModuleDeps` to CI so out-of-date `.deps.json` files are caught automatically.
 
-## 2. Opt in to making modules separately (with an Ant fallback switch)
+## 2. Opt in to making modules separately
 
 Configure any extra output directories in [`MpsExtension.caching`](../reference/extension.md#mpsextension), then call
 [`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension) after all entries in
 [`mps.builds`](../reference/extension.md#mpsextension) (including `published` overrides and `pathVariables`) are
-configured. Guard the call with a Gradle property so CI or release builds can fall back to the Ant generate step:
+configured:
 
 ```kotlin
 mps {
@@ -46,10 +47,7 @@ mps {
         }
     }
 
-    val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
-    if (makeSeparately) {
-        makeModulesSeparately()
-    }
+    makeModulesSeparately()
 }
 ```
 
@@ -91,7 +89,7 @@ Fall back to the Ant generate step and uncached `execute-generators` `generateBu
 clean release):
 
 ```shell
-./gradlew clean build --no-build-cache -PmakeModulesSeparately=false
+./gradlew clean build --no-build-cache -Pmps.makeModulesSeparately=false
 ```
 
 ## Complete result
@@ -141,10 +139,7 @@ mps {
         }
     }
 
-    val makeSeparately = providers.gradleProperty("makeModulesSeparately").map(String::toBoolean).getOrElse(true)
-    if (makeSeparately) {
-        makeModulesSeparately()
-    }
+    makeModulesSeparately()
 }
 
 tasks.withType<MakeTask>().configureEach {

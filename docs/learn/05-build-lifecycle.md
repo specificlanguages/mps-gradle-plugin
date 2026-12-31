@@ -25,8 +25,7 @@ The `generateBuildScripts` task (type [`MakeBuildSolutions`](../reference/tasks.
 Ant build scripts of the Gradle project from your build solutions. By default it runs `execute-generators` from
 [mps-build-backends](https://github.com/mbeddr/mps-build-backends) (resolved through the `executeGenerators`
 [configuration](../reference/configurations-and-properties.md#configurations)) on each MPS project holding your build
-solutions. No `.deps.json` files are required (unless you use
-[`MpsExtension.buildsFromBuildSolutions`](../reference/extension.md#mpsextension)), and the task runs uncached.
+solutions, and the task runs uncached.
 
 When you opt into [making modules separately](06-making-modules-separately.md#make-tasks-and-module-cycles)
 ([`MpsExtension.makeModulesSeparately`](../reference/extension.md#mpsextension)), `generateBuildScripts` switches to a

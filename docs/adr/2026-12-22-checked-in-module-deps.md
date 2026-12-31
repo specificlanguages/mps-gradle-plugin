@@ -27,3 +27,10 @@ files (falling back to `execute-generators` and Ant's generate step), and missin
 task execution so `updateModuleDeps` can bootstrap them. Because headless `ExtractModuleDeps` runs in
 `EnvironmentKind.MPS` (matching MPS's own Ant tasks), IDEA-only custom persistence extension points remain outside
 headless extraction.
+
+**Amended 2026-12-31:** See
+[XML build-solution parsing and fail-fast module deps](2026-12-31-xml-build-solutions-and-fail-fast-deps.md)
+(`mps-module-deps` was also renamed to `mps-project-model`). `buildsFromBuildSolutions(...)` now streams only the five
+`BuildProject` properties it needs directly from XML (requiring no `.deps.json` files), and `makeModulesSeparately()`
+now fails fast at configuration time on missing `.deps.json` files with `-Pmps.makeModulesSeparately=false` as the
+bootstrap and Ant-fallback escape hatch.
