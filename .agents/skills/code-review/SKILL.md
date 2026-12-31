@@ -82,6 +82,18 @@ Each smell reads _what it is_ → _how to fix_; match it against the diff:
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the
   inheritance, use composition.
+- **Shallow Module**: a class or wrapper whose interface is nearly as complex as its implementation, or a multi-layer
+  pass-through stack that forwards calls/state without hiding real complexity. → collapse it into its caller/callee, or
+  deepen it so it owns a real invariant.
+- **Leaky Seam**: internal plumbing, lifecycle latches, or framework types (e.g., Gradle task/container types) leaking
+  into a public API or across a pure-logic seam, or an internal interface widened solely to serve one caller. → narrow
+  the interface to what callers actually need and keep framework wiring on the outer side of the seam.
+- **Temporal Decomposition / Split Invariant**: logic split by execution order rather than concept, forcing callers to
+  memorize call order or repeating the same guard/state check (`frozen`, missing-input fallbacks) across several files.
+  → give the invariant one owner or make the half-valid state unrepresentable (e.g., a sealed result type).
+- **Lost Locality**: one domain rule or wire convention (e.g., variant attributes, macro expansion, ownership matching)
+  re-implemented or reverse-engineered by string heuristics at multiple sites. → co-locate the rule in one module and
+  pass structured data across the seam.
 
 ### 4. Spawn both sub-agents in parallel
 
