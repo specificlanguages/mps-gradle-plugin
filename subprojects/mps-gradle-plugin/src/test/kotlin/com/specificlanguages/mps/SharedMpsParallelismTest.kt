@@ -105,12 +105,16 @@ class SharedMpsParallelismTest {
                 ":checkProj:checkTests",
                 ":customProj:customMpsTask",
             )
+        // Exclude the build solution make task and generate-step task so only the four probed tasks acquire the
+        // service.
+        val excludedPrereqs = arrayOf("-x", "generateBuildScripts", "-x", ":checkProj:generateTests")
 
         // Cap of 1 serializes all four task kinds across subprojects under Isolated Projects.
         val first =
             runner(
                     projectDir,
                     *tasks.toTypedArray(),
+                    *excludedPrereqs,
                     "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
                     "--parallel",
@@ -129,6 +133,7 @@ class SharedMpsParallelismTest {
             runner(
                     projectDir,
                     *tasks.toTypedArray(),
+                    *excludedPrereqs,
                     "--rerun-tasks",
                     "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
@@ -146,6 +151,7 @@ class SharedMpsParallelismTest {
             runner(
                     projectDir,
                     *tasks.toTypedArray(),
+                    *excludedPrereqs,
                     "--rerun-tasks",
                     "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=2",
                     "--max-workers=4",
@@ -215,12 +221,20 @@ class SharedMpsParallelismTest {
                 """,
         )
 
+        // Exclude the upstream build solution make task and generate-step tasks (which themselves require
+        // parallelismService, even when disabled): otherwise checkTests can acquire the sole slot first and deadlock
+        // assembleMain's prerequisites at the barrier.
+        val excludedPrereqs = arrayOf("-x", "generateBuildScripts", "-x", ":checkProj:generateTests")
+
         // checkTests (capped) + assembleMain (uncapped) must pass a 2-party barrier even when cap=1.
         val assembleResult =
             runner(
                     projectDir,
                     ":checkProj:checkTests",
                     ":assembleProj:assembleMain",
+                    *excludedPrereqs,
+                    "-x",
+                    ":assembleProj:generateMain",
                     "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
                     "--parallel",
@@ -237,6 +251,7 @@ class SharedMpsParallelismTest {
                     projectDir,
                     ":checkProj:checkTests",
                     ":customAntProj:customAnt",
+                    *excludedPrereqs,
                     "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
                     "--parallel",
@@ -253,6 +268,7 @@ class SharedMpsParallelismTest {
                     projectDir,
                     ":checkProj:checkTests",
                     ":customAntProj:cappedCustomAnt",
+                    *excludedPrereqs,
                     "-P$MAX_PARALLEL_MPS_TASKS_PROPERTY=1",
                     "--max-workers=4",
                     "--parallel",
@@ -307,8 +323,6 @@ class SharedMpsParallelismTest {
                 }
 
                 $buildsBlock
-
-                tasks.named("generateBuildScripts") { enabled = false }
                 """
                     .trimIndent()
             )
