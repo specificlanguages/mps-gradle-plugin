@@ -63,7 +63,7 @@ class CrossProjectVariantsTest {
             .resolve("a/build.gradle.kts")
             .writeText(
                 """
-                import com.specificlanguages.mps.MakeModuleCycle
+                import com.specificlanguages.mps.MakeTask
                 import com.specificlanguages.mps.MainBuild
 
                 plugins {
@@ -88,7 +88,7 @@ class CrossProjectVariantsTest {
 
                 mps.makeModulesSeparately()
 
-                ${printTaskInputsTask("printMakeInputs", "make_app", "MakeModuleCycle")}
+                ${printTaskInputsTask("printMakeInputs", "make_app", "MakeTask")}
                 """
                     .trimIndent()
             )

@@ -11,9 +11,9 @@ import java.util.Properties;
 import java.util.UUID;
 
 /**
- * A {@link ModuleDepsWorker} for tests of {@code ExtractModuleDeps} wiring (MPS project directories, artifact roots,
- * JVM heap options, environment variables, and check-only mode) without launching MPS. Controlled via the
- * {@code probe.dir} path variable.
+ * A {@link ModuleDepsWorker} for tests of {@code updateModuleDeps} and {@code checkModuleDeps} wiring (artifact roots,
+ * MPS project directories, JVM heap options, environment variables, and check-only mode) without launching MPS.
+ * Controlled via the {@code probe.dir} path variable.
  */
 public final class ProbeModuleDepsWorker implements ModuleDepsWorker {
     @Override

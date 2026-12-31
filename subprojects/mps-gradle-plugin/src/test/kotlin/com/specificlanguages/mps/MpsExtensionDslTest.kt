@@ -63,6 +63,8 @@ class MpsExtensionDslTest {
                     mpsHome = layout.projectDirectory.dir("fake-mps")
                     externalLibraryDirectories.setFrom(layout.buildDirectory.dir("custom-libs"))
                     javaLauncher = javaToolchains.launcherFor { }
+                    maxHeapSize = "3g"
+                    mpsProjectDirectories.from(layout.projectDirectory.dir("extra-mps"))
                     pathVariables.put("custom", layout.projectDirectory.dir("custom-dir").asFile)
 
                     builds {
@@ -118,6 +120,8 @@ class MpsExtensionDslTest {
                 tasks.register("inspectMps") {
                     usesService(mps.parallelismService)
                     val libsDirs = mps.externalLibraryDirectories.elements
+                    val heapSize = mps.maxHeapSize
+                    val projectDirs = mps.mpsProjectDirectories.elements
                     val antGenerateMain = tasks.named<RunAnt>("antGenerateMain")
                     val antCustomPath = antGenerateMain.flatMap { it.pathProperties.map { props -> props.getValue("custom") } }
                     val antMpsHome = antGenerateMain.flatMap { it.pathProperties.map { props -> props.getValue("mps.home") } }
@@ -128,6 +132,8 @@ class MpsExtensionDslTest {
                     val mainPublished = mps.builds.named<MainBuild>("main").flatMap { it.published }
                     doLast {
                         println("libsDirs=" + libsDirs.get().map { it.asFile.relativeTo(projectDir).invariantSeparatorsPath })
+                        println("maxHeapSize=" + heapSize.get())
+                        println("projectDirs=" + projectDirs.get().map { it.asFile.relativeTo(projectDir).invariantSeparatorsPath })
                         println("antCustomPath=" + antCustomPath.get().relativeTo(projectDir).invariantSeparatorsPath)
                         println("antMpsHome=" + antMpsHome.get().relativeTo(projectDir).invariantSeparatorsPath)
                         println("antHasJavaLauncher=" + antHasJavaLauncher.get())
@@ -144,6 +150,8 @@ class MpsExtensionDslTest {
         val inspect = runner(projectDir, "inspectMps", "--warning-mode=fail").build()
         val lines = inspect.output.lines()
         assertThat(lines, hasItem("libsDirs=[build/custom-libs]"))
+        assertThat(lines, hasItem("maxHeapSize=3g"))
+        assertThat(lines, hasItem("projectDirs=[, extra-mps]"))
         assertThat(lines, hasItem("antCustomPath=custom-dir"))
         assertThat(lines, hasItem("antMpsHome=fake-mps"))
         assertThat(lines, hasItem("antHasJavaLauncher=true"))
@@ -153,7 +161,10 @@ class MpsExtensionDslTest {
         assertThat(lines, hasItem("mainPublished=false"))
 
         val generateDryRun = runner(projectDir, "generate", "--dry-run", "--warning-mode=fail").build().output.lines()
-        assertThat(generateDryRun, hasItems(":make_sol SKIPPED", ":generateBuildScripts SKIPPED", ":generate SKIPPED"))
+        assertThat(
+            generateDryRun,
+            hasItems(":make_sol SKIPPED", ":generateAntBuildScripts SKIPPED", ":generate SKIPPED"),
+        )
         assertThat(generateDryRun, not(hasItem(":antGenerateMain SKIPPED")))
     }
 
@@ -193,6 +204,8 @@ class MpsExtensionDslTest {
                     mpsHome = layout.projectDirectory.dir('fake-mps')
                     externalLibraryDirectories.setFrom(layout.buildDirectory.dir('custom-libs'))
                     javaLauncher = javaToolchains.launcherFor { }
+                    maxHeapSize = '3g'
+                    mpsProjectDirectories.from(layout.projectDirectory.dir('extra-mps'))
                     pathVariables.put('custom', layout.projectDirectory.dir('custom-dir').asFile)
 
                     builds {
@@ -245,6 +258,8 @@ class MpsExtensionDslTest {
                 tasks.register('inspectMps') {
                     usesService(mps.parallelismService)
                     def libsDirs = mps.externalLibraryDirectories.elements
+                    def heapSize = mps.maxHeapSize
+                    def projectDirs = mps.mpsProjectDirectories.elements
                     def antGenerateMain = tasks.named('antGenerateMain', RunAnt)
                     def antCustomPath = antGenerateMain.flatMap { it.pathProperties.map { props -> props['custom'] } }
                     def antMpsHome = antGenerateMain.flatMap { it.pathProperties.map { props -> props['mps.home'] } }
@@ -256,6 +271,8 @@ class MpsExtensionDslTest {
                     def bundledNames = mps.bundledDependencies.names.toSorted()
                     doLast {
                         println 'libsDirs=' + libsDirs.get().collect { rootPath.relativize(it.asFile.toPath()).toString().replace('\\', '/') }
+                        println 'maxHeapSize=' + heapSize.get()
+                        println 'projectDirs=' + projectDirs.get().collect { rootPath.relativize(it.asFile.toPath()).toString().replace('\\', '/') }
                         println 'antCustomPath=' + rootPath.relativize(antCustomPath.get().toPath()).toString().replace('\\', '/')
                         println 'antMpsHome=' + rootPath.relativize(antMpsHome.get().toPath()).toString().replace('\\', '/')
                         println 'antHasJavaLauncher=' + antHasJavaLauncher.get()
@@ -272,6 +289,8 @@ class MpsExtensionDslTest {
         val inspect = runner(projectDir, "inspectMps", "--warning-mode=fail").build()
         val lines = inspect.output.lines()
         assertThat(lines, hasItem("libsDirs=[build/custom-libs]"))
+        assertThat(lines, hasItem("maxHeapSize=3g"))
+        assertThat(lines, hasItem("projectDirs=[, extra-mps]"))
         assertThat(lines, hasItem("antCustomPath=custom-dir"))
         assertThat(lines, hasItem("antMpsHome=fake-mps"))
         assertThat(lines, hasItem("antHasJavaLauncher=true"))
@@ -281,7 +300,10 @@ class MpsExtensionDslTest {
         assertThat(lines, hasItem("bundled=[deps, extraDeps]"))
 
         val generateDryRun = runner(projectDir, "generate", "--dry-run", "--warning-mode=fail").build().output.lines()
-        assertThat(generateDryRun, hasItems(":make_sol SKIPPED", ":generateBuildScripts SKIPPED", ":generate SKIPPED"))
+        assertThat(
+            generateDryRun,
+            hasItems(":make_sol SKIPPED", ":generateAntBuildScripts SKIPPED", ":generate SKIPPED"),
+        )
         assertThat(generateDryRun, not(hasItem(":antGenerateMain SKIPPED")))
 
         projectDir

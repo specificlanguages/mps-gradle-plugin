@@ -191,7 +191,7 @@ class ParallelMakeWorkersTest {
     }
 
     @Test
-    fun `MakeTask maxHeapSize defaults to 2g and configures the worker JVM Xmx flag`() {
+    fun `mps maxHeapSize defaults to 2g and configures the worker JVM Xmx flag`() {
         val probeDir = projectDir.resolve("probe")
         resetProbe(probeDir, barrierCount = null, holdMs = 0)
         val modules = TestModules(projectDir)
@@ -211,12 +211,7 @@ class ParallelMakeWorkersTest {
         writeSingleProjectBuild(
             buildSolutionPath,
             probeDir,
-            extraConfig =
-                """
-                tasks.withType<com.specificlanguages.mps.MakeTask>().configureEach {
-                    maxHeapSize = "512m"
-                }
-                """,
+            extraConfig = """mps.maxHeapSize = "512m"""",
         )
 
         val result = runner(projectDir, ":make_s1", "--rerun-tasks").build()

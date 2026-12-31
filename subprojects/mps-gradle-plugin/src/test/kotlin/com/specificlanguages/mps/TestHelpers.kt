@@ -78,7 +78,7 @@ internal fun echoBuildXml(properties: Iterable<String>, extraTargets: String = "
 internal fun printTaskInputsTask(
     taskName: String,
     targetTaskName: String,
-    targetTaskType: String = "com.specificlanguages.mps.MakeModuleCycle",
+    targetTaskType: String = "com.specificlanguages.mps.MakeTask",
 ): String =
     """
     tasks.register("$taskName") {

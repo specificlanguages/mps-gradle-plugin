@@ -1,9 +1,9 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutionsUsingWorker
-import com.specificlanguages.mps.internal.make.DefaultMakeModuleCycle
 import com.specificlanguages.mps.internal.make.MakeBuildSolutionsUsingBackend
+import com.specificlanguages.mps.internal.make.MakeBuildSolutionsUsingWorker
 import com.specificlanguages.mps.internal.make.MakeGeneratorOptions
+import com.specificlanguages.mps.internal.make.MakeModuleCycle
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import com.specificlanguages.mps.scenario.MpsJsonFixture
@@ -103,11 +103,11 @@ class MakeTaskTest {
         assertThat(dependencyNames(project, "make_t"), hasItem("make_l"))
         // Each make task makes its modules with the generator options and Java level of the MPS build that lists them.
         // The generator options of the tests build don't set "create static references", the defaults do.
-        val testsMakeTask = project.tasks.getByName("make_t") as DefaultMakeModuleCycle
+        val testsMakeTask = project.tasks.getByName("make_t") as MakeModuleCycle
         assertEquals(MpsProjectBuilder.TESTS_PARALLEL_THREADS, testsMakeTask.generatorOptions.parallelThreads.get())
         assertEquals(false, testsMakeTask.generatorOptions.createStaticRefs.get())
         assertEquals(MpsProjectBuilder.TESTS_JAVA_LEVEL, testsMakeTask.javaLevel.orNull)
-        val mainMakeTask = project.tasks.getByName("make_l") as DefaultMakeModuleCycle
+        val mainMakeTask = project.tasks.getByName("make_l") as MakeModuleCycle
         assertEquals(GeneratorOptions.DEFAULTS.parallelThreads, mainMakeTask.generatorOptions.parallelThreads.get())
         assertEquals(true, mainMakeTask.generatorOptions.createStaticRefs.get())
         assertNull(mainMakeTask.javaLevel.orNull)
@@ -176,7 +176,7 @@ class MakeTaskTest {
         (project as ProjectInternal).evaluate()
 
         val makeBuildSolutionsUsingWorker =
-            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as MakeBuildSolutionsUsingWorker
         assertThat(
             makeBuildSolutionsUsingWorker.modulesToLoad.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
             containsInAnyOrder(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR, "languages/l/l.mpl", "solutions/a/a.msd"),
@@ -320,7 +320,7 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as DefaultMakeModuleCycle
+        val makeTask = project.tasks.getByName("make_com.specificlanguages.json") as MakeModuleCycle
         assertEquals(
             listOf(
                 language.resolve("classes_gen"),
@@ -347,7 +347,7 @@ class MakeTaskTest {
         (project as ProjectInternal).evaluate()
 
         val makeBuildSolutionsUsingWorker =
-            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as MakeBuildSolutionsUsingWorker
         val buildSolution = workDir.resolve("solutions/com.specificlanguages.json.build")
         assertEquals(
             setOf(workDir.resolve("build.xml")),
@@ -370,23 +370,24 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `worker settings configured by type before the plugin is applied are kept`(@TempDir workDir: File) {
+    fun `mps maxHeapSize propagates to make tasks and makeBuildSolutionsUsingBackend but not RunAnt`(
+        @TempDir workDir: File
+    ) {
         val buildSol = TestModules(workDir).buildSolution(buildProjects = mapOf("main" to emptyList()))
-        val project = ProjectBuilder.builder().withProjectDir(workDir).build()
-        project.tasks.withType(MakeTask::class.java).configureEach {
-            maxHeapSize.set("4g")
-            workerDirectory.set(workDir.resolve("worker"))
-        }
-        project.plugins.apply("com.specificlanguages.mps")
+        val project = pluginProject(workDir)
         mps(project).apply {
-            mpsHome.set(workDir.resolve("fake-mps"))
+            maxHeapSize.set("4g")
             buildsFromBuildSolutions(buildSol)
             makeModulesSeparately()
         }
         val makeBuildSolutionsUsingWorker =
-            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as MakeBuildSolutionsUsingWorker
+        val makeBuildSolutionsUsingBackend =
+            project.tasks.getByName("makeBuildSolutionsUsingBackend") as MakeBuildSolutionsUsingBackend
+        val antGenerateMain = project.tasks.getByName("antGenerateMain") as RunAnt
         assertEquals("4g", makeBuildSolutionsUsingWorker.maxHeapSize.get())
-        assertEquals(workDir.resolve("worker"), makeBuildSolutionsUsingWorker.workerDirectory.get().asFile)
+        assertEquals("4g", makeBuildSolutionsUsingBackend.maxHeapSize.get())
+        assertEquals(emptyList<String>(), antGenerateMain.jvmArguments.get())
     }
 
     @Test
@@ -582,7 +583,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `MakeModuleCycle and makeBuildSolutionsUsingWorker set externalModuleIds from generation closure`(
+    fun `module cycle make tasks and makeBuildSolutionsUsingWorker set externalModuleIds from generation closure`(
         @TempDir workDir: File
     ) {
         val modules = TestModules(workDir)
@@ -603,9 +604,9 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makeA = project.tasks.getByName("make_a") as DefaultMakeModuleCycle
+        val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
         val makeBuildSolutionsUsingWorker =
-            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as MakeBuildSolutionsUsingWorker
         assertEquals(listOf("ext-a", "ext-b", "ext-lang"), makeA.externalModuleIds.get())
         assertEquals(listOf("ext-build-lang", "ext-dep"), makeBuildSolutionsUsingWorker.externalModuleIds.get())
     }
@@ -685,19 +686,20 @@ class MakeTaskTest {
             containsInAnyOrder("generateAntBuildScripts", "generateMain", "generateInternal", "generateTests"),
         )
 
-        val allModuleCycleTasks = project.tasks.withType(MakeModuleCycle::class.java).map { it.name }.toSet()
+        val allMakeTasks = project.tasks.withType(MakeTask::class.java).map { it.name }.toSet()
         assertThat(
-            allModuleCycleTasks,
-            containsInAnyOrder("make_lang", "make_lang.generator", "make_internal", "make_testSol"),
+            allMakeTasks,
+            containsInAnyOrder(
+                "makeBuildSolutionsUsingWorker",
+                "make_lang",
+                "make_lang.generator",
+                "make_internal",
+                "make_testSol",
+            ),
         )
 
         val reachable = transitiveDependencyNames(project, "generate")
-        assertThat(
-            reachable,
-            hasItems(
-                *(allModuleCycleTasks + "generateAntBuildScripts" + "makeBuildSolutionsUsingWorker").toTypedArray()
-            ),
-        )
+        assertThat(reachable, hasItems(*(allMakeTasks + "generateAntBuildScripts").toTypedArray()))
         for (excluded in
             listOf(
                 "makeBuildSolutionsUsingBackend",

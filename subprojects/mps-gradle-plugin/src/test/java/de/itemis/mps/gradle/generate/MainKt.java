@@ -7,9 +7,9 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 /**
- * Fake {@code execute-generators} main class for tests verifying that {@code MakeBuildSolutions} launches the backend
- * with configured environment variables without starting MPS. Writes a record file under {@code records/} in the
- * directory passed via {@code --macro=probe.dir::<path>}.
+ * Fake {@code execute-generators} main class for tests verifying that {@code makeBuildSolutionsUsingBackend} launches the
+ * backend with configured environment variables and JVM heap options without starting MPS. Writes a record file under
+ * {@code records/} in the directory passed via {@code --macro=probe.dir::<path>}.
  */
 public final class MainKt {
     private MainKt() {}

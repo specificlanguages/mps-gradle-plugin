@@ -17,10 +17,10 @@ import org.gradle.work.DisableCachingByDefault
 
 /**
  * Internal base implementation of [MakeTask], declaring the plugin-managed inputs and outputs shared by
- * [DefaultMakeBuildSolutionsUsingWorker] and [DefaultMakeModuleCycle] and submitting make requests to the make worker.
+ * [MakeBuildSolutionsUsingWorker] and [MakeModuleCycle] and submitting make requests to the make worker.
  */
 @DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
-internal abstract class DefaultMakeTask : DefaultMpsWorkerTask(), MakeTask {
+internal abstract class DefaultMakeTask : MpsWorkerTask(), MakeTask {
     @get:Inject protected abstract val fileSystemOperations: FileSystemOperations
 
     /**

@@ -25,23 +25,41 @@ interface MpsExtension {
      *
      * Call `from(...)` to append additional directories to the default, or `setFrom(...)` to replace it (for example
      * with a shared directory or another Gradle project's task or configuration output, bypassing
-     * `resolveMpsLibraries`). All configured directories are wired into `setup`, MPS build `RunAnt` tasks, `MakeTask`,
-     * and `ExtractModuleDeps`.
+     * `resolveMpsLibraries`). All configured directories are wired into `setup`, MPS build [RunAnt] tasks, [MakeTask]s,
+     * `updateModuleDeps`, and `checkModuleDeps`.
      */
     val externalLibraryDirectories: ConfigurableFileCollection
 
     /**
-     * The Java executable that [RunAnt], [MakeTask], and [ExtractModuleDeps] will use by default. By default, the
-     * launcher provided by the `jbr-toolchain` plugin will be used.
+     * The Java executable that [RunAnt], [MakeTask]s, `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and
+     * `checkModuleDeps` will use by default. By default, the launcher provided by the `jbr-toolchain` plugin will be
+     * used.
      */
     val javaLauncher: Property<JavaLauncher>
+
+    /**
+     * The maximum heap size (`-Xmx`) for MPS processes started by this plugin's tasks ([MakeTask]s,
+     * `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and `checkModuleDeps`), excluding [RunAnt]. Defaults to
+     * `"2g"`.
+     */
+    val maxHeapSize: Property<String>
+
+    /**
+     * MPS project directories (each containing `.mps/`) whose project modules are extracted or verified by
+     * `updateModuleDeps` and `checkModuleDeps`. Defaults to the distinct [MpsBuild.mpsProjectDirectory] directories of
+     * [builds], or the Gradle project directory if [builds] is empty and it contains a `.mps` directory.
+     *
+     * Call `from(...)` to append additional MPS project directories to the default, or `setFrom(...)` to replace it.
+     */
+    @get:Incubating val mpsProjectDirectories: ConfigurableFileCollection
 
     /** Path variables and build project macros, added to [RunAnt.pathProperties] and passed to the make worker. */
     val pathVariables: MapProperty<String, File>
 
     /**
      * Additional environment variables merged on top of the current process environment for processes started by this
-     * plugin's tasks ([RunAnt], [MakeTask], and [ExtractModuleDeps]). Empty by default.
+     * plugin's tasks ([RunAnt], [MakeTask]s, `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and
+     * `checkModuleDeps`). Empty by default.
      */
     val environment: MapProperty<String, String>
 
@@ -55,11 +73,11 @@ interface MpsExtension {
      * Shared build service capping concurrent MPS-running tasks across the Gradle build (configured via the
      * `com.specificlanguages.mps.maxParallelMpsTasks` Gradle property).
      *
-     * Automatically attached to [MakeTask] (`generateBuildScripts`, `make_*`), [ExtractModuleDeps] (`updateModuleDeps`,
-     * `checkModuleDeps`), MPS-spawning [RunAnt] tasks (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks
-     * (`MpsCheck`, `MpsExecute`, `MpsGenerate`, `MpsMigrate`, `Remigrate`). Attach it with
-     * `usesService(mps.parallelismService)` to any custom task that starts an MPS JVM so it shares the same concurrency
-     * cap.
+     * Automatically attached to [MakeTask]s (`makeBuildSolutionsUsingWorker`, `make_*`),
+     * `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, `checkModuleDeps`, MPS-spawning [RunAnt] tasks
+     * (`antGenerate<Name>`, `check<Name>`), and mbeddr plugin tasks (`MpsCheck`, `MpsExecute`, `MpsGenerate`,
+     * `MpsMigrate`, `Remigrate`). Attach it with `usesService(mps.parallelismService)` to any custom task that starts
+     * an MPS JVM so it shares the same concurrency cap.
      */
     @get:Incubating val parallelismService: Provider<out BuildService<*>>
 
@@ -98,10 +116,11 @@ interface MpsExtension {
 
     /**
      * Replaces the Ant `generate` step of the main and test MPS builds of this Gradle project with one task per MPS
-     * module (or module cycle), named `make_<module name>`, and enables incremental `UP-TO-DATE` tracking on
-     * `assemble<Name>` and `check<Name>`. Each make task makes (generates and compiles) its modules in a long-lived
-     * worker process running MPS. The `generate<Name>` task of each MPS build then depends on the make tasks of the MPS
-     * build and on `generateBuildScripts`, which makes the build solutions.
+     * module (or module cycle), named `make_<module name>`, switches `generateAntBuildScripts` from
+     * `makeBuildSolutionsUsingBackend` to the cacheable `makeBuildSolutionsUsingWorker` make task, and enables
+     * incremental `UP-TO-DATE` tracking on `assemble<Name>` and `check<Name>`. Each make task makes (generates and
+     * compiles) its modules in a long-lived worker process running MPS. The `generate<Name>` task of each MPS build
+     * then depends on the make tasks of the MPS build and on `generateAntBuildScripts`.
      *
      * Call it after all [MpsBuild]s, [caching] rules, and [pathVariables] of the Gradle project have been configured;
      * afterwards MPS builds cannot be added or removed, [caching] rules are frozen, and snapshotted properties

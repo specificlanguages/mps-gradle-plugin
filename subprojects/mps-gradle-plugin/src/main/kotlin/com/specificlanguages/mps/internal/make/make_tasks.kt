@@ -1,8 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
-import com.specificlanguages.mps.MakeBuildSolutions
-import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.ConfigurationNames
@@ -60,13 +58,13 @@ internal fun Project.configureMakeTasks(
 }
 
 private fun Project.configureMpsWorkerTaskDefaults(mps: MpsExtension) {
-    tasks.withType(DefaultMpsWorkerTask::class.java).configureEach {
+    tasks.withType(MpsWorkerTask::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.set(mps.mpsHome)
         pathVariables.set(mps.pathVariables)
         environment.set(mps.environment)
-        javaLauncher.convention(mps.javaLauncher)
-        maxHeapSize.convention("2g")
+        javaLauncher.set(mps.javaLauncher)
+        maxHeapSize.set(mps.maxHeapSize)
     }
 }
 
@@ -75,15 +73,15 @@ private fun Project.configureMakeTaskDefaults(libraries: MpsLibraries) {
         mustRunAfterCleanTasks()
         // Each external library directory is an artifact root, which the make worker searches recursively for modules.
         artifactRoots.from(libraries.externalLibraryDirectories)
-        workerDirectory.convention(layout.settingsDirectory.dir(".gradle/mps-make-worker"))
+        workerDirectory.set(layout.settingsDirectory.dir(".gradle/mps-make-worker"))
         extraOutputPathsByModule.convention(emptyMap())
     }
 }
 
 private fun Project.configureExtractModuleDepsTaskDefaults(libraries: MpsLibraries) {
-    tasks.withType(DefaultExtractModuleDeps::class.java).configureEach {
+    tasks.withType(ExtractModuleDeps::class.java).configureEach {
         artifactRoots.from(libraries.externalLibraryDirectories)
-        workerDirectory.convention(layout.settingsDirectory.dir(".gradle/mps-module-deps-worker"))
+        workerDirectory.set(layout.settingsDirectory.dir(".gradle/mps-module-deps-worker"))
     }
 }
 
@@ -126,8 +124,8 @@ private fun Project.registerGenerateAntBuildScriptsTask(
             mustRunAfterCleanTasks()
             dependsOn(libraries.setupTask)
             mpsHome.set(mps.mpsHome)
-            javaLauncher.convention(mps.javaLauncher)
-            maxHeapSize.convention("2g")
+            javaLauncher.set(mps.javaLauncher)
+            maxHeapSize.set(mps.maxHeapSize)
             pathVariables.set(mps.pathVariables)
             environment.set(mps.environment)
             generateBackendClasspath.from(executeGeneratorsConfiguration)
@@ -161,35 +159,21 @@ private fun Project.registerModuleDepsTasks(
     libraries: MpsLibraries,
     mpsMakeWorkerConfiguration: NamedDomainObjectProvider<Configuration>,
 ) {
-    val projectDirsProvider = providers.provider {
-        val dirs = linkedSetOf<File>()
-        for (build in mps.builds) {
-            dirs.add(build.mpsProjectDirectory.get().asFile)
-        }
-        if (dirs.isEmpty()) {
-            val projectDir = layout.projectDirectory.asFile
-            if (projectDir.resolve(".mps").isDirectory) {
-                dirs.add(projectDir)
-            }
-        }
-        dirs.toList()
-    }
-
-    fun DefaultExtractModuleDeps.configureCommon(check: Boolean) {
+    fun ExtractModuleDeps.configureCommon(check: Boolean) {
         dependsOn(libraries.setupTask)
-        mpsProjectDirectories.convention(projectDirsProvider)
+        mpsProjectDirectories.from(mps.mpsProjectDirectories)
         checkOnly.set(check)
         workerClasspath.from(moduleDepsWorkerCodeLocations(), mpsMakeWorkerConfiguration)
     }
 
     val updateTask =
-        tasks.register("updateModuleDeps", DefaultExtractModuleDeps::class.java) {
+        tasks.register("updateModuleDeps", ExtractModuleDeps::class.java) {
             group = "build setup"
             description = "Extracts and updates checked-in <descriptor>.deps.json files for all MPS projects."
             configureCommon(check = false)
         }
 
-    tasks.register("checkModuleDeps", DefaultExtractModuleDeps::class.java) {
+    tasks.register("checkModuleDeps", ExtractModuleDeps::class.java) {
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         description = "Verifies that checked-in <descriptor>.deps.json files match the MPS projects."
         mustRunAfter(updateTask)
@@ -219,7 +203,7 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     val externalViews = ExternalModuleViews(libraries)
     val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
     val makeBuildSolutionsUsingWorkerTask =
-        tasks.register(MAKE_BUILD_SOLUTIONS_USING_WORKER_TASK_NAME, DefaultMakeBuildSolutionsUsingWorker::class.java) {
+        tasks.register(MAKE_BUILD_SOLUTIONS_USING_WORKER_TASK_NAME, MakeBuildSolutionsUsingWorker::class.java) {
             description =
                 "Generates the Ant build scripts of all MPS builds by making their build solutions in the make worker."
 
@@ -273,7 +257,7 @@ private fun Project.mpsDistribution(mpsHome: DirectoryProperty): FileCollection 
     )
 }
 
-private fun DefaultMakeBuildSolutionsUsingWorker.configureBuildSolutions(
+private fun MakeBuildSolutionsUsingWorker.configureBuildSolutions(
     buildSolutions: BuildSolutions,
     libraries: MpsLibraries,
     sources: SourceFileCollections,
@@ -298,16 +282,16 @@ private fun DefaultMakeBuildSolutionsUsingWorker.configureBuildSolutions(
 
 private fun Project.registerModuleCycleMakeTasks(
     moduleCycles: List<ModuleCycle>,
-    makeBuildSolutionsUsingWorkerTask: TaskProvider<out MakeBuildSolutions>,
+    makeBuildSolutionsUsingWorkerTask: TaskProvider<MakeBuildSolutionsUsingWorker>,
     workerConfiguration: NamedDomainObjectProvider<Configuration>,
     bundledDependencies: Collection<BundledDependency>,
     sources: SourceFileCollections,
     externalViews: ExternalModuleViews,
     nonOptedInArtifacts: Provider<FileCollection>,
-): Map<String, List<TaskProvider<out MakeModuleCycle>>> {
+): Map<String, List<TaskProvider<MakeModuleCycle>>> {
     val registered = moduleCycles.map { cycle ->
         cycle to
-            tasks.register(cycle.gradleTaskName, DefaultMakeModuleCycle::class.java) {
+            tasks.register(cycle.gradleTaskName, MakeModuleCycle::class.java) {
                 group = MODULE_CYCLE_MAKE_TASK_GROUP
                 description = "Generates and compiles ${cycle.moduleNames.joinToString()}."
 

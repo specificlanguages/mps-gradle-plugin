@@ -532,7 +532,7 @@ class ProjectDependenciesTest {
                 }
 
                 // Prints the external library directory from task inputs instead of making the build solutions.
-                tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("makeBuildSolutionsUsingWorker") {
+                tasks.named<com.specificlanguages.mps.MakeTask>("makeBuildSolutionsUsingWorker") {
                     val inputFiles = inputs.files
                     val expectedDepsDir = layout.buildDirectory.dir("dependencies")
                     doFirst {
@@ -701,7 +701,7 @@ private fun configureOptedInBuildSolutions(projectDir: File) {
                 antBuildScript = layout.projectDirectory.file("${'$'}name.xml")
             }
             mps.makeModulesSeparately()
-            ${printTaskInputsTask("printModulesToLoad", "makeBuildSolutionsUsingWorker", "com.specificlanguages.mps.MakeBuildSolutions")}
+            ${printTaskInputsTask("printModulesToLoad", "makeBuildSolutionsUsingWorker", "com.specificlanguages.mps.MakeTask")}
             """
                 .trimIndent()
         )

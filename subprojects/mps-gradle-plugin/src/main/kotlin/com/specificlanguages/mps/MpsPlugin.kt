@@ -15,6 +15,7 @@ import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
 import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mps.internal.registerMpsParallelismService
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
+import java.io.File
 import java.util.concurrent.Callable
 import javax.inject.Inject
 import org.gradle.api.DomainObjectCollection
@@ -80,6 +81,9 @@ constructor(
                     .apply {
                         mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
                         javaLauncher.convention(extensions.getByType<JbrToolchainExtension>().javaLauncher)
+                        maxHeapSize.convention("2g")
+                        @Suppress("UnstableApiUsage")
+                        mpsProjectDirectories.convention(defaultMpsProjectDirectories(builds))
                         pathVariables.finalizeValueOnRead()
                         @Suppress("UnstableApiUsage")
                         antClasspath.convention(
@@ -98,6 +102,20 @@ constructor(
             configureMbeddrIntegration(project, mps)
             configureLifecycleTasks(tasks, mpsBuilds, generateAntBuildScriptsTask)
         }
+    }
+
+    private fun Project.defaultMpsProjectDirectories(mpsBuilds: DomainObjectCollection<MpsBuild>) = providers.provider {
+        val dirs = linkedSetOf<File>()
+        for (build in mpsBuilds) {
+            dirs.add(build.mpsProjectDirectory.get().asFile)
+        }
+        if (dirs.isEmpty()) {
+            val projectDir = layout.projectDirectory.asFile
+            if (projectDir.resolve(".mps").isDirectory) {
+                dirs.add(projectDir)
+            }
+        }
+        dirs
     }
 
     private fun registerMpsConfiguration(

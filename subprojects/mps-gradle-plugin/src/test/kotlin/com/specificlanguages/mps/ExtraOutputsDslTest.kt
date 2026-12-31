@@ -1,7 +1,7 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutionsUsingWorker
-import com.specificlanguages.mps.internal.make.DefaultMakeModuleCycle
+import com.specificlanguages.mps.internal.make.MakeBuildSolutionsUsingWorker
+import com.specificlanguages.mps.internal.make.MakeModuleCycle
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.MpsJsonFixture
 import com.specificlanguages.mps.scenario.MpsProjectBuilder
@@ -15,6 +15,7 @@ import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -143,8 +144,8 @@ class ExtraOutputsDslTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val makeA = project.tasks.getByName("make_a") as DefaultMakeModuleCycle
-        val makeB = project.tasks.getByName("make_b") as DefaultMakeModuleCycle
+        val makeA = project.tasks.getByName("make_a") as MakeModuleCycle
+        val makeB = project.tasks.getByName("make_b") as MakeModuleCycle
         assertEquals(
             mapOf(aId to listOf("custom_out", "doc_gen/html", "kit_gen")),
             makeA.extraOutputPathsByModule.get(),
@@ -161,7 +162,9 @@ class ExtraOutputsDslTest {
     }
 
     @Test
-    fun `applies to generateBuildScripts and downstream dependencyOutputs when opted in`(@TempDir tempDir: File) {
+    fun `applies to makeBuildSolutionsUsingWorker and downstream dependencyOutputs when opted in`(
+        @TempDir tempDir: File
+    ) {
         val workDir = tempDir.canonicalFile.resolve("opted-in")
         MpsProjectBuilder()
             .apply {
@@ -182,13 +185,7 @@ class ExtraOutputsDslTest {
             }
         }
         (nonOptedIn as ProjectInternal).evaluate()
-        val unoptedGenerateBuildScripts =
-            nonOptedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutionsUsingWorker
-        assertEquals(emptyMap<String, List<String>>(), unoptedGenerateBuildScripts.extraOutputPathsByModule.get())
-        assertThat(
-            unoptedGenerateBuildScripts.outputDirectories.files.toList(),
-            not(hasItem(nonOptedInDir.resolve("solutions/build/build_extra"))),
-        )
+        assertNull(nonOptedIn.tasks.findByName("makeBuildSolutionsUsingWorker"))
 
         val optedIn = pluginProject(workDir)
         createScenarioBuilds(optedIn, workDir)
@@ -201,17 +198,17 @@ class ExtraOutputsDslTest {
         mps(optedIn).makeModulesSeparately()
         (optedIn as ProjectInternal).evaluate()
 
-        val optedGenerateBuildScripts =
-            optedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutionsUsingWorker
+        val optedMakeBuildSolutions =
+            optedIn.tasks.getByName("makeBuildSolutionsUsingWorker") as MakeBuildSolutionsUsingWorker
         assertEquals(
             mapOf(buildId to listOf("build_extra")),
-            optedGenerateBuildScripts.extraOutputPathsByModule.get(),
+            optedMakeBuildSolutions.extraOutputPathsByModule.get(),
         )
         assertThat(
-            optedGenerateBuildScripts.outputDirectories.files.toList(),
+            optedMakeBuildSolutions.outputDirectories.files.toList(),
             hasItem(workDir.resolve("solutions/build/build_extra")),
         )
-        val makeC = optedIn.tasks.getByName("make_c") as DefaultMakeModuleCycle
+        val makeC = optedIn.tasks.getByName("make_c") as MakeModuleCycle
         assertThat(makeC.dependencyOutputs.files.toList(), hasItem(workDir.resolve("solutions/a/doc_gen")))
     }
 
@@ -272,7 +269,7 @@ class ExtraOutputsDslTest {
                 mps.makeModulesSeparately()
 
                 tasks.register('verifyExtraOutputs') {
-                    def makeA = tasks.named('make_a', com.specificlanguages.mps.MakeModuleCycle)
+                    def makeA = tasks.named('make_a', com.specificlanguages.mps.MakeTask)
                     doLast {
                         println('extraOutputPathsByModule=' + makeA.get().inputs.properties['extraOutputPathsByModule'])
                         println('hasDocGen=' + makeA.get().outputs.files.files.contains(file('a/doc_gen')))

@@ -88,7 +88,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
             .writeText(
                 """
                 import com.specificlanguages.mps.MainBuild
-                import com.specificlanguages.mps.MakeModuleCycle
+                import com.specificlanguages.mps.MakeTask
                 import com.specificlanguages.mps.MpsExtension
                 import org.gradle.api.Plugin
                 import org.gradle.api.Project
@@ -138,7 +138,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                 }
 
                 tasks.register("inspectUpstream") {
-                    val makePubSol = tasks.named<MakeModuleCycle>("make_pubSol")
+                    val makePubSol = tasks.named<MakeTask>("make_pubSol")
                     val variantNames = provider {
                         configurations.named("apiElements").get().outgoing.variants.names.filter {
                             it.startsWith("mpsModule_")
@@ -170,7 +170,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
             .resolve("build.gradle.kts")
             .writeText(
                 """
-                import com.specificlanguages.mps.MakeModuleCycle
+                import com.specificlanguages.mps.MakeTask
 
                 plugins {
                     `java-base`
@@ -195,7 +195,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                 }
 
                 tasks.register("inspectDownstream") {
-                    val makeApp = tasks.named<MakeModuleCycle>("make_app")
+                    val makeApp = tasks.named<MakeTask>("make_app")
                     val root = rootDir
                     doLast {
                         println(

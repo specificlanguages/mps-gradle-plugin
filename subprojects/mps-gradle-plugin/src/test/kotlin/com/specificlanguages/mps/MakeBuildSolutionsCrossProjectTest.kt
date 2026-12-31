@@ -80,7 +80,7 @@ class MakeBuildSolutionsCrossProjectTest {
                         printTaskInputsTask(
                             "printBuildScriptInputs",
                             "makeBuildSolutionsUsingWorker",
-                            "com.specificlanguages.mps.MakeBuildSolutions",
+                            "com.specificlanguages.mps.MakeTask",
                         ),
                 )
             )

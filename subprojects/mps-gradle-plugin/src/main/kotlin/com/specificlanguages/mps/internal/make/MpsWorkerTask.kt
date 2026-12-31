@@ -20,7 +20,7 @@ import org.gradle.workers.WorkerExecutor
  * variables, environment, and worker classpath wiring.
  */
 @DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
-internal abstract class DefaultMpsWorkerTask : DefaultTask() {
+internal abstract class MpsWorkerTask : DefaultTask() {
     @get:Inject protected abstract val workerExecutor: WorkerExecutor
 
     @get:Inject protected abstract val objects: ObjectFactory
@@ -37,10 +37,10 @@ internal abstract class DefaultMpsWorkerTask : DefaultTask() {
     /** The worker code and project-loader classpath. Set by the plugin. */
     @get:Classpath abstract val workerClasspath: ConfigurableFileCollection
 
-    /** The JVM of the worker process. Defaults to `mps.javaLauncher`. */
+    /** The JVM of the worker process. Set by the plugin from `mps.javaLauncher`. */
     @get:Nested abstract val javaLauncher: Property<JavaLauncher>
 
-    /** The maximum heap size of the worker process (`-Xmx`). Defaults to `"2g"`. */
+    /** The maximum heap size of the worker process (`-Xmx`). Set by the plugin from `mps.maxHeapSize`. */
     @get:Internal abstract val maxHeapSize: Property<String>
 
     /** Base directory under which each worker process acquires an isolated `worker-<n>` subdirectory. */

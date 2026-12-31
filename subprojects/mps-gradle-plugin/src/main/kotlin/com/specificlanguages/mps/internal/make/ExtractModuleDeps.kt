@@ -1,6 +1,5 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.ExtractModuleDeps
 import com.specificlanguages.mps.internal.worker.protocol.ExtractModuleDepsRequest
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.provider.Property
@@ -10,11 +9,14 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 
 /**
- * Internal implementation of [ExtractModuleDeps] (`updateModuleDeps` and `checkModuleDeps`), running MPS's module
- * dependency extractor in an isolated worker process.
+ * Internal implementation of `updateModuleDeps` and `checkModuleDeps`, running MPS's module dependency extractor in an
+ * isolated worker process.
  */
 @DisableCachingByDefault(because = "Modifies or checks checked-in source-tree .deps.json files")
-internal abstract class DefaultExtractModuleDeps : DefaultMpsWorkerTask(), ExtractModuleDeps {
+internal abstract class ExtractModuleDeps : MpsWorkerTask() {
+    /** MPS project directories (each containing `.mps/`) whose project modules should be extracted or checked. */
+    @get:Internal abstract val mpsProjectDirectories: ConfigurableFileCollection
+
     /** When `true`, compares extracted `.deps.json` contents against disk and fails on drift without writing files. */
     @get:Input abstract val checkOnly: Property<Boolean>
 
@@ -24,7 +26,7 @@ internal abstract class DefaultExtractModuleDeps : DefaultMpsWorkerTask(), Extra
     @TaskAction
     fun run() {
         val projectDirs =
-            mpsProjectDirectories.get().map { it.absoluteFile.normalize() }.distinct().filter { it.isDirectory }
+            mpsProjectDirectories.files.map { it.absoluteFile.normalize() }.distinct().filter { it.isDirectory }
         if (projectDirs.isEmpty()) {
             didWork = false
             return

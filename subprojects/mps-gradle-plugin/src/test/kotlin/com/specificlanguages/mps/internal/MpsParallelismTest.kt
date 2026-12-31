@@ -4,7 +4,7 @@ import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsExtension
 import com.specificlanguages.mps.RunAnt
 import com.specificlanguages.mps.TestBuild
-import com.specificlanguages.mps.internal.make.DefaultExtractModuleDeps
+import com.specificlanguages.mps.internal.make.ExtractModuleDeps
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.runner
 import java.io.File
@@ -153,7 +153,7 @@ class MpsParallelismTest {
         }
         mps.makeModulesSeparately()
         val customAnt = project.tasks.register("customAnt", RunAnt::class.java).get()
-        project.tasks.register("customExtract", DefaultExtractModuleDeps::class.java).get()
+        project.tasks.register("customExtract", ExtractModuleDeps::class.java).get()
 
         val service = mps.parallelismService
 

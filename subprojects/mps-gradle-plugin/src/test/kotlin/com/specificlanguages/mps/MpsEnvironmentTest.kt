@@ -128,7 +128,7 @@ class MpsEnvironmentTest {
     }
 
     @Test
-    fun `mps environment overlays inherited variables on MakeBuildSolutions and MakeModuleCycle in make-worker mode`() {
+    fun `mps environment overlays inherited variables on makeBuildSolutionsUsingWorker and module cycle make tasks`() {
         val probeDir = projectDir.resolve("probe")
         val modules = TestModules(projectDir)
         val solution = modules.solution("s1")
@@ -141,9 +141,6 @@ class MpsEnvironmentTest {
             .writeText(
                 """
                 import com.specificlanguages.mps.MainBuild
-                import com.specificlanguages.mps.MakeBuildSolutions
-                import com.specificlanguages.mps.MakeModuleCycle
-                import com.specificlanguages.mps.MakeTask
 
                 plugins {
                     `java-base`
@@ -157,6 +154,7 @@ class MpsEnvironmentTest {
                 mps {
                     mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
                     javaLauncher = javaToolchains.launcherFor { }
+                    maxHeapSize = "512m"
                     pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
                     environment.put("MPS_TEST_ENV", providers.gradleProperty("testEnv").orElse("from-extension-worker"))
 
@@ -169,16 +167,6 @@ class MpsEnvironmentTest {
                     }
 
                     makeModulesSeparately()
-                }
-
-                tasks.withType<MakeTask>().configureEach {
-                    maxHeapSize = "512m"
-                }
-                tasks.named<MakeBuildSolutions>("makeBuildSolutionsUsingWorker") {
-                    maxHeapSize = "512m"
-                }
-                tasks.withType<MakeModuleCycle>().configureEach {
-                    maxHeapSize = "512m"
                 }
                 """
                     .trimIndent()
@@ -202,7 +190,7 @@ class MpsEnvironmentTest {
     }
 
     @Test
-    fun `mps environment overlays inherited variables on ExtractModuleDeps`() {
+    fun `mps environment overlays inherited variables on updateModuleDeps and checkModuleDeps`() {
         val probeDir = projectDir.resolve("probe")
         projectDir.resolve(".mps").mkdirs()
 
@@ -211,8 +199,6 @@ class MpsEnvironmentTest {
             .resolve("build.gradle.kts")
             .writeText(
                 """
-                import com.specificlanguages.mps.ExtractModuleDeps
-
                 plugins {
                     `java-base`
                     id("com.specificlanguages.mps")
@@ -225,12 +211,9 @@ class MpsEnvironmentTest {
                 mps {
                     mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
                     javaLauncher = javaToolchains.launcherFor { }
+                    maxHeapSize = "512m"
                     pathVariables.put("probe.dir", file("${probeDir.invariantSeparatorsPath}"))
                     environment.put("MPS_TEST_ENV", "from-extension-extract")
-                }
-
-                tasks.withType<ExtractModuleDeps>().configureEach {
-                    maxHeapSize = "512m"
                 }
                 """
                     .trimIndent()
@@ -374,21 +357,13 @@ class MpsEnvironmentTest {
     }
 
     @Test
-    fun `plugin-managed task types are interfaces extending Task and cannot be registered standalone`() {
-        val taskInterfaces =
-            listOf(
-                MakeTask::class.java,
-                MakeBuildSolutions::class.java,
-                MakeModuleCycle::class.java,
-                ExtractModuleDeps::class.java,
-            )
+    fun `MakeTask is an interface extending Task and cannot be registered standalone`() {
         val project = ProjectBuilder.builder().withProjectDir(projectDir).build()
-        for (type in taskInterfaces) {
-            assertTrue(type.isInterface, "${type.simpleName} should be an interface")
-            assertTrue(Task::class.java.isAssignableFrom(type), "${type.simpleName} should extend Task")
-            assertThrows<Exception>("Should refuse standalone registration of ${type.simpleName}") {
-                project.tasks.register("standalone_${type.simpleName}", type).get()
-            }
+        val type = MakeTask::class.java
+        assertTrue(type.isInterface, "${type.simpleName} should be an interface")
+        assertTrue(Task::class.java.isAssignableFrom(type), "${type.simpleName} should extend Task")
+        assertThrows<Exception>("Should refuse standalone registration of ${type.simpleName}") {
+            project.tasks.register("standalone_${type.simpleName}", type).get()
         }
     }
 }

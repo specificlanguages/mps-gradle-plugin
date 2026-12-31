@@ -42,7 +42,7 @@ class ExternalLibraryDirectoriesTest {
             .writeText(
                 """
                 import com.specificlanguages.mps.MainBuild
-                import com.specificlanguages.mps.MakeBuildSolutions
+                import com.specificlanguages.mps.MakeTask
                 import com.specificlanguages.mps.RunAnt
 
                 plugins {
@@ -173,7 +173,6 @@ class ExternalLibraryDirectoriesTest {
             .writeText(
                 """
                 import com.specificlanguages.mps.MainBuild
-                import com.specificlanguages.mps.MakeModuleCycle
                 import com.specificlanguages.mps.RunAnt
 
                 plugins {
@@ -327,7 +326,7 @@ class ExternalLibraryDirectoriesTest {
             .writeText(
                 """
                 import com.specificlanguages.mps.MainBuild
-                import com.specificlanguages.mps.MakeBuildSolutions
+                import com.specificlanguages.mps.MakeTask
                 import com.specificlanguages.mps.RunAnt
 
                 plugins {
@@ -405,7 +404,7 @@ class ExternalLibraryDirectoriesTest {
 
     private fun printMakeBuildSolutionsInputs(): String =
         """
-        tasks.named<MakeBuildSolutions>("makeBuildSolutionsUsingWorker") {
+        tasks.named<MakeTask>("makeBuildSolutionsUsingWorker") {
             val root = rootDir
             doFirst {
                 for (f in inputs.files.files.filter { it.startsWith(root) }) {

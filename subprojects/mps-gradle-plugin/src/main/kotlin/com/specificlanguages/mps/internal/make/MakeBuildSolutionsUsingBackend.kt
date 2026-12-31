@@ -35,10 +35,10 @@ internal abstract class MakeBuildSolutionsUsingBackend : DefaultTask() {
     /** The MPS home directory. Set by the plugin from `mps.mpsHome`. */
     @get:Internal abstract val mpsHome: DirectoryProperty
 
-    /** The JVM used to launch `execute-generators`. Defaults to `mps.javaLauncher`. */
+    /** The JVM used to launch `execute-generators`. Set by the plugin from `mps.javaLauncher`. */
     @get:Nested abstract val javaLauncher: Property<JavaLauncher>
 
-    /** The maximum heap size of the `execute-generators` JVM (`-Xmx`). Defaults to `"2g"`. */
+    /** The maximum heap size of the `execute-generators` JVM (`-Xmx`). Set by the plugin from `mps.maxHeapSize`. */
     @get:Internal abstract val maxHeapSize: Property<String>
 
     /** Path variables passed to `execute-generators` as `--macro` arguments. */

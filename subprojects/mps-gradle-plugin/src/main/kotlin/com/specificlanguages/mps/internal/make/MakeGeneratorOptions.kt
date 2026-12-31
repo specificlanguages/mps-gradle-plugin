@@ -6,7 +6,7 @@ import org.gradle.api.tasks.Input
 
 /**
  * Generator options of an MPS build project, as set in `BuildMps_GeneratorOptions` or the defaults of MPS's build
- * language, tracked as a nested task input on [DefaultMakeModuleCycle].
+ * language, tracked as a nested task input on [MakeModuleCycle].
  */
 internal abstract class MakeGeneratorOptions {
     /** Whether the generator runs in strict mode. */
