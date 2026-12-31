@@ -27,7 +27,7 @@ class ParallelMakeWorkersTest {
         val buildSol = modules.buildSolution(buildProjects = mapOf("main" to solutions))
         writeSingleProjectBuild(buildSol.relativeTo(projectDir).invariantSeparatorsPath, probeDir)
 
-        val workerBase = projectDir.resolve("build/tmp/mpsMakeWorker")
+        val workerBase = projectDir.resolve(".gradle/mps-make-worker")
         val staleConfig =
             workerBase.resolve("worker-1/config/stale.xml").apply {
                 parentFile.mkdirs()
@@ -103,7 +103,7 @@ class ParallelMakeWorkersTest {
         assertEquals(1L, ConcurrencyProbe.readPeak(probeDir.toPath()))
         val records = readProbeRecords(probeDir)
         assertEquals(1, records.map { it.getProperty("pid") }.toSet().size)
-        val workerBase = projectDir.resolve("build/tmp/mpsMakeWorker")
+        val workerBase = projectDir.resolve(".gradle/mps-make-worker")
         assertEquals(
             setOf(workerBase.resolve("worker-1/system").canonicalPath),
             records.map { File(it.getProperty("ideaSystemPath")).canonicalPath }.toSet(),
@@ -226,6 +226,49 @@ class ParallelMakeWorkersTest {
         assertTrue(
             customRecord.getProperty("xmxArgs").split(",").contains("-Xmx512m"),
             "Was: ${customRecord.getProperty("xmxArgs")}",
+        )
+    }
+
+    @Test
+    fun `subprojects with matching externalLibraryDirectories and pathVariables share one make worker JVM by default`() {
+        val probeDir = projectDir.resolve("probe")
+        val sharedDepsDir = projectDir.resolve("shared-deps").apply { mkdirs() }
+        resetProbe(probeDir, barrierCount = null, holdMs = 0)
+
+        projectDir.resolve("settings.gradle.kts").writeText("""include("a", "b")""")
+        for (sub in listOf("a", "b")) {
+            val modules = TestModules(projectDir.resolve(sub))
+            val sol = modules.solution("${sub}1")
+            val buildSol = modules.buildSolution(buildProjects = mapOf("main" to listOf(sol)))
+            projectDir
+                .resolve("$sub/build.gradle.kts")
+                .writeText(
+                    probeBuildScript(
+                        buildSolutionPath = buildSol.relativeTo(projectDir.resolve(sub)).invariantSeparatorsPath,
+                        probeDir = probeDir,
+                        extraConfig =
+                            """
+                            mps.externalLibraryDirectories.setFrom(file("${sharedDepsDir.invariantSeparatorsPath}"))
+                            """,
+                    )
+                )
+        }
+
+        val result = runner(projectDir, ":a:make_a1", ":b:make_b1", "--max-workers=1").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":a:make_a1")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":b:make_b1")?.outcome)
+
+        val records = readProbeRecords(probeDir)
+        assertEquals(2, records.size)
+        assertEquals(
+            1,
+            records.map { it.getProperty("pid") }.toSet().size,
+            "Expected one shared worker JVM across :a and :b",
+        )
+        val workerBase = projectDir.resolve(".gradle/mps-make-worker")
+        assertEquals(
+            setOf(workerBase.resolve("worker-1/system").canonicalPath),
+            records.map { File(it.getProperty("ideaSystemPath")).canonicalPath }.toSet(),
         )
     }
 

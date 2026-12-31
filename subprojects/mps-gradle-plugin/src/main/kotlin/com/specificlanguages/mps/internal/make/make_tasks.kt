@@ -75,7 +75,7 @@ private fun Project.configureMakeTaskDefaults(libraries: MpsLibraries) {
         mustRunAfterCleanTasks()
         // Each external library directory is an artifact root, which the make worker searches recursively for modules.
         artifactRoots.from(libraries.externalLibraryDirectories)
-        workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
+        workerDirectory.convention(layout.settingsDirectory.dir(".gradle/mps-make-worker"))
         extraOutputPathsByModule.convention(emptyMap())
     }
 }
@@ -83,7 +83,7 @@ private fun Project.configureMakeTaskDefaults(libraries: MpsLibraries) {
 private fun Project.configureExtractModuleDepsTaskDefaults(libraries: MpsLibraries) {
     tasks.withType(DefaultExtractModuleDeps::class.java).configureEach {
         artifactRoots.from(libraries.externalLibraryDirectories)
-        workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsModuleDepsWorker"))
+        workerDirectory.convention(layout.settingsDirectory.dir(".gradle/mps-module-deps-worker"))
     }
 }
 

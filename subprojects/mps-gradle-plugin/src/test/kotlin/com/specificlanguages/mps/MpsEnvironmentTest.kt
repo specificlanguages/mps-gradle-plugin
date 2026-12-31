@@ -313,7 +313,6 @@ class MpsEnvironmentTest {
     fun `mps environment does not leak across subprojects via Gradle worker daemon reuse`() {
         val probeDir = projectDir.resolve("probe")
         val sharedDepsDir = projectDir.resolve("shared-deps").apply { mkdirs() }
-        val sharedWorkerDir = projectDir.resolve("shared-worker")
         projectDir.resolve("settings.gradle.kts").writeText("""include("a", "b")""")
 
         for ((name, solName, envLine) in
@@ -331,7 +330,6 @@ class MpsEnvironmentTest {
                 .writeText(
                     """
                     import com.specificlanguages.mps.MainBuild
-                    import com.specificlanguages.mps.MakeTask
 
                     plugins {
                         `java-base`
@@ -358,10 +356,6 @@ class MpsEnvironmentTest {
                         }
 
                         makeModulesSeparately()
-                    }
-
-                    tasks.withType<MakeTask>().configureEach {
-                        workerDirectory = file("${sharedWorkerDir.invariantSeparatorsPath}")
                     }
                     """
                         .trimIndent()
