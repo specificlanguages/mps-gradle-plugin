@@ -6,6 +6,7 @@ import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.enableMakingModulesSeparatelyInPublication
 import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.enableMakingModulesSeparatelyInMakeTasks
+import com.specificlanguages.mps.internal.make.gradleFileReader
 import com.specificlanguages.mps.internal.make.planMakeTasks
 import com.specificlanguages.mps.internal.make.resolvedMpsBuilds
 import com.specificlanguages.mps.internal.populateMpsBuildsFromBuildSolutions
@@ -45,8 +46,6 @@ constructor(
     }
     private val derivedBuildRegistry = DerivedBuildRegistry()
 
-    internal val discoveredMpsProjects: MutableSet<File> = linkedSetOf()
-
     override val caching: CachingOptions
         get() = cachingOptions
 
@@ -78,8 +77,7 @@ constructor(
             derivedBuildRegistry,
             descriptors,
             project.layout,
-            moduleDepsReader,
-            discoveredMpsProjects,
+            gradleFileReader(project.providers, project.objects),
             project.logger,
         )
     }

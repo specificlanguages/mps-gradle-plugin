@@ -34,8 +34,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
         val exampleSol = upstreamModules.solution("exampleSol", id = exampleSolId)
 
         val upstreamBuildSol = upstreamDir.resolve("solutions/build/build.msd")
-        writeSolutionDescriptor(upstreamBuildSol, "upstream-build")
-        writeSolutionDeps(
+        writeBuildSolutionModelAndDeps(
             upstreamBuildSol,
             "upstream-build",
             modelId = "r:11111111-1111-1111-1111-111111111111",
@@ -254,7 +253,12 @@ class MakeModulesSeparatelyAfterEvaluateTest {
     ) {
         val projectDir = rootDir.canonicalFile
         projectDir.resolve(".mps").mkdirs()
-        writeSolutionDescriptor(projectDir.resolve("solutions/build/build.msd"), "build")
+        writeBuildSolutionModel(
+            projectDir.resolve("solutions/build/build.msd"),
+            "build",
+            modelId = "r:22222222-2222-2222-2222-222222222222",
+            projects = listOf(BuildModelXml.MpsBuildProject(name = "main")),
+        )
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "bootstrap"""")
         projectDir
             .resolve("build.gradle.kts")

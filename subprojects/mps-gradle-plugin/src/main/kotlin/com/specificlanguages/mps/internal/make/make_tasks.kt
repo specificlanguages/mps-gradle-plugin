@@ -149,7 +149,6 @@ private fun Project.registerModuleDepsTasks(
         for (build in mps.builds) {
             dirs.add(build.mpsProjectDirectory.get().asFile)
         }
-        dirs.addAll(mps.discoveredMpsProjects)
         if (dirs.isEmpty()) {
             val rootDir = layout.projectDirectory.asFile
             if (rootDir.resolve(".mps").isDirectory) {

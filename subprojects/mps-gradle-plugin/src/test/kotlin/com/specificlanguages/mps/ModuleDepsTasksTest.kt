@@ -98,45 +98,6 @@ class ModuleDepsTasksTest {
         assertThat(checkDrift.output, containsString("updateModuleDeps"))
     }
 
-    @Test
-    fun `buildsFromBuildSolutions without makeModulesSeparately fails lifecycle tasks when deps are missing`(
-        @TempDir workDir: File
-    ) {
-        TEST_PROJECTS_DIR.copyRecursively(workDir)
-        workDir.walkTopDown().filter { it.name.endsWith(ModuleDepsFile.FILE_SUFFIX) }.forEach(File::delete)
-        workDir
-            .resolve("mps-json/build.gradle.kts")
-            .writeText(
-                """
-                plugins {
-                    id("com.specificlanguages.mps")
-                }
-
-                repositories {
-                    maven("https://artifacts.itemis.cloud/repository/maven-mps/")
-                    mavenCentral()
-                }
-
-                dependencies {
-                    mps("com.jetbrains:mps:2025.1.6")
-                    jbr("com.jetbrains.mps:mps-jbr:2025.1.6")
-                }
-
-                mps {
-                    buildsFromBuildSolutions(
-                        file("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
-                    )
-                }
-                """
-                    .trimIndent()
-            )
-
-        val rootDir = workDir.resolve("multi-project")
-        writeMpsCacheGradleProperties(rootDir)
-
-        assertMissingDepsFailLifecycleTasks(rootDir)
-    }
-
     private fun assertMissingDepsFailLifecycleTasks(rootDir: File) {
         for (task in listOf(":mps-json:generateBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
             val failure = runner(rootDir, task).buildAndFail()

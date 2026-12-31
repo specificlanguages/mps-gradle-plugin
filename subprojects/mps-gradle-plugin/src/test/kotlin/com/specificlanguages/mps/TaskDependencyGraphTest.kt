@@ -297,23 +297,6 @@ class TaskDependencyGraphTest {
     }
 
     @Test
-    fun `missing deps files wire only requireModuleDeps on generateBuildScripts and lifecycle tasks`() {
-        val buildSolution = project.file("solutions/build/build.msd")
-        writeSolutionDescriptor(buildSolution, "build")
-
-        mps.buildsFromBuildSolutions(buildSolution)
-        project.evaluate()
-
-        assertThat(project.tasks.getByName("requireModuleDeps").group, emptyOrNullString())
-        assertThat(taskDependencyNames("generateBuildScripts"), containsInAnyOrder("requireModuleDeps"))
-        assertThat(taskDependencyNames("generate"), containsInAnyOrder("requireModuleDeps"))
-        assertThat(taskDependencyNames("assemble"), containsInAnyOrder("requireModuleDeps"))
-        assertThat(taskDependencyNames("test"), containsInAnyOrder("requireModuleDeps"))
-        assertThat(taskDependencyNames("updateModuleDeps"), not(hasItem("requireModuleDeps")))
-        assertThat(taskDependencyNames("checkModuleDeps"), not(hasItem("requireModuleDeps")))
-    }
-
-    @Test
     fun `missing deps files with manual MPS builds still wire only requireModuleDeps on lifecycle tasks`() {
         val buildSolution = project.file("solutions/build/build.msd")
         writeSolutionDescriptor(buildSolution, "build")

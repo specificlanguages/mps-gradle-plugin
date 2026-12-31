@@ -3,7 +3,6 @@ package com.specificlanguages.mps
 import com.specificlanguages.mps.scenario.BuildModelXml
 import java.io.File
 import org.hamcrest.MatcherAssert.assertThat
-import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItems
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -15,13 +14,13 @@ class BuildsFromBuildSolutionsMultiCallTest {
         @TempDir projectDir: File
     ) {
         projectDir.resolve(".mps").mkdirs()
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/base/base.msd"),
             "base",
             modelId = "r:44440000-0000-0000-0000-000000000001",
             projects = listOf(BuildModelXml.MpsBuildProject(id = "pBase", name = "base.build")),
         )
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/app/app.msd"),
             "app",
             modelId = "r:44440000-0000-0000-0000-000000000002",
@@ -35,7 +34,7 @@ class BuildsFromBuildSolutionsMultiCallTest {
                     )
                 ),
         )
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/tests/tests.msd"),
             "tests",
             modelId = "r:44440000-0000-0000-0000-000000000003",
@@ -50,8 +49,6 @@ class BuildsFromBuildSolutionsMultiCallTest {
                     )
                 ),
         )
-        // Also test a missing .deps.json descriptor in a separate call alongside valid ones.
-        writeSolutionDescriptor(projectDir.resolve("solutions/missing/missing.msd"), "missing")
 
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "multi-call"""")
         projectDir
@@ -70,7 +67,6 @@ class BuildsFromBuildSolutionsMultiCallTest {
                     }
                     // Dependent registered before its dependency to verify cross-call wiring in both directions.
                     buildsFromBuildSolutions("solutions/app/app.msd")
-                    buildsFromBuildSolutions("solutions/missing/missing.msd")
                     buildsFromBuildSolutions("solutions/base/base.msd")
                     buildsFromBuildSolutions("solutions/tests/tests.msd")
                 }
@@ -88,7 +84,6 @@ class BuildsFromBuildSolutionsMultiCallTest {
             )
 
         val result = runner(projectDir, "inspect").build()
-        assertThat(result.output, containsString("missing.msd.deps.json not found"))
         assertThat(
             result.output.lines(),
             hasItems(
@@ -105,7 +100,7 @@ class BuildsFromBuildSolutionsMultiCallTest {
         @TempDir rootDir: File
     ) {
         assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("dupManualName"), "already exists") { dir ->
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b/b.msd"),
                 "b",
                 "r:aaaa0000-0000-0000-0000-000000000010",
@@ -124,13 +119,13 @@ class BuildsFromBuildSolutionsMultiCallTest {
             rootDir.resolve("dupRefAcrossCalls"),
             "Duplicate MPS build project reference",
         ) { dir ->
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b1/b1.msd"),
                 "b1",
                 "r:bbbb0000-0000-0000-0000-000000000010",
                 listOf(BuildModelXml.MpsBuildProject(id = "same", name = "name1")),
             )
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b2/b2.msd"),
                 "b2",
                 "r:bbbb0000-0000-0000-0000-000000000010",
@@ -150,7 +145,7 @@ class BuildsFromBuildSolutionsMultiCallTest {
                 "crossCallDepOnTestTargetFirst" to listOf("b2/b2.msd", "b1/b1.msd"),
             )) {
             assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve(name), "TestBuild") { dir ->
-                writeBuildSolutionModelAndDeps(
+                writeBuildSolutionModel(
                     dir.resolve("b1/b1.msd"),
                     "b1",
                     "r:dddd0000-0000-0000-0000-000000000011",
@@ -164,7 +159,7 @@ class BuildsFromBuildSolutionsMultiCallTest {
                             )
                         ),
                 )
-                writeBuildSolutionModelAndDeps(
+                writeBuildSolutionModel(
                     dir.resolve("b2/b2.msd"),
                     "b2",
                     "r:dddd0000-0000-0000-0000-000000000012",
@@ -185,13 +180,13 @@ class BuildsFromBuildSolutionsMultiCallTest {
     @Test
     fun `removing a derived MPS build evicts it from cross-call dependency tracking`(@TempDir projectDir: File) {
         projectDir.resolve(".mps").mkdirs()
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/base/base.msd"),
             "base",
             modelId = "r:55550000-0000-0000-0000-000000000001",
             projects = listOf(BuildModelXml.MpsBuildProject(id = "pBase", name = "base.build")),
         )
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/app/app.msd"),
             "app",
             modelId = "r:55550000-0000-0000-0000-000000000002",

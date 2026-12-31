@@ -3,7 +3,7 @@ package com.specificlanguages.mps.internal
 import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.deps.NodeReference
-import com.specificlanguages.mps.internal.make.LoadedBuildProject
+import com.specificlanguages.mps.deps.xml.XmlBuildProject
 import org.gradle.api.GradleException
 
 /**
@@ -14,13 +14,13 @@ internal class DerivedBuildRegistry {
     private val buildsByReference = mutableMapOf<NodeReference, MpsBuild>()
     private val derivedBuilds = mutableListOf<DerivedBuild>()
 
-    fun register(buildProject: LoadedBuildProject, create: () -> MpsBuild) {
-        val ref = buildProject.deps.reference()
+    fun register(buildProject: XmlBuildProject, create: () -> MpsBuild) {
+        val ref = buildProject.reference()
         val existing = buildsByReference[ref]
         if (existing != null) {
             throw GradleException(
                 "Duplicate MPS build project reference $ref " +
-                    "(already registered for MPS build '${existing.name}', also found for '${buildProject.name}')."
+                    "(already registered for MPS build '${existing.name}', also found for '${buildProject.name()}')."
             )
         }
         val build = create()
@@ -42,7 +42,7 @@ internal class DerivedBuildRegistry {
 
 private class DerivedBuild(
     val build: MpsBuild,
-    val buildProject: LoadedBuildProject,
+    val buildProject: XmlBuildProject,
     val wiredTargets: MutableSet<NodeReference> = mutableSetOf(),
 )
 
@@ -52,7 +52,7 @@ private fun wireBuildDependencies(
 ) {
     val build = derived.build
     val dependencies =
-        derived.buildProject.deps.dependencies().mapNotNull { targetRef ->
+        derived.buildProject.dependencies().mapNotNull { targetRef ->
             if (targetRef in derived.wiredTargets) return@mapNotNull null
             val target = buildsByReference[targetRef] ?: return@mapNotNull null
             if (target === build) {

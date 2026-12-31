@@ -8,19 +8,18 @@ import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
-import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasItems
-import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
 class BuildsFromBuildSolutionsTest {
 
     @Test
-    fun `derives mps-json builds and dependencies from build solutions without makeModulesSeparately`(
+    fun `derives mps-json builds and dependencies from build solutions without deps files or makeModulesSeparately`(
         @TempDir projectDir: File
     ) {
         MpsJsonFixture.directory.copyRecursively(projectDir)
+        projectDir.walkTopDown().filter { it.name.endsWith(ModuleDepsFile.FILE_SUFFIX) }.forEach(File::delete)
         projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "mps-json"""")
         projectDir
             .resolve("build.gradle.kts")
@@ -35,6 +34,11 @@ class BuildsFromBuildSolutionsTest {
                         "solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd",
                         "solutions/com.specificlanguages.json.build.common/com.specificlanguages.json.build.common.msd",
                     )
+                    builds {
+                        named<MainBuild>("com.specificlanguages.json.common") {
+                            published = false
+                        }
+                    }
                 }
 
                 tasks.register("inspectBuilds") {
@@ -82,7 +86,7 @@ class BuildsFromBuildSolutionsTest {
                 listOf(
                         "com.specificlanguages.json.common",
                         "MainBuild",
-                        "true",
+                        "false",
                         root.path,
                         root
                             .resolve(
@@ -103,7 +107,7 @@ class BuildsFromBuildSolutionsTest {
         @TempDir projectDir: File
     ) {
         projectDir.resolve(".mps").mkdirs()
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/build/build.msd"),
             "build",
             modelId = "r:11111111-1111-1111-1111-111111111111",
@@ -178,7 +182,7 @@ class BuildsFromBuildSolutionsTest {
 
         val withMps = settingsDir.resolve("withMps")
         withMps.resolve("mps-root/.mps").mkdirs()
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             withMps.resolve("mps-root/solutions/build/build.msd"),
             "with-mps-build",
             modelId = "r:22222222-2222-2222-2222-222222222222",
@@ -199,7 +203,7 @@ class BuildsFromBuildSolutionsTest {
             )
 
         val withoutMps = settingsDir.resolve("withoutMps")
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             withoutMps.resolve("solutions/build/build.msd"),
             "without-mps-build",
             modelId = "r:33333333-3333-3333-3333-333333333333",
@@ -234,7 +238,7 @@ class BuildsFromBuildSolutionsTest {
         @TempDir projectDir: File
     ) {
         projectDir.resolve(".mps").mkdirs()
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(
             projectDir.resolve("solutions/build/build.msd"),
             "build",
             modelId = "r:44444444-4444-4444-4444-444444444444",
@@ -457,6 +461,15 @@ class BuildsFromBuildSolutionsTest {
             mps { buildsFromBuildSolutions("lang/lang.mpl") }
             """
         }
+        assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("binaryModel"), "binary persistence") { dir ->
+            val descriptor = dir.resolve("b/b.msd")
+            writeSolutionDescriptor(descriptor, "b")
+            descriptor.parentFile.resolve("models/binary.mpb").apply { parentFile.mkdirs() }.writeBytes(byteArrayOf(0))
+            """
+            plugins { id("com.specificlanguages.mps") }
+            mps { buildsFromBuildSolutions("b/b.msd") }
+            """
+        }
     }
 
     @Test
@@ -464,13 +477,13 @@ class BuildsFromBuildSolutionsTest {
         @TempDir rootDir: File
     ) {
         assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("dupName"), "already exists") { dir ->
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b1/b1.msd"),
                 "b1",
                 "r:aaaa0000-0000-0000-0000-000000000001",
                 listOf(BuildModelXml.MpsBuildProject(name = "dup")),
             )
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b2/b2.msd"),
                 "b2",
                 "r:aaaa0000-0000-0000-0000-000000000002",
@@ -483,13 +496,13 @@ class BuildsFromBuildSolutionsTest {
         }
         assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("dupRef"), "Duplicate MPS build project reference") {
             dir ->
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b1/b1.msd"),
                 "b1",
                 "r:bbbb0000-0000-0000-0000-000000000001",
                 listOf(BuildModelXml.MpsBuildProject(id = "same", name = "name1")),
             )
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b2/b2.msd"),
                 "b2",
                 "r:bbbb0000-0000-0000-0000-000000000001",
@@ -501,7 +514,7 @@ class BuildsFromBuildSolutionsTest {
             """
         }
         assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("selfDep"), "depends on itself") { dir ->
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b/b.msd"),
                 "b",
                 "r:cccc0000-0000-0000-0000-000000000001",
@@ -519,7 +532,7 @@ class BuildsFromBuildSolutionsTest {
             """
         }
         assertBuildsFromSolutionsFailsWithMessage(rootDir.resolve("depOnTest"), "TestBuild") { dir ->
-            writeBuildSolutionModelAndDeps(
+            writeBuildSolutionModel(
                 dir.resolve("b/b.msd"),
                 "b",
                 "r:dddd0000-0000-0000-0000-000000000001",
@@ -540,8 +553,8 @@ class BuildsFromBuildSolutionsTest {
 
         val emptyDir = rootDir.resolve("emptySolution").apply { mkdirs() }
         emptyDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "empty"""")
-        writeBuildSolutionModelAndDeps(emptyDir.resolve("empty/empty.msd"), "empty")
-        writeBuildSolutionModelAndDeps(
+        writeBuildSolutionModel(emptyDir.resolve("empty/empty.msd"), "empty")
+        writeBuildSolutionModel(
             emptyDir.resolve("b/b.msd"),
             "b",
             "r:eeee0000-0000-0000-0000-000000000001",
@@ -558,75 +571,6 @@ class BuildsFromBuildSolutionsTest {
             )
         assertThat(runner(emptyDir, "tasks").build().output, containsString("contains no MPS build projects"))
     }
-
-    @Test
-    fun `supports Configuration Cache and Isolated Projects and invalidates on deps edits`(@TempDir projectDir: File) {
-        val modules = TestModules(projectDir)
-        val buildSol = modules.buildSolution(buildProjects = mapOf("main" to listOf(modules.solution("sol"))))
-        val buildModel = buildSol.parentFile.resolve("models/build.mps")
-        projectDir.resolve("settings.gradle.kts").writeText("""rootProject.name = "cc-test"""")
-        val buildGradle = projectDir.resolve("build.gradle.kts")
-        buildGradle.writeText(
-            """
-            plugins {
-                `java-base`
-                id("com.specificlanguages.mps")
-            }
-            dependencies {
-                mpsMakeWorker(files())
-                executeGenerators(files())
-            }
-            mps {
-                mpsHome = layout.projectDirectory.dir("fake-mps")
-                javaLauncher = javaToolchains.launcherFor { }
-                buildsFromBuildSolutions("build/build.msd")
-            }
-            """
-                .trimIndent()
-        )
-
-        val args =
-            arrayOf("generate", "--dry-run", "--configuration-cache", "-Dorg.gradle.unsafe.isolated-projects=true")
-        runner(projectDir, *args).build()
-        assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
-
-        buildGradle.appendText("\nmps.makeModulesSeparately()\n")
-        assertThat(runner(projectDir, *args).build().output.lines(), hasItem(":make_sol SKIPPED"))
-        assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
-
-        // Editing raw .mps model files does not invalidate CC; updating the checked-in .deps.json file does.
-        buildModel.appendText("\n")
-        assertThat(runner(projectDir, *args).build().output, containsString("Reusing configuration cache."))
-
-        val buildDepsFile = ModuleDepsFile.depsFileFor(buildSol.toPath()).toFile()
-        buildDepsFile.appendText("\n")
-        val afterDepsEdit = runner(projectDir, *args).build()
-        assertThat(afterDepsEdit.output, containsString("build.msd.deps.json' has changed"))
-        assertThat(afterDepsEdit.output, not(containsString("Reusing configuration cache.")))
-
-        val originalDepsText = buildDepsFile.readText()
-        writeSolutionDeps(
-            buildSol,
-            "build",
-            projects =
-                listOf(
-                    BuildModelXml.MpsBuildProject(name = "main", baseDirectory = "..", antBuildScript = "main.xml"),
-                    BuildModelXml.MpsBuildProject(name = "extra", baseDirectory = "..", antBuildScript = "extra.xml"),
-                ),
-        )
-        val afterProjectAdded = runner(projectDir, *args).build()
-        assertThat(afterProjectAdded.output, not(containsString("Reusing configuration cache.")))
-        assertThat(afterProjectAdded.output.lines(), hasItem(":generateExtra SKIPPED"))
-
-        buildDepsFile.writeText(originalDepsText)
-        val afterProjectRemoved = runner(projectDir, *args).build()
-        assertThat(afterProjectRemoved.output, not(containsString("Reusing configuration cache.")))
-        assertThat(afterProjectRemoved.output.lines(), not(hasItem(":generateExtra SKIPPED")))
-
-        projectDir.resolve(".mps").mkdirs()
-        val afterMpsDirAdded = runner(projectDir, *args).build()
-        assertThat(afterMpsDirAdded.output, not(containsString("Reusing configuration cache.")))
-    }
 }
 
 internal fun assertBuildsFromSolutionsFailsWithMessage(
@@ -640,7 +584,7 @@ internal fun assertBuildsFromSolutionsFailsWithMessage(
     assertThat(runner(dir, "help").buildAndFail().output, containsString(expectedMessage))
 }
 
-internal fun writeBuildSolutionModelAndDeps(
+internal fun writeBuildSolutionModel(
     descriptor: File,
     name: String,
     modelId: String? = null,
@@ -648,11 +592,21 @@ internal fun writeBuildSolutionModelAndDeps(
     imports: Map<String, String> = emptyMap(),
 ) {
     writeSolutionDescriptor(descriptor, name)
-    writeSolutionDeps(descriptor, name, modelId, projects, imports)
     if (modelId != null) {
         descriptor.parentFile
             .resolve("models/$name.mps")
             .apply { parentFile.mkdirs() }
             .writeText(buildModelXml(name, projects, modelId, imports))
     }
+}
+
+internal fun writeBuildSolutionModelAndDeps(
+    descriptor: File,
+    name: String,
+    modelId: String? = null,
+    projects: List<BuildModelXml.MpsBuildProject> = emptyList(),
+    imports: Map<String, String> = emptyMap(),
+) {
+    writeBuildSolutionModel(descriptor, name, modelId, projects, imports)
+    writeSolutionDeps(descriptor, name, modelId, projects, imports)
 }

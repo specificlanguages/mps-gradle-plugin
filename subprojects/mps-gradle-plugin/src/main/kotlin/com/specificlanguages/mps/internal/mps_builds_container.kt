@@ -4,9 +4,10 @@ import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.RunAnt
 import com.specificlanguages.mps.TestBuild
-import com.specificlanguages.mps.deps.ModuleDepsFile
-import com.specificlanguages.mps.internal.make.LoadedBuildProject
-import com.specificlanguages.mps.internal.make.ModuleDepsReader
+import com.specificlanguages.mps.deps.xml.BuildModelXmlParser
+import com.specificlanguages.mps.deps.xml.BuildSolutionXml
+import com.specificlanguages.mps.deps.xml.XmlBuildProject
+import com.specificlanguages.mps.internal.make.FileReader
 import java.io.File
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectFactory
@@ -53,37 +54,24 @@ internal fun createMpsBuildsContainer(
 }
 
 /**
- * Populates [builds] from the `<descriptor>.deps.json` files of [descriptors]. Records every discovered MPS project
- * directory in [discoveredMpsProjects] and delegates missing `.deps.json` tracking to [moduleDepsReader] so
- * `updateModuleDeps` can run even before `.deps.json` files exist.
+ * Populates [builds] by streaming XML build models of [descriptors] through [fileReader] (tracking read files for the
+ * configuration cache) without requiring `.deps.json` files.
  */
 internal fun populateMpsBuildsFromBuildSolutions(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
     derivedBuildRegistry: DerivedBuildRegistry,
     descriptors: Array<out Any>,
     layout: ProjectLayout,
-    moduleDepsReader: ModuleDepsReader,
-    discoveredMpsProjects: MutableSet<File>,
+    fileReader: FileReader,
     logger: Logger,
 ) {
     val descriptorFiles = resolveBuildSolutionFiles(descriptors, layout)
     val settingsDir = layout.settingsDirectory.asFile.canonicalFile
+    val opener = BuildModelXmlParser.FileOpener { path -> fileReader(path.toFile())?.inputStream() }
 
     for (descriptor in descriptorFiles) {
         val mpsProjectDir = findMpsProjectDirectory(descriptor, settingsDir)
-        if (mpsProjectDir != null) {
-            discoveredMpsProjects.add(mpsProjectDir)
-        }
-        val module = moduleDepsReader.module(descriptor)
-        if (module == null) {
-            logger.warn(
-                "Module deps file {} not found; skipping mps.buildsFromBuildSolutions() derivation. " +
-                    "Run './gradlew updateModuleDeps' to generate it.",
-                ModuleDepsFile.depsFileFor(descriptor.toPath()),
-            )
-            continue
-        }
-        val buildProjects = moduleDepsReader.buildProjectsOf(descriptor)
+        val buildProjects = BuildSolutionXml.readBuildProjects(descriptor.toPath(), opener)
         if (buildProjects.isEmpty()) {
             logger.warn("Build solution {} contains no MPS build projects.", descriptor)
         }
@@ -127,19 +115,20 @@ private fun findMpsProjectDirectory(descriptor: File, settingsDir: File): File? 
 
 private fun createDerivedBuild(
     builds: PolymorphicDomainObjectContainer<MpsBuild>,
-    buildProject: LoadedBuildProject,
+    buildProject: XmlBuildProject,
     descriptor: File,
     mpsProjectDir: File?,
     layout: ProjectLayout,
 ): MpsBuild {
-    val buildType = if (buildProject.deps.testBuild()) TestBuild::class.java else MainBuild::class.java
-    return builds.create(buildProject.name, buildType) {
+    val buildType = if (buildProject.testBuild()) TestBuild::class.java else MainBuild::class.java
+    val name = buildProject.name()
+    return builds.create(name, buildType) {
         if (mpsProjectDir != null) {
             mpsProjectDirectory.convention(layout.projectDirectory.dir(mpsProjectDir.path))
         }
         buildSolutionDescriptor.convention(layout.projectDirectory.file(descriptor.path))
-        antBuildScript.convention(layout.projectDirectory.file(buildProject.antBuildScript.toString()))
-        artifactsDirectory.convention(layout.buildDirectory.dir("artifacts/${buildProject.name}"))
+        antBuildScript.convention(layout.projectDirectory.file(buildProject.antBuildScript().toString()))
+        artifactsDirectory.convention(layout.buildDirectory.dir("artifacts/$name"))
     }
 }
 
