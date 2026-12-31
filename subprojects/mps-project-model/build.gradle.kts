@@ -2,7 +2,8 @@ plugins {
     `library-conventions`
 }
 
-description = "Model, JSON persistence, and MPS extractor for per-descriptor module dependency files"
+description =
+    "MPS project inspection, build-solution XML parsing, and per-descriptor .deps.json extraction and persistence"
 
 repositories {
     maven { url = uri("https://artifacts.itemis.cloud/repository/maven-mps/") }

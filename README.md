@@ -102,7 +102,7 @@ Next: read [Learn](docs/learn/01-why-mps-gradle-plugin.md) for the full mental m
 | [mps-platform-cache](subprojects/mps-platform-cache)           | Extract MPS and JBR distributions into a shared cache directory. Used internally by the other plugins.                                                        |
 | [artifact-transforms](subprojects/artifact-transforms)         | **Deprecated**, superseded by mps-platform-cache.                                                                                                             |
 | [mps-product-info-parser](subprojects/mps-product-info-parser) | Determine the class path and boot class path JVM arguments of an MPS installation. Bundled into mps-gradle-plugin.                                            |
-| [mps-module-deps](subprojects/mps-module-deps)                 | Extract, read, and write checked-in `<descriptor>.deps.json` module dependency files using MPS APIs. Bundled into mps-gradle-plugin.                          |
+| [mps-project-model](subprojects/mps-project-model)             | Inspect MPS projects, parse build solutions from XML, and extract/read/write `<descriptor>.deps.json` files. Bundled into mps-gradle-plugin.                  |
 
 Each plugin is versioned and released independently; see its own README for usage and its changelog for release history.
 

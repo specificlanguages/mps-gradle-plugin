@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Internal collection-normalization helpers shared by the {@code mps-module-deps} records. */
+/** Internal collection-normalization helpers shared by the {@code mps-project-model} records. */
 final class DepsCollections {
     private DepsCollections() {}
 

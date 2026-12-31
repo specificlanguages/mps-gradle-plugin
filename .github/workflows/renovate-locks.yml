@@ -48,7 +48,7 @@ jobs:
           :detekt-rules:dependencies
           :artifact-transforms:dependencies :jbr-toolchain:dependencies
           :mps-gradle-plugin:dependencies :mps-platform-cache:dependencies
-          :mps-module-deps:dependencies :mps-product-info-parser:dependencies
+          :mps-project-model:dependencies :mps-product-info-parser:dependencies
           --write-locks
       - name: Commit changes
         run: |

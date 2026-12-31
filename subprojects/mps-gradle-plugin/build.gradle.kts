@@ -28,7 +28,7 @@ dependencies {
     implementation(project(":mps-platform-cache"))
     implementation(project(":jbr-toolchain"))
     implementation(libs.mps.launcher)
-    bundled(project(":mps-module-deps"))
+    bundled(project(":mps-project-model"))
     bundled(project(":mps-product-info-parser"))
 
     // mbeddr plugin is an optional dependency, used only when the user opts in by applying it.
@@ -43,7 +43,7 @@ dependencies {
         )
     )
     "workerCompileOnly"(libs.mps.project.loader) { isTransitive = false }
-    "workerCompileOnly"(project(":mps-module-deps"))
+    "workerCompileOnly"(project(":mps-project-model"))
     "workerCompileOnly"(protocol.output)
     compileOnly(protocol.output)
 

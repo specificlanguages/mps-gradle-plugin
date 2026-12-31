@@ -368,8 +368,8 @@ private class ProtocolSharingClassLoader(private val protocolLoader: ClassLoader
 internal fun workerCodeLocation(): File = resourceLocation(WORKER_CLASS_NAME.replace('.', '/') + ".class")
 
 /**
- * The folders or jars that hold the worker code, `mps-module-deps` extractor, and `minimal-json` (deduplicated into the
- * plugin jar + `minimal-json` jar when running from the published shadowed plugin).
+ * The folders or jars that hold the worker code, `mps-project-model` extractor, and `minimal-json` (deduplicated into
+ * the plugin jar + `minimal-json` jar when running from the published shadowed plugin).
  */
 internal fun moduleDepsWorkerCodeLocations(): List<File> =
     listOf(
