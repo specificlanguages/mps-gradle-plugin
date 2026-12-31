@@ -1,6 +1,7 @@
 package com.specificlanguages.mps.deps.extractor;
 
 import com.specificlanguages.mps.deps.BuildGeneratorOptionsDeps;
+import com.specificlanguages.mps.deps.BuildLanguageIds;
 import com.specificlanguages.mps.deps.BuildProjectDeps;
 import com.specificlanguages.mps.deps.ListedModuleDeps;
 import com.specificlanguages.mps.deps.ListedModuleKind;
@@ -34,33 +35,52 @@ import org.jspecify.annotations.Nullable;
  * solution's models.
  */
 final class BuildProjectNodeExtractor {
-    private static final UUID LANG_CORE = UUID.fromString("ceab5195-25ea-4f22-9b92-103b95ca8c0c");
-    static final UUID LANG_BUILD = UUID.fromString("798100da-4f0a-421a-b991-71f8c50ce5d2");
-    static final UUID LANG_BUILD_MPS = UUID.fromString("0cf935df-4699-4e9c-a132-fa109541cba3");
-    static final UUID LANG_BUILD_MPS_TESTS = UUID.fromString("3600cb0a-44dd-4a5b-9968-22924406419e");
+    private static final UUID LANG_CORE = BuildLanguageIds.LANG_CORE;
+    static final UUID LANG_BUILD = BuildLanguageIds.LANG_BUILD;
+    static final UUID LANG_BUILD_MPS = BuildLanguageIds.LANG_BUILD_MPS;
+    static final UUID LANG_BUILD_MPS_TESTS = BuildLanguageIds.LANG_BUILD_MPS_TESTS;
 
-    private static final SProperty INAMED_NAME = prop(LANG_CORE, 1169194658468L, 1169194664001L, "name");
+    private static final SProperty INAMED_NAME = prop(
+            LANG_CORE,
+            BuildLanguageIds.INAMED_CONCEPT_ID,
+            BuildLanguageIds.INAMED_NAME_PROPERTY_ID,
+            "name");
 
-    private static final SConcept BUILD_PROJECT =
-            concept(LANG_BUILD, 5617550519002745363L, "jetbrains.mps.build.structure.BuildProject");
-    private static final SProperty BUILD_PROJECT_INTERNAL_BASE_DIRECTORY =
-            prop(LANG_BUILD, 5617550519002745363L, 5204048710541015587L, "internalBaseDirectory");
-    private static final SContainmentLink BUILD_PROJECT_SCRIPTS_DIR =
-            child(LANG_BUILD, 5617550519002745363L, 4796668409958418110L, "scriptsDir");
-    private static final SProperty BUILD_PROJECT_FILE_NAME =
-            prop(LANG_BUILD, 5617550519002745363L, 4915877860348071612L, "fileName");
-    private static final SContainmentLink BUILD_PROJECT_PLUGINS =
-            child(LANG_BUILD, 5617550519002745363L, 6647099934206700656L, "plugins");
+    private static final SConcept BUILD_PROJECT = concept(
+            LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, "jetbrains.mps.build.structure.BuildProject");
+    private static final SProperty BUILD_PROJECT_INTERNAL_BASE_DIRECTORY = prop(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID,
+            BuildLanguageIds.BUILD_PROJECT_INTERNAL_BASE_DIRECTORY_PROPERTY_ID,
+            "internalBaseDirectory");
+    private static final SContainmentLink BUILD_PROJECT_SCRIPTS_DIR = child(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID,
+            BuildLanguageIds.BUILD_PROJECT_SCRIPTS_DIR_LINK_ID,
+            "scriptsDir");
+    private static final SProperty BUILD_PROJECT_FILE_NAME = prop(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID,
+            BuildLanguageIds.BUILD_PROJECT_FILE_NAME_PROPERTY_ID,
+            "fileName");
+    private static final SContainmentLink BUILD_PROJECT_PLUGINS = child(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID,
+            BuildLanguageIds.BUILD_PROJECT_PLUGINS_LINK_ID,
+            "plugins");
     private static final SContainmentLink BUILD_PROJECT_PARTS =
-            child(LANG_BUILD, 5617550519002745363L, 7389400916848080626L, "parts");
+            child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 7389400916848080626L, "parts");
     private static final SContainmentLink BUILD_PROJECT_MACROS =
-            child(LANG_BUILD, 5617550519002745363L, 5617550519002745378L, "macros");
-    private static final SContainmentLink BUILD_PROJECT_DEPENDENCIES =
-            child(LANG_BUILD, 5617550519002745363L, 5617550519002745381L, "dependencies");
+            child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 5617550519002745378L, "macros");
+    private static final SContainmentLink BUILD_PROJECT_DEPENDENCIES = child(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID,
+            BuildLanguageIds.BUILD_PROJECT_DEPENDENCIES_LINK_ID,
+            "dependencies");
     private static final SContainmentLink BUILD_PROJECT_LAYOUT =
-            child(LANG_BUILD, 5617550519002745363L, 5617550519002745372L, "layout");
+            child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 5617550519002745372L, "layout");
     private static final SContainmentLink BUILD_PROJECT_ASPECTS =
-            child(LANG_BUILD, 5617550519002745363L, 3542413272732620719L, "aspects");
+            child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 3542413272732620719L, "aspects");
 
     private static final SConcept BUILD_JAVA_PLUGIN =
             concept(LANG_BUILD, 6647099934206700647L, "jetbrains.mps.build.structure.BuildJavaPlugin");
@@ -69,28 +89,44 @@ final class BuildProjectNodeExtractor {
     private static final SProperty BUILD_MPS_PLUGIN_USE_MAKE_TASK =
             prop(LANG_BUILD_MPS, 868032131020265945L, 4571516170012626612L, "useMakeTask");
 
-    private static final SConcept BUILD_PROJECT_DEPENDENCY =
-            concept(LANG_BUILD, 4993211115183325728L, "jetbrains.mps.build.structure.BuildProjectDependency");
-    private static final SReferenceLink BUILD_PROJECT_DEPENDENCY_SCRIPT =
-            ref(LANG_BUILD, 4993211115183325728L, 5617550519002745380L, "script");
+    private static final SConcept BUILD_PROJECT_DEPENDENCY = concept(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_CONCEPT_ID,
+            "jetbrains.mps.build.structure.BuildProjectDependency");
+    private static final SReferenceLink BUILD_PROJECT_DEPENDENCY_SCRIPT = ref(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_CONCEPT_ID,
+            BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_SCRIPT_LINK_ID,
+            "script");
 
     private static final SConcept BUILD_FOLDER_MACRO =
             concept(LANG_BUILD, 7389400916848136194L, "jetbrains.mps.build.structure.BuildFolderMacro");
     private static final SContainmentLink BUILD_FOLDER_MACRO_DEFAULT_PATH =
             child(LANG_BUILD, 7389400916848136194L, 7389400916848144618L, "defaultPath");
 
-    private static final SConcept BUILD_SOURCE_PROJECT_RELATIVE_PATH =
-            concept(LANG_BUILD, 5481553824944787378L, "jetbrains.mps.build.structure.BuildSourceProjectRelativePath");
+    private static final SConcept BUILD_SOURCE_PROJECT_RELATIVE_PATH = concept(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_SOURCE_PROJECT_RELATIVE_PATH_CONCEPT_ID,
+            "jetbrains.mps.build.structure.BuildSourceProjectRelativePath");
     private static final SConcept BUILD_SOURCE_MACRO_RELATIVE_PATH =
             concept(LANG_BUILD, 7389400916848153117L, "jetbrains.mps.build.structure.BuildSourceMacroRelativePath");
     private static final SReferenceLink BUILD_SOURCE_MACRO_RELATIVE_PATH_MACRO =
             ref(LANG_BUILD, 7389400916848153117L, 7389400916848153130L, "macro");
-    private static final SContainmentLink BUILD_RELATIVE_PATH_COMPOSITE_PART =
-            child(LANG_BUILD, 7321017245476976379L, 7321017245477039051L, "compositePart");
-    private static final SProperty BUILD_COMPOSITE_PATH_HEAD =
-            prop(LANG_BUILD, 8618885170173601777L, 8618885170173601779L, "head");
-    private static final SContainmentLink BUILD_COMPOSITE_PATH_TAIL =
-            child(LANG_BUILD, 8618885170173601777L, 8618885170173601778L, "tail");
+    private static final SContainmentLink BUILD_RELATIVE_PATH_COMPOSITE_PART = child(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_RELATIVE_PATH_CONCEPT_ID,
+            BuildLanguageIds.BUILD_RELATIVE_PATH_COMPOSITE_PART_LINK_ID,
+            "compositePart");
+    private static final SProperty BUILD_COMPOSITE_PATH_HEAD = prop(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_COMPOSITE_PATH_CONCEPT_ID,
+            BuildLanguageIds.BUILD_COMPOSITE_PATH_HEAD_PROPERTY_ID,
+            "head");
+    private static final SContainmentLink BUILD_COMPOSITE_PATH_TAIL = child(
+            LANG_BUILD,
+            BuildLanguageIds.BUILD_COMPOSITE_PATH_CONCEPT_ID,
+            BuildLanguageIds.BUILD_COMPOSITE_PATH_TAIL_LINK_ID,
+            "tail");
 
     private static final SConcept BUILD_SOURCE_JAVA_OPTIONS =
             concept(LANG_BUILD, 927724900262033858L, "jetbrains.mps.build.structure.BuildSource_JavaOptions");
@@ -132,7 +168,9 @@ final class BuildProjectNodeExtractor {
             prop(LANG_BUILD_MPS, 4297162197620964123L, 6535001758416941941L, "createStaticRefs");
 
     private static final SConcept BUILD_MODULE_TESTS_PLUGIN = concept(
-            LANG_BUILD_MPS_TESTS, 4005526075820600484L, "jetbrains.mps.build.mps.tests.structure.BuildModuleTestsPlugin");
+            LANG_BUILD_MPS_TESTS,
+            BuildLanguageIds.BUILD_MODULE_TESTS_PLUGIN_CONCEPT_ID,
+            "jetbrains.mps.build.mps.tests.structure.BuildModuleTestsPlugin");
 
     private BuildProjectNodeExtractor() {}
 
@@ -173,10 +211,8 @@ final class BuildProjectNodeExtractor {
                         modelName + ": build project " + project.getNodeId() + " has no name");
             }
             this.name = projectName;
-            String baseDirProp = property(project, BUILD_PROJECT_INTERNAL_BASE_DIRECTORY);
-            this.baseRelative = baseDirProp == null || baseDirProp.isEmpty()
-                    ? Path.of("")
-                    : Path.of(baseDirProp.replace('\\', '/'));
+            this.baseRelative =
+                    BuildLanguageIds.baseRelative(property(project, BUILD_PROJECT_INTERNAL_BASE_DIRECTORY));
             this.buildProjectMacrosById = new LinkedHashMap<>();
             for (SNode macro : project.getChildren(BUILD_PROJECT_MACROS)) {
                 if (BUILD_FOLDER_MACRO.equals(macro.getConcept())) {
@@ -188,10 +224,9 @@ final class BuildProjectNodeExtractor {
         }
 
         BuildProjectDeps read() {
-            String fileNameProp = property(project, BUILD_PROJECT_FILE_NAME);
-            String fileName = fileNameProp == null || fileNameProp.isEmpty() ? "build.xml" : fileNameProp;
-            Path scriptsRelative = resolveScriptsDirectory(firstChild(project, BUILD_PROJECT_SCRIPTS_DIR));
-            String antBuildScript = PathSpec.normalizeRelative(scriptsRelative.resolve(fileName));
+            String scriptsRelative = resolveScriptsDirRelative(firstChild(project, BUILD_PROJECT_SCRIPTS_DIR));
+            String antBuildScript = PathSpec.normalizeRelative(BuildLanguageIds.resolveAntBuildScript(
+                    baseRelative, scriptsRelative, property(project, BUILD_PROJECT_FILE_NAME)));
             List<NodeReference> dependencies = readDependencies();
             Map<String, PathSpec> macros = readFolderMacros();
 
@@ -296,15 +331,14 @@ final class BuildProjectNodeExtractor {
             return result;
         }
 
-        private Path resolveScriptsDirectory(@Nullable SNode scriptsDirNode) {
+        private @Nullable String resolveScriptsDirRelative(@Nullable SNode scriptsDirNode) {
             if (scriptsDirNode == null) {
-                return baseRelative;
+                return null;
             }
             if (!BUILD_SOURCE_PROJECT_RELATIVE_PATH.equals(scriptsDirNode.getConcept())) {
                 throw unsupportedPathException("scripts directory of build project " + name, scriptsDirNode.getConcept());
             }
-            String rel = compositePath(scriptsDirNode);
-            return rel.isEmpty() ? baseRelative : baseRelative.resolve(rel);
+            return compositePath(scriptsDirNode);
         }
 
         private boolean tryReadModuleNode(
