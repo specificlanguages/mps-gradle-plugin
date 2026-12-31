@@ -1,7 +1,8 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutions
+import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutionsUsingWorker
 import com.specificlanguages.mps.internal.make.DefaultMakeModuleCycle
+import com.specificlanguages.mps.internal.make.MakeBuildSolutionsUsingBackend
 import com.specificlanguages.mps.internal.make.MakeGeneratorOptions
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
@@ -36,23 +37,6 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 
 class MakeTaskTest {
-    companion object {
-        private const val LANGUAGE_JAR = "com.specificlanguages.json.jar"
-    }
-
-    private fun mpsJsonProject(workDir: File): Project {
-        MpsJsonFixture.directory.copyRecursively(workDir)
-        val project = pluginProject(workDir)
-        mpsBuilds(project).create("main", MainBuild::class.java) {
-            buildSolutionDescriptor.set(
-                workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
-            )
-            antBuildScript.set(workDir.resolve("build.xml"))
-            artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/com.specificlanguages.json"))
-        }
-        return project
-    }
-
     @Test
     fun `registers one make task per module and makes generate depend on the make tasks`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
@@ -60,7 +44,7 @@ class MakeTaskTest {
         (project as ProjectInternal).evaluate()
 
         val moduleCycleMakeTasks = project.tasks.matching { it.group == "mps make" }.map { it.name }.sorted()
-        // The build also lists its build solution, which generateBuildScripts makes.
+        // The build also lists its build solution, which makeBuildSolutionsUsingWorker makes.
         assertEquals(
             listOf("make_com.specificlanguages.json", "make_com.specificlanguages.json.build.common"),
             moduleCycleMakeTasks,
@@ -68,7 +52,7 @@ class MakeTaskTest {
 
         assertThat(
             dependencyNames(project, "generateMain"),
-            containsInAnyOrder(*(moduleCycleMakeTasks + "generateBuildScripts").toTypedArray()),
+            containsInAnyOrder(*(moduleCycleMakeTasks + "generateAntBuildScripts").toTypedArray()),
         )
     }
 
@@ -79,7 +63,10 @@ class MakeTaskTest {
         (project as ProjectInternal).evaluate()
 
         val makeTasks = project.tasks.withType(MakeTask::class.java).toList()
-        assertThat(makeTasks.map { it.name }, hasItems("generateBuildScripts", "make_com.specificlanguages.json"))
+        assertThat(
+            makeTasks.map { it.name },
+            hasItems("makeBuildSolutionsUsingWorker", "make_com.specificlanguages.json"),
+        )
         for (task in makeTasks) {
             assertThat(
                 task.name,
@@ -112,7 +99,7 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        assertThat(dependencyNames(project, "generateTests"), containsInAnyOrder("make_t", "generateBuildScripts"))
+        assertThat(dependencyNames(project, "generateTests"), containsInAnyOrder("make_t", "generateAntBuildScripts"))
         assertThat(dependencyNames(project, "make_t"), hasItem("make_l"))
         // Each make task makes its modules with the generator options and Java level of the MPS build that lists them.
         // The generator options of the tests build don't set "create static references", the defaults do.
@@ -127,7 +114,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `generateBuildScripts loads the generation closure of the build solution, the published variant its runtime closure`(
+    fun `makeBuildSolutionsUsingWorker loads the generation closure of the build solution, the published variant its runtime closure`(
         @TempDir workDir: File
     ) {
         MpsProjectBuilder(listsOnlyBuildSolution = true)
@@ -188,9 +175,10 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
+        val makeBuildSolutionsUsingWorker =
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
         assertThat(
-            generateBuildScripts.modulesToLoad.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
+            makeBuildSolutionsUsingWorker.modulesToLoad.files.map { it.relativeTo(workDir).invariantSeparatorsPath },
             containsInAnyOrder(MpsProjectBuilder.BUILD_SOLUTION_DESCRIPTOR, "languages/l/l.mpl", "solutions/a/a.msd"),
         )
         val variant = project.configurations.getByName("apiElements").outgoing.variants.getByName("buildSolutions")
@@ -297,7 +285,8 @@ class MakeTaskTest {
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_com.specificlanguages.json.build.common")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateBuildScripts")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":makeBuildSolutionsUsingWorker")?.outcome)
+        assertNull(result.task(":makeBuildSolutionsUsingBackend"), "execute-generators should not run")
         assertNull(result.task(":antGenerateMain"), "Ant generate should not run")
         assertEquals(TaskOutcome.SUCCESS, result.task(":assembleMain")?.outcome)
 
@@ -320,7 +309,7 @@ class MakeTaskTest {
         val second = runner(workDir, "zip").build()
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":make_com.specificlanguages.json")?.outcome)
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":make_com.specificlanguages.json.build.common")?.outcome)
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateBuildScripts")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":makeBuildSolutionsUsingWorker")?.outcome)
     }
 
     @Test
@@ -349,7 +338,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `declares the Ant build scripts and the build solution models as outputs and inputs of generateBuildScripts`(
+    fun `declares the Ant build scripts and the build solution models as outputs and inputs of makeBuildSolutionsUsingWorker`(
         @TempDir tempDir: File
     ) {
         val workDir = tempDir.canonicalFile
@@ -357,11 +346,12 @@ class MakeTaskTest {
         mps(project).makeModulesSeparately()
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
+        val makeBuildSolutionsUsingWorker =
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
         val buildSolution = workDir.resolve("solutions/com.specificlanguages.json.build")
         assertEquals(
             setOf(workDir.resolve("build.xml")),
-            generateBuildScripts.antBuildScripts.files,
+            makeBuildSolutionsUsingWorker.antBuildScripts.files,
         )
         assertEquals(
             listOf(
@@ -369,28 +359,34 @@ class MakeTaskTest {
                 buildSolution.resolve("source_gen"),
                 buildSolution.resolve("source_gen.caches"),
             ),
-            generateBuildScripts.outputDirectories.files.toList(),
+            makeBuildSolutionsUsingWorker.outputDirectories.files.toList(),
         )
         val buildModel = buildSolution.resolve("models/com.specificlanguages.json.build.mps")
-        assertThat(generateBuildScripts.moduleSources.files, hasItem(buildModel))
+        assertThat(makeBuildSolutionsUsingWorker.moduleSources.files, hasItem(buildModel))
         assertThat(
-            generateBuildScripts.listedModuleDescriptors.files,
+            makeBuildSolutionsUsingWorker.listedModuleDescriptors.files,
             hasItem(workDir.resolve("languages/com.specificlanguages.json/com.specificlanguages.json.mpl")),
         )
     }
 
     @Test
     fun `worker settings configured by type before the plugin is applied are kept`(@TempDir workDir: File) {
+        val buildSol = TestModules(workDir).buildSolution(buildProjects = mapOf("main" to emptyList()))
         val project = ProjectBuilder.builder().withProjectDir(workDir).build()
         project.tasks.withType(MakeTask::class.java).configureEach {
             maxHeapSize.set("4g")
             workerDirectory.set(workDir.resolve("worker"))
         }
         project.plugins.apply("com.specificlanguages.mps")
-
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
-        assertEquals("4g", generateBuildScripts.maxHeapSize.get())
-        assertEquals(workDir.resolve("worker"), generateBuildScripts.workerDirectory.get().asFile)
+        mps(project).apply {
+            mpsHome.set(workDir.resolve("fake-mps"))
+            buildsFromBuildSolutions(buildSol)
+            makeModulesSeparately()
+        }
+        val makeBuildSolutionsUsingWorker =
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
+        assertEquals("4g", makeBuildSolutionsUsingWorker.maxHeapSize.get())
+        assertEquals(workDir.resolve("worker"), makeBuildSolutionsUsingWorker.workerDirectory.get().asFile)
     }
 
     @Test
@@ -413,13 +409,17 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `generateBuildScripts doesn't track its state if the Gradle project doesn't opt in`(@TempDir workDir: File) {
+    fun `generateAntBuildScripts delegates to untracked makeBuildSolutionsUsingBackend if the Gradle project doesn't opt in`(
+        @TempDir workDir: File
+    ) {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
-        assertTrue((generateBuildScripts as TaskInternal).reasonNotToTrackState.isPresent)
-        assertTrue(generateBuildScripts.workerClasspath.isEmpty)
+        assertThat(dependencyNames(project, "generateAntBuildScripts"), contains("makeBuildSolutionsUsingBackend"))
+        assertNull(project.tasks.findByName("makeBuildSolutionsUsingWorker"))
+        val executeGenerators =
+            project.tasks.getByName("makeBuildSolutionsUsingBackend") as MakeBuildSolutionsUsingBackend
+        assertTrue((executeGenerators as TaskInternal).reasonNotToTrackState.isPresent)
     }
 
     @Test
@@ -551,7 +551,9 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `published variant including a build solution depends on generateBuildScripts`(@TempDir tempDir: File) {
+    fun `published variant including a build solution depends on makeBuildSolutionsUsingWorker`(
+        @TempDir tempDir: File
+    ) {
         val workDir = tempDir.canonicalFile
         val modules = TestModules(workDir)
         val helper = modules.solution("helper")
@@ -574,13 +576,13 @@ class MakeTaskTest {
         val buildVariant =
             project.configurations.getByName("apiElements").outgoing.variants.getByName("mpsModule_build")
         assertEquals(
-            setOf("generateBuildScripts", "make_helper"),
+            setOf("makeBuildSolutionsUsingWorker", "make_helper"),
             buildVariant.artifacts.buildDependencies.getDependencies(null).map { it.name }.toSet(),
         )
     }
 
     @Test
-    fun `MakeModuleCycle and generateBuildScripts set externalModuleIds from generation closure`(
+    fun `MakeModuleCycle and makeBuildSolutionsUsingWorker set externalModuleIds from generation closure`(
         @TempDir workDir: File
     ) {
         val modules = TestModules(workDir)
@@ -602,13 +604,14 @@ class MakeTaskTest {
         (project as ProjectInternal).evaluate()
 
         val makeA = project.tasks.getByName("make_a") as DefaultMakeModuleCycle
-        val generateBuildScripts = project.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
+        val makeBuildSolutionsUsingWorker =
+            project.tasks.getByName("makeBuildSolutionsUsingWorker") as DefaultMakeBuildSolutionsUsingWorker
         assertEquals(listOf("ext-a", "ext-b", "ext-lang"), makeA.externalModuleIds.get())
-        assertEquals(listOf("ext-build-lang", "ext-dep"), generateBuildScripts.externalModuleIds.get())
+        assertEquals(listOf("ext-build-lang", "ext-dep"), makeBuildSolutionsUsingWorker.externalModuleIds.get())
     }
 
     @Test
-    fun `failing generateBuildScripts preserves existing Ant build scripts`(@TempDir workDir: File) {
+    fun `failing makeBuildSolutionsUsingWorker preserves existing Ant build scripts`(@TempDir workDir: File) {
         val modules = TestModules(workDir)
         val unmade = modules.solution("unmade")
         val buildSolution =
@@ -624,9 +627,9 @@ class MakeTaskTest {
                 )
             )
 
-        val result = runner(workDir, ":generateBuildScripts").buildAndFail()
+        val result = runner(workDir, ":generateAntBuildScripts").buildAndFail()
 
-        assertEquals(TaskOutcome.FAILED, result.task(":generateBuildScripts")?.outcome)
+        assertEquals(TaskOutcome.FAILED, result.task(":makeBuildSolutionsUsingWorker")?.outcome)
         assertThat(result.output, containsString("Module unmade.msd is loaded but was not made."))
         assertTrue(existingBuildScript.isFile, "existing Ant build script should not be deleted on failure")
         assertEquals("<project name=\"tracked\"/>", existingBuildScript.readText())
@@ -637,7 +640,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `generate covers generateBuildScripts and all module cycle make tasks across all MPS builds`(
+    fun `generate covers generateAntBuildScripts and all module cycle make tasks across all MPS builds`(
         @TempDir workDir: File
     ) {
         val modules = TestModules(workDir)
@@ -679,7 +682,7 @@ class MakeTaskTest {
 
         assertThat(
             dependencyNames(project, "generate"),
-            containsInAnyOrder("generateBuildScripts", "generateMain", "generateInternal", "generateTests"),
+            containsInAnyOrder("generateAntBuildScripts", "generateMain", "generateInternal", "generateTests"),
         )
 
         val allModuleCycleTasks = project.tasks.withType(MakeModuleCycle::class.java).map { it.name }.toSet()
@@ -689,9 +692,15 @@ class MakeTaskTest {
         )
 
         val reachable = transitiveDependencyNames(project, "generate")
-        assertThat(reachable, hasItems(*(allModuleCycleTasks + "generateBuildScripts").toTypedArray()))
+        assertThat(
+            reachable,
+            hasItems(
+                *(allModuleCycleTasks + "generateAntBuildScripts" + "makeBuildSolutionsUsingWorker").toTypedArray()
+            ),
+        )
         for (excluded in
             listOf(
+                "makeBuildSolutionsUsingBackend",
                 "antGenerateMain",
                 "antGenerateInternal",
                 "antGenerateTests",
@@ -703,6 +712,21 @@ class MakeTaskTest {
             assertThat("generate should not depend on :$excluded", reachable, not(hasItem(excluded)))
         }
     }
+}
+
+private const val LANGUAGE_JAR = "com.specificlanguages.json.jar"
+
+private fun mpsJsonProject(workDir: File): Project {
+    MpsJsonFixture.directory.copyRecursively(workDir)
+    val project = pluginProject(workDir)
+    mpsBuilds(project).create("main", MainBuild::class.java) {
+        buildSolutionDescriptor.set(
+            workDir.resolve("solutions/com.specificlanguages.json.build/com.specificlanguages.json.build.msd")
+        )
+        antBuildScript.set(workDir.resolve("build.xml"))
+        artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/com.specificlanguages.json"))
+    }
+    return project
 }
 
 private fun dependencyNames(project: Project, task: String) =

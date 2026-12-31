@@ -23,8 +23,8 @@ class FullBuildTest {
 
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":generateBuildScripts")?.outcome,
-            "generateBuildScripts should succeed",
+            result.task(":generateAntBuildScripts")?.outcome,
+            "generateAntBuildScripts should succeed",
         )
         assertEquals(
             TaskOutcome.SUCCESS,

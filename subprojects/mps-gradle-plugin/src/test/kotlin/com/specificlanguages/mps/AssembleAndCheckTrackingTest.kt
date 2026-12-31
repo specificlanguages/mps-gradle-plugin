@@ -82,7 +82,7 @@ class AssembleAndCheckTrackingTest {
                     "assemble",
                     "zip",
                     "-x",
-                    "generateBuildScripts",
+                    "generateAntBuildScripts",
                     "-x",
                     "make_my.sol",
                     "--configuration-cache",
@@ -98,7 +98,7 @@ class AssembleAndCheckTrackingTest {
                     "assemble",
                     "zip",
                     "-x",
-                    "generateBuildScripts",
+                    "generateAntBuildScripts",
                     "-x",
                     "make_my.sol",
                     "--configuration-cache",
@@ -113,35 +113,75 @@ class AssembleAndCheckTrackingTest {
         projectDir.resolve("my.sol/icons/ignored.tmp").writeText("tmp-v2")
         projectDir.resolve("my.sol/classes_gen/Gen.class").writeText("class-v2")
         val afterIgnoredChanges =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "-x", "make_my.sol", "--configuration-cache")
+            runner(
+                    projectDir,
+                    "assemble",
+                    "-x",
+                    "generateAntBuildScripts",
+                    "-x",
+                    "make_my.sol",
+                    "--configuration-cache",
+                )
                 .build()
         assertEquals(TaskOutcome.UP_TO_DATE, afterIgnoredChanges.task(":assembleMain")?.outcome)
 
         // Editing module resource (icons/**) re-runs assembleMain.
         projectDir.resolve("my.sol/icons/app.png").writeText("icon-v2")
         val afterIconChange =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "-x", "make_my.sol", "--configuration-cache")
+            runner(
+                    projectDir,
+                    "assemble",
+                    "-x",
+                    "generateAntBuildScripts",
+                    "-x",
+                    "make_my.sol",
+                    "--configuration-cache",
+                )
                 .build()
         assertEquals(TaskOutcome.SUCCESS, afterIconChange.task(":assembleMain")?.outcome)
 
         // Editing layout file (LICENSE) re-runs assembleMain.
         projectDir.resolve("LICENSE").writeText("license-v2")
         val afterLicenseChange =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "-x", "make_my.sol", "--configuration-cache")
+            runner(
+                    projectDir,
+                    "assemble",
+                    "-x",
+                    "generateAntBuildScripts",
+                    "-x",
+                    "make_my.sol",
+                    "--configuration-cache",
+                )
                 .build()
         assertEquals(TaskOutcome.SUCCESS, afterLicenseChange.task(":assembleMain")?.outcome)
 
         // Editing generated source (source_gen) re-runs assembleMain.
         projectDir.resolve("my.sol/source_gen/Gen.java").writeText("class Gen { int x; }")
         val afterSourceGenChange =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "-x", "make_my.sol", "--configuration-cache")
+            runner(
+                    projectDir,
+                    "assemble",
+                    "-x",
+                    "generateAntBuildScripts",
+                    "-x",
+                    "make_my.sol",
+                    "--configuration-cache",
+                )
                 .build()
         assertEquals(TaskOutcome.SUCCESS, afterSourceGenChange.task(":assembleMain")?.outcome)
 
         // Editing MPS distribution re-runs assembleMain.
         projectDir.resolve("fake-mps/lib/mps.jar").writeText("mps-v2")
         val afterMpsChange =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "-x", "make_my.sol", "--configuration-cache")
+            runner(
+                    projectDir,
+                    "assemble",
+                    "-x",
+                    "generateAntBuildScripts",
+                    "-x",
+                    "make_my.sol",
+                    "--configuration-cache",
+                )
                 .build()
         assertEquals(TaskOutcome.SUCCESS, afterMpsChange.task(":assembleMain")?.outcome)
 
@@ -152,7 +192,7 @@ class AssembleAndCheckTrackingTest {
                     projectDir,
                     "copyArtifacts",
                     "-x",
-                    "generateBuildScripts",
+                    "generateAntBuildScripts",
                     "-x",
                     "make_my.sol",
                     "--configuration-cache",
@@ -185,12 +225,12 @@ class AssembleAndCheckTrackingTest {
         writeAssembleAntScript(projectDir.resolve("main.xml"))
         writeSingleMainBuildGradle(projectDir, projectName = "use-make-task", buildSolution = buildSolution)
 
-        val first = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "make_my.sol").build()
+        val first = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "make_my.sol").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":assembleMain")?.outcome)
 
         projectDir.resolve("my.sol/classes_gen/Gen.class").writeText("class-v2")
         val afterClassesChange =
-            runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "make_my.sol").build()
+            runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "make_my.sol").build()
         assertEquals(TaskOutcome.SUCCESS, afterClassesChange.task(":assembleMain")?.outcome)
     }
 
@@ -242,11 +282,11 @@ class AssembleAndCheckTrackingTest {
             arrayOf(
                 ":downstream:assembleDown",
                 "-x",
-                ":upstream:generateBuildScripts",
+                ":upstream:generateAntBuildScripts",
                 "-x",
                 ":upstream:make_up.sol",
                 "-x",
-                ":downstream:generateBuildScripts",
+                ":downstream:generateAntBuildScripts",
                 "-x",
                 ":downstream:make_down.sol",
                 "--configuration-cache",
@@ -354,7 +394,7 @@ class AssembleAndCheckTrackingTest {
             arrayOf(
                 "test",
                 "-x",
-                "generateBuildScripts",
+                "generateAntBuildScripts",
                 "-x",
                 "make_t1.sol",
                 "-x",
@@ -415,9 +455,9 @@ class AssembleAndCheckTrackingTest {
                 """,
         )
 
-        val first = runner(projectDir, "checkTests", "-x", "generateBuildScripts", "-x", "make_t.sol").build()
+        val first = runner(projectDir, "checkTests", "-x", "generateAntBuildScripts", "-x", "make_t.sol").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":checkTests")?.outcome)
-        val second = runner(projectDir, "checkTests", "-x", "generateBuildScripts", "-x", "make_t.sol").build()
+        val second = runner(projectDir, "checkTests", "-x", "generateAntBuildScripts", "-x", "make_t.sol").build()
         assertEquals(TaskOutcome.SUCCESS, second.task(":checkTests")?.outcome)
     }
 
@@ -455,13 +495,14 @@ class AssembleAndCheckTrackingTest {
                 """,
         )
 
-        val first = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "--configuration-cache").build()
+        val first = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":resolveStubLibs")?.outcome)
         assertNull(first.task(":resolveUnrelatedLibs"))
         assertEquals(TaskOutcome.SUCCESS, first.task(":assembleMain")?.outcome)
         assertTrue(projectDir.resolve("stub.sol/lib/dep.jar").isFile)
 
-        val second = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "--configuration-cache").build()
+        val second =
+            runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "--configuration-cache").build()
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":assembleMain")?.outcome)
     }
 
@@ -489,12 +530,12 @@ class AssembleAndCheckTrackingTest {
 
         writeSingleMainBuildGradle(projectDir, projectName = "unknown-concepts", buildSolution = buildSolution)
 
-        val first = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "make_my.sol").build()
+        val first = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "make_my.sol").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":assembleMain")?.outcome)
         val pluginWarnings = first.output.lines().count { it.contains("com.example.custom.structure.CustomPlugin") }
         assertEquals(1, pluginWarnings, "Unknown concept should be warned once:\n${first.output}")
 
-        val second = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "make_my.sol").build()
+        val second = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "make_my.sol").build()
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":assembleMain")?.outcome)
 
         writeSingleMainBuildGradle(
@@ -504,7 +545,7 @@ class AssembleAndCheckTrackingTest {
             extraMpsBody = """caching { ignoreBuildConcepts("com.example.custom.structure.CustomPlugin") }""",
         )
 
-        val silenced = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "make_my.sol").build()
+        val silenced = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "make_my.sol").build()
         assertEquals(TaskOutcome.UP_TO_DATE, silenced.task(":assembleMain")?.outcome)
         assertThat(silenced.output, not(containsString("com.example.custom.structure.CustomPlugin")))
     }
@@ -552,9 +593,10 @@ class AssembleAndCheckTrackingTest {
             makeModulesSeparatelyBlock = "",
         )
 
-        val first = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "antGenerateMain").build()
+        val first = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "antGenerateMain").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":assembleMain")?.outcome)
-        val second = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "antGenerateMain").build()
+        val second =
+            runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "antGenerateMain").build()
         assertEquals(TaskOutcome.SUCCESS, second.task(":assembleMain")?.outcome)
     }
 
@@ -629,7 +671,7 @@ class AssembleAndCheckTrackingTest {
                     .trimIndent()
             )
 
-        val result = runner(projectDir, "assembleMain", "-x", "generateBuildScripts", "-x", "make_my.sol").build()
+        val result = runner(projectDir, "assembleMain", "-x", "generateAntBuildScripts", "-x", "make_my.sol").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":assembleMain")?.outcome)
         assertThat(result.output, not(containsString("com.example.custom.structure.CustomPlugin")))
     }

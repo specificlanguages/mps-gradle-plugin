@@ -52,9 +52,9 @@ class TaskDependencyGraphTest {
         project.evaluate()
 
         assertTaskDependsOn("generateMain", "antGenerateMain")
-        assertTaskDependsOn("antGenerateMain", "generateBuildScripts")
+        assertTaskDependsOn("antGenerateMain", "generateAntBuildScripts")
         assertTaskDependsOn("assembleMain", "generateMain")
-        assertTaskDependsOn("assembleMain", "generateBuildScripts")
+        assertTaskDependsOn("assembleMain", "generateAntBuildScripts")
         assertTaskDependsOn("zip", "assembleMain")
         assertTaskDependsOn("assemble", "assembleMain")
         assertThat(taskDependencyNames("assemble"), not(hasItem("zip")))
@@ -69,9 +69,9 @@ class TaskDependencyGraphTest {
         project.evaluate()
 
         assertTaskDependsOn("generateMyTest", "antGenerateMyTest")
-        assertTaskDependsOn("antGenerateMyTest", "generateBuildScripts")
+        assertTaskDependsOn("antGenerateMyTest", "generateAntBuildScripts")
         assertTaskDependsOn("checkMyTest", "generateMyTest")
-        assertTaskDependsOn("checkMyTest", "generateBuildScripts")
+        assertTaskDependsOn("checkMyTest", "generateAntBuildScripts")
         assertTaskDependsOn("test", "checkMyTest")
         assertTaskDependsOn("check", "test")
     }
@@ -93,7 +93,7 @@ class TaskDependencyGraphTest {
 
         // MainBuild wiring
         assertTaskDependsOn("generateMain", "antGenerateMain")
-        assertTaskDependsOn("antGenerateMain", "generateBuildScripts")
+        assertTaskDependsOn("antGenerateMain", "generateAntBuildScripts")
         assertTaskDependsOn("assembleMain", "generateMain")
         assertTaskDependsOn("zip", "assembleMain")
         assertTaskDependsOn("assemble", "assembleMain")
@@ -101,7 +101,7 @@ class TaskDependencyGraphTest {
 
         // TestBuild wiring
         assertTaskDependsOn("generateTests", "antGenerateTests")
-        assertTaskDependsOn("antGenerateTests", "generateBuildScripts")
+        assertTaskDependsOn("antGenerateTests", "generateAntBuildScripts")
         assertTaskDependsOn("checkTests", "generateTests")
         assertTaskDependsOn("test", "checkTests")
         assertTaskDependsOn("check", "test")
@@ -128,12 +128,12 @@ class TaskDependencyGraphTest {
 
         // Build A wiring
         assertTaskDependsOn("generateBuildA", "antGenerateBuildA")
-        assertTaskDependsOn("antGenerateBuildA", "generateBuildScripts")
+        assertTaskDependsOn("antGenerateBuildA", "generateAntBuildScripts")
         assertTaskDependsOn("assembleBuildA", "generateBuildA")
 
         // Build B wiring
         assertTaskDependsOn("generateBuildB", "antGenerateBuildB")
-        assertTaskDependsOn("antGenerateBuildB", "generateBuildScripts")
+        assertTaskDependsOn("antGenerateBuildB", "generateAntBuildScripts")
         assertTaskDependsOn("assembleBuildB", "generateBuildB")
 
         // Cross-build dependency: B's Ant generate depends on A's assemble
@@ -145,7 +145,7 @@ class TaskDependencyGraphTest {
     }
 
     @Test
-    fun `bundledDependencies resolve tasks wire before generateBuildScripts`() {
+    fun `bundledDependencies resolve tasks wire before generateAntBuildScripts`() {
         mpsBuilds.create("main", MainBuild::class.java) {
             buildSolutionDescriptor.set(project.file("foo.msd"))
             artifactsDirectory.set(project.layout.buildDirectory.dir("artifacts/main"))
@@ -156,10 +156,11 @@ class TaskDependencyGraphTest {
 
         project.evaluate()
 
-        // The resolve task for the bundled dependency should be wired before generateBuildScripts
-        // via the setup task chain: resolveMyLib -> setup -> generateBuildScripts
+        // The resolve task for the bundled dependency should be wired before generateAntBuildScripts
+        // via the setup task chain: resolveMyLib -> setup -> makeBuildSolutionsUsingBackend -> generateAntBuildScripts
         assertTaskDependsOn("setup", "resolveMyLib")
-        assertTaskDependsOn("generateBuildScripts", "setup")
+        assertTaskDependsOn("makeBuildSolutionsUsingBackend", "setup")
+        assertTaskDependsOn("generateAntBuildScripts", "makeBuildSolutionsUsingBackend")
     }
 
     @Test
@@ -206,7 +207,13 @@ class TaskDependencyGraphTest {
         project.evaluate()
 
         val taskNames =
-            listOf("antGenerateMain", "assembleMain", "antGenerateMyTest", "checkMyTest", "generateBuildScripts")
+            listOf(
+                "antGenerateMain",
+                "assembleMain",
+                "antGenerateMyTest",
+                "checkMyTest",
+                "makeBuildSolutionsUsingBackend",
+            )
         for (taskName in taskNames) {
             val task = project.tasks.getByName(taskName)
             assertThat(
@@ -218,17 +225,17 @@ class TaskDependencyGraphTest {
     }
 
     @Test
-    fun `generate depends on generateBuildScripts when there are no MPS builds`() {
+    fun `generate depends on generateAntBuildScripts when there are no MPS builds`() {
         project.evaluate()
 
         val task = project.tasks.getByName("generate")
         assertThat(task.group, equalTo(LifecycleBasePlugin.BUILD_GROUP))
         assertThat(task.description, not(emptyOrNullString()))
-        assertThat(taskDependencyNames("generate"), containsInAnyOrder("generateBuildScripts"))
+        assertThat(taskDependencyNames("generate"), containsInAnyOrder("generateAntBuildScripts"))
     }
 
     @Test
-    fun `generate depends on generateBuildScripts and generate of every MPS build`() {
+    fun `generate depends on generateAntBuildScripts and generate of every MPS build`() {
         val main =
             mpsBuilds.create("main", MainBuild::class.java) {
                 buildSolutionDescriptor.set(project.file("main.msd"))
@@ -248,7 +255,7 @@ class TaskDependencyGraphTest {
 
         assertThat(
             taskDependencyNames("generate"),
-            containsInAnyOrder("generateBuildScripts", "generateMain", "generateInternal", "generateTests"),
+            containsInAnyOrder("generateAntBuildScripts", "generateMain", "generateInternal", "generateTests"),
         )
     }
 
@@ -265,14 +272,14 @@ class TaskDependencyGraphTest {
 
         project.evaluate()
 
-        for (taskName in listOf("generate", "generateBuildScripts", "generateMain", "generateTests")) {
+        for (taskName in listOf("generate", "generateAntBuildScripts", "generateMain", "generateTests")) {
             assertThat("Task ':$taskName' should not be realized during evaluation", realized, not(hasItem(taskName)))
         }
         assertThat(project.tasks.names, hasItem("generate"))
 
         // Realizing generate itself (e.g. via `./gradlew tasks`) should not eagerly realize its dependencies.
         project.tasks.getByName("generate")
-        for (taskName in listOf("generateBuildScripts", "generateMain", "generateTests")) {
+        for (taskName in listOf("generateAntBuildScripts", "generateMain", "generateTests")) {
             assertThat(
                 "Task ':$taskName' should not be realized when configuring generate",
                 realized,
@@ -295,7 +302,7 @@ class TaskDependencyGraphTest {
 
         assertThat(
             taskDependencyNames("generate"),
-            containsInAnyOrder("generateBuildScripts", "generateMain", "generateTests"),
+            containsInAnyOrder("generateAntBuildScripts", "generateMain", "generateTests"),
         )
     }
 
@@ -324,7 +331,8 @@ class TaskDependencyGraphTest {
         project.evaluate()
 
         assertThat(project.tasks.names, not(hasItem("requireModuleDeps")))
-        assertThat(taskDependencyNames("generateBuildScripts"), hasItem("setup"))
+        assertThat(taskDependencyNames("generateAntBuildScripts"), hasItem("makeBuildSolutionsUsingBackend"))
+        assertThat(taskDependencyNames("makeBuildSolutionsUsingBackend"), hasItem("setup"))
     }
 
     private fun taskDependencyNames(taskName: String): Set<String> {

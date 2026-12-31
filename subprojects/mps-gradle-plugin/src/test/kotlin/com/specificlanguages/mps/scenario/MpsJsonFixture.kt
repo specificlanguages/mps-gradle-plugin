@@ -6,7 +6,7 @@ import java.io.File
 /**
  * The `mps-json` test project with `mps.makeModulesSeparately()`, made by the MPS that its build script declares, from
  * the MPS platform cache of the plugin's own build. Its make tasks are `make_com.specificlanguages.json`,
- * `make_com.specificlanguages.json.build.common` and `generateBuildScripts`.
+ * `make_com.specificlanguages.json.build.common` and `makeBuildSolutionsUsingWorker`.
  */
 internal object MpsJsonFixture : ScenarioMpsProject {
     const val LANGUAGE = "com.specificlanguages.json"

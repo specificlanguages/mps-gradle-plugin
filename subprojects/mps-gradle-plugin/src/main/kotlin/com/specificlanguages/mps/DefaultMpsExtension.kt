@@ -17,10 +17,12 @@ import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.PolymorphicDomainObjectContainer
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.artifacts.ConsumableConfiguration
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.services.BuildService
@@ -39,6 +41,7 @@ constructor(
     private val libraries: MpsLibraries,
     @Suppress("UnstableApiUsage") private val apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     private val cleanMpsGeneratedExtraOutputs: ListProperty<File>,
+    private val generateAntBuildScriptsBackend: Property<Task>,
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
@@ -50,8 +53,7 @@ constructor(
     override val caching: CachingOptions
         get() = cachingOptions
 
-    internal var makesModulesSeparately = false
-        private set
+    private var makesModulesSeparately = false
 
     init {
         builds.whenObjectAdded {
@@ -104,7 +106,13 @@ constructor(
                 gradleFileReader(project.providers, project.objects),
                 cachingConfig.extraOutputRules,
             )
-        project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries, cachingConfig.ignoredBuildConcepts)
+        project.enableMakingModulesSeparatelyInMakeTasks(
+            plan,
+            this,
+            libraries,
+            generateAntBuildScriptsBackend,
+            cachingConfig.ignoredBuildConcepts,
+        )
         cleanMpsGeneratedExtraOutputs.set(plan.extraOutputDirectories)
         project.enableMakingModulesSeparatelyInPublication(apiElements, plan, builds, libraries, bundledDependencies)
     }

@@ -1,7 +1,6 @@
 package com.specificlanguages.mps.internal.make
 
 import com.specificlanguages.mps.BundledDependency
-import com.specificlanguages.mps.DefaultMpsExtension
 import com.specificlanguages.mps.MakeBuildSolutions
 import com.specificlanguages.mps.MakeModuleCycle
 import com.specificlanguages.mps.MpsExtension
@@ -12,17 +11,20 @@ import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
 import java.io.File
 import java.util.concurrent.Callable
-import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
-internal const val GENERATE_BUILD_SCRIPTS_TASK_NAME = "generateBuildScripts"
+internal const val GENERATE_ANT_BUILD_SCRIPTS_TASK_NAME = "generateAntBuildScripts"
+internal const val MAKE_BUILD_SOLUTIONS_USING_BACKEND_TASK_NAME = "makeBuildSolutionsUsingBackend"
+internal const val MAKE_BUILD_SOLUTIONS_USING_WORKER_TASK_NAME = "makeBuildSolutionsUsingWorker"
 private const val MODULE_CYCLE_MAKE_TASK_GROUP = "mps make"
 private val MODULE_DESCRIPTOR_EXTENSIONS = setOf("msd", "mpl", "devkit")
 
@@ -31,12 +33,14 @@ private fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_D
 
 /**
  * Registers the `mpsMakeWorker` and `executeGenerators` configurations, wires worker and make task defaults, and
- * registers `generateBuildScripts`, `updateModuleDeps`, and `checkModuleDeps`.
+ * registers `generateAntBuildScripts` (delegating to `makeBuildSolutionsUsingBackend` by default), `updateModuleDeps`,
+ * and `checkModuleDeps`.
  */
 internal fun Project.configureMakeTasks(
-    mps: DefaultMpsExtension,
+    mps: MpsExtension,
     libraries: MpsLibraries,
-): TaskProvider<out MakeBuildSolutions> {
+    generateAntBuildScriptsBackend: Property<Task>,
+): TaskProvider<Task> {
     val workerConfiguration = registerWorkerConfiguration()
     val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
 
@@ -44,12 +48,18 @@ internal fun Project.configureMakeTasks(
     configureMakeTaskDefaults(libraries)
     configureExtractModuleDepsTaskDefaults(libraries)
 
-    val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration)
+    val generateAntBuildScriptsTask =
+        registerGenerateAntBuildScriptsTask(
+            mps,
+            libraries,
+            executeGeneratorsConfiguration,
+            generateAntBuildScriptsBackend,
+        )
     registerModuleDepsTasks(mps, libraries, workerConfiguration)
-    return generateBuildScriptsTask
+    return generateAntBuildScriptsTask
 }
 
-private fun Project.configureMpsWorkerTaskDefaults(mps: DefaultMpsExtension) {
+private fun Project.configureMpsWorkerTaskDefaults(mps: MpsExtension) {
     tasks.withType(DefaultMpsWorkerTask::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.set(mps.mpsHome)
@@ -93,49 +103,61 @@ private fun Project.registerExecuteGeneratorsConfiguration(): NamedDomainObjectP
     }
 
 /**
- * Registers `generateBuildScripts` in its default `execute-generators` mode and wires every MPS build's Ant tasks to
- * depend on it. If the Gradle project opts into `makeModulesSeparately()`, [enableMakingModulesSeparatelyInMakeTasks]
- * reconfigures it to run in the cacheable make worker.
+ * Registers the `generateAntBuildScripts` lifecycle task, backed by `makeBuildSolutionsUsingBackend` by default, and
+ * wires every MPS build's Ant tasks to depend on it. If the Gradle project opts into `makeModulesSeparately()`,
+ * [enableMakingModulesSeparatelyInMakeTasks] switches `generateAntBuildScripts` to depend on
+ * `makeBuildSolutionsUsingWorker`.
  */
-private fun Project.registerGenerateBuildScriptsTask(
-    mps: DefaultMpsExtension,
+private fun Project.registerGenerateAntBuildScriptsTask(
+    mps: MpsExtension,
     libraries: MpsLibraries,
     executeGeneratorsConfiguration: NamedDomainObjectProvider<Configuration>,
-): TaskProvider<out MakeBuildSolutions> {
-    val generateBuildScriptsTask =
-        tasks.register(GENERATE_BUILD_SCRIPTS_TASK_NAME, DefaultMakeBuildSolutions::class.java) {
-            group = LifecycleBasePlugin.BUILD_GROUP
-            description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
+    generateAntBuildScriptsBackend: Property<Task>,
+): TaskProvider<Task> {
+    val makeBuildSolutionsUsingBackendTask =
+        tasks.register(
+            MAKE_BUILD_SOLUTIONS_USING_BACKEND_TASK_NAME,
+            MakeBuildSolutionsUsingBackend::class.java,
+        ) {
+            description =
+                "Generates the Ant build scripts of all MPS builds by making their build solutions using execute-generators."
 
+            usesService(mps.parallelismService)
+            mustRunAfterCleanTasks()
             dependsOn(libraries.setupTask)
-            useExecuteGenerators.convention(true)
+            mpsHome.set(mps.mpsHome)
+            javaLauncher.convention(mps.javaLauncher)
+            maxHeapSize.convention("2g")
+            pathVariables.set(mps.pathVariables)
+            environment.set(mps.environment)
             generateBackendClasspath.from(executeGeneratorsConfiguration)
             buildSolutionDescriptorsByProject.putAll(
                 providers.provider {
                     mps.builds.groupBy({ it.mpsProjectDirectory.get() }, { it.buildSolutionDescriptor.get() })
                 }
             )
-            moduleIds.convention(emptyList())
-            externalModuleIds.convention(emptyList())
+        }
 
-            if (!mps.makesModulesSeparately) {
-                stateTrackingDisabled = true
-                doNotTrackState(
-                    "Using execute-generators; Ant build scripts are tracked only after mps.makeModulesSeparately()"
-                )
-            }
+    generateAntBuildScriptsBackend.convention(makeBuildSolutionsUsingBackendTask)
+
+    val generateAntBuildScriptsTask =
+        tasks.register(GENERATE_ANT_BUILD_SCRIPTS_TASK_NAME) {
+            group = LifecycleBasePlugin.BUILD_GROUP
+            description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
+
+            dependsOn(generateAntBuildScriptsBackend)
         }
 
     mps.builds.configureEach {
-        antTasks().forEach { it.configure { dependsOn(generateBuildScriptsTask) } }
+        antTasks().forEach { it.configure { dependsOn(generateAntBuildScriptsTask) } }
     }
 
-    return generateBuildScriptsTask
+    return generateAntBuildScriptsTask
 }
 
 /** Registers `updateModuleDeps` and `checkModuleDeps` for the MPS projects of this Gradle project. */
 private fun Project.registerModuleDepsTasks(
-    mps: DefaultMpsExtension,
+    mps: MpsExtension,
     libraries: MpsLibraries,
     mpsMakeWorkerConfiguration: NamedDomainObjectProvider<Configuration>,
 ) {
@@ -176,36 +198,43 @@ private fun Project.registerModuleDepsTasks(
 }
 
 /**
- * Switches `generateBuildScripts` to the make worker, wires `mpsDistribution` onto make tasks, registers the per-module
- * `make_<module>` tasks for [plan], configures incremental `assemble<Name>` / `check<Name>` tracking, and points each
- * MPS build's `generate<Name>` task at the make tasks instead of Ant.
+ * Registers the cacheable `makeBuildSolutionsUsingWorker` task, switches `generateAntBuildScripts` to depend on it,
+ * wires `mpsDistribution` onto make tasks, registers the per-module `make_<module>` tasks for [plan], configures
+ * incremental `assemble<Name>` / `check<Name>` tracking, and points each MPS build's `generate<Name>` task at the make
+ * tasks instead of Ant.
  */
 internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     plan: MakeTaskPlan,
     mps: MpsExtension,
     libraries: MpsLibraries,
+    generateAntBuildScriptsBackend: Property<Task>,
     ignoredBuildConcepts: Set<String>,
 ) {
-    val generateBuildScriptsTask = tasks.named(GENERATE_BUILD_SCRIPTS_TASK_NAME, DefaultMakeBuildSolutions::class.java)
+    val generateAntBuildScriptsTask = tasks.named(GENERATE_ANT_BUILD_SCRIPTS_TASK_NAME)
     val workerConfiguration = configurations.named(ConfigurationNames.MPS_MAKE_WORKER)
     val mpsDistributionFiles = mpsDistribution(mps.mpsHome)
     tasks.withType(DefaultMakeTask::class.java).configureEach { mpsDistribution.from(mpsDistributionFiles) }
 
-    reconfigureGenerateBuildScriptsForMakeWorker(generateBuildScriptsTask, workerConfiguration)
-
     val sources = SourceFileCollections(objects)
     val externalViews = ExternalModuleViews(libraries)
     val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
-    generateBuildScriptsTask.configure {
-        dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
-        configureBuildSolutions(
-            plan.buildSolutions,
-            libraries,
-            sources,
-            externalViews,
-            nonOptedInArtifacts,
-        )
-    }
+    val makeBuildSolutionsUsingWorkerTask =
+        tasks.register(MAKE_BUILD_SOLUTIONS_USING_WORKER_TASK_NAME, DefaultMakeBuildSolutionsUsingWorker::class.java) {
+            description =
+                "Generates the Ant build scripts of all MPS builds by making their build solutions in the make worker."
+
+            dependsOn(libraries.setupTask)
+            workerClasspath.from(workerCodeLocation(), workerConfiguration)
+            dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
+            configureBuildSolutions(
+                plan.buildSolutions,
+                libraries,
+                sources,
+                externalViews,
+                nonOptedInArtifacts,
+            )
+        }
+    generateAntBuildScriptsBackend.set(makeBuildSolutionsUsingWorkerTask)
     configureMpsBuildAntTaskTracking(
         mps,
         plan.mpsBuildAntTracking,
@@ -216,7 +245,7 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     val makeTasksByBuild =
         registerModuleCycleMakeTasks(
             plan.moduleCycles,
-            generateBuildScriptsTask,
+            makeBuildSolutionsUsingWorkerTask,
             workerConfiguration,
             mps.bundledDependencies,
             sources,
@@ -225,26 +254,7 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
         )
 
     for (build in mps.builds) {
-        build.generateStepTasks.set(makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask)
-    }
-}
-
-private fun reconfigureGenerateBuildScriptsForMakeWorker(
-    generateBuildScriptsTask: TaskProvider<DefaultMakeBuildSolutions>,
-    workerConfiguration: NamedDomainObjectProvider<Configuration>,
-) {
-    generateBuildScriptsTask.configure {
-        if (stateTrackingDisabled) {
-            throw GradleException(
-                "Task '$GENERATE_BUILD_SCRIPTS_TASK_NAME' was already realized before mps.makeModulesSeparately() " +
-                    "was called, so Gradle disabled state tracking on it. Configure it lazily with " +
-                    "tasks.named(\"$GENERATE_BUILD_SCRIPTS_TASK_NAME\") { ... } or call " +
-                    "mps.makeModulesSeparately() earlier."
-            )
-        }
-        useExecuteGenerators.set(false)
-        generateBackendClasspath.setFrom(emptyList<Any>())
-        workerClasspath.setFrom(workerCodeLocation(), workerConfiguration)
+        build.generateStepTasks.set(makeTasksByBuild[build.name].orEmpty() + generateAntBuildScriptsTask)
     }
 }
 
@@ -263,7 +273,7 @@ private fun Project.mpsDistribution(mpsHome: DirectoryProperty): FileCollection 
     )
 }
 
-private fun DefaultMakeBuildSolutions.configureBuildSolutions(
+private fun DefaultMakeBuildSolutionsUsingWorker.configureBuildSolutions(
     buildSolutions: BuildSolutions,
     libraries: MpsLibraries,
     sources: SourceFileCollections,
@@ -288,7 +298,7 @@ private fun DefaultMakeBuildSolutions.configureBuildSolutions(
 
 private fun Project.registerModuleCycleMakeTasks(
     moduleCycles: List<ModuleCycle>,
-    generateBuildScriptsTask: TaskProvider<out MakeBuildSolutions>,
+    makeBuildSolutionsUsingWorkerTask: TaskProvider<out MakeBuildSolutions>,
     workerConfiguration: NamedDomainObjectProvider<Configuration>,
     bundledDependencies: Collection<BundledDependency>,
     sources: SourceFileCollections,
@@ -312,7 +322,7 @@ private fun Project.registerModuleCycleMakeTasks(
                 javaLevel.set(cycle.javaLevel)
 
                 dependsOn(cycle.predecessors)
-                if (cycle.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
+                if (cycle.runsAfterBuildSolutionMakeTask) dependsOn(makeBuildSolutionsUsingWorkerTask)
                 dependsOn(Callable { cycle.bundledDependencyTasks(bundledDependencies) })
             }
     }

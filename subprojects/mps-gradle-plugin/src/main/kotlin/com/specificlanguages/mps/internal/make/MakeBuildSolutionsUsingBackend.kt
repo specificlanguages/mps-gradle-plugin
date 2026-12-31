@@ -1,72 +1,60 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.MakeBuildSolutions
-import com.specificlanguages.mps.internal.worker.protocol.GeneratorOptions
 import de.itemis.mps.gradle.launcher.MpsBackendLauncher
 import java.io.File
 import javax.inject.Inject
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFile
+import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
-import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.OutputFiles
-import org.gradle.api.tasks.PathSensitive
-import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
+import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.process.ExecOperations
 
 /**
- * Internal implementation of [MakeBuildSolutions] (`generateBuildScripts`), supporting both the default
- * `execute-generators` backend and the cacheable make worker enabled by `mps.makeModulesSeparately()`.
+ * Generates the Ant build scripts of all MPS builds by making their build solutions using the `execute-generators`
+ * backend when the Gradle project does not opt into `mps.makeModulesSeparately()`.
  */
-@CacheableTask
-internal abstract class DefaultMakeBuildSolutions : DefaultMakeTask(), MakeBuildSolutions {
+@UntrackedTask(because = "Runs execute-generators against MPS projects without declared Gradle inputs or outputs")
+internal abstract class MakeBuildSolutionsUsingBackend : DefaultTask() {
     @get:Inject protected abstract val execOperations: ExecOperations
 
-    /**
-     * Descriptors of the listed modules of the MPS build projects, which MPS reads when it generates the Ant build
-     * scripts. Set when `makeModulesSeparately()` is called.
-     */
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val listedModuleDescriptors: ConfigurableFileCollection
+    @get:Inject protected abstract val objects: ObjectFactory
 
-    /** The Ant build scripts that the task writes. Set when `makeModulesSeparately()` is called. */
-    @get:OutputFiles abstract val antBuildScripts: ConfigurableFileCollection
+    /** The MPS home directory. Set by the plugin from `mps.mpsHome`. */
+    @get:Internal abstract val mpsHome: DirectoryProperty
 
-    /**
-     * Whether to use the `execute-generators` backend (non-opted-in Gradle projects) instead of the make worker
-     * (opted-in Gradle projects).
-     */
-    @get:Internal abstract val useExecuteGenerators: Property<Boolean>
+    /** The JVM used to launch `execute-generators`. Defaults to `mps.javaLauncher`. */
+    @get:Nested abstract val javaLauncher: Property<JavaLauncher>
 
-    /** Maps each MPS project directory to its build solution descriptors for `execute-generators`. */
+    /** The maximum heap size of the `execute-generators` JVM (`-Xmx`). Defaults to `"2g"`. */
+    @get:Internal abstract val maxHeapSize: Property<String>
+
+    /** Path variables passed to `execute-generators` as `--macro` arguments. */
+    @get:Internal abstract val pathVariables: MapProperty<String, File>
+
+    /** Additional environment variables merged on top of the current process environment. */
+    @get:Internal abstract val environment: MapProperty<String, String>
+
+    /** Maps each MPS project directory to its build solution descriptors. */
     @get:Internal abstract val buildSolutionDescriptorsByProject: MapProperty<Directory, List<RegularFile>>
 
-    /** Classpath of the `execute-generators` backend (non-opted-in Gradle projects). */
+    /** Classpath of the `execute-generators` backend. */
     @get:Classpath abstract val generateBackendClasspath: ConfigurableFileCollection
 
-    /** Whether `doNotTrackState` was called on this task when it was realized before `makeModulesSeparately()`. */
-    @get:Internal internal var stateTrackingDisabled = false
-
     @TaskAction
-    fun make() {
-        if (useExecuteGenerators.get()) {
-            makeWithExecuteGenerators()
-            return
-        }
-        make(GeneratorOptions.DEFAULTS, javaLevel = null)
-    }
-
-    private fun makeWithExecuteGenerators() {
+    fun generate() {
         val byProject = buildSolutionDescriptorsByProject.get()
         if (byProject.isEmpty()) {
             didWork = false
@@ -74,12 +62,12 @@ internal abstract class DefaultMakeBuildSolutions : DefaultMakeTask(), MakeBuild
         }
         temporaryDir.deleteRecursively()
         val mpsHomeDir = mpsHome.get().asFile
-        val extraEnvironment = this@DefaultMakeBuildSolutions.environment.get()
+        val extraEnvironment = environment.get()
         for ((projectDirectory, buildSolutionDescriptors) in byProject) {
             val moduleNames = buildSolutionDescriptors.map { readSolutionName(it.asFile) }.distinct()
             if (moduleNames.isEmpty()) continue
             execOperations.javaexec {
-                maxHeapSize = this@DefaultMakeBuildSolutions.maxHeapSize.get()
+                maxHeapSize = this@MakeBuildSolutionsUsingBackend.maxHeapSize.get()
                 args("--project=${projectDirectory.asFile}", "--environment=MPS")
                 for (moduleName in moduleNames) {
                     args("--module=${Regex.escape(moduleName)}")

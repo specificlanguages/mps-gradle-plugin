@@ -159,7 +159,8 @@ class MpsParallelismTest {
 
         val cappedTasks =
             listOf(
-                "generateBuildScripts",
+                "makeBuildSolutionsUsingBackend",
+                "makeBuildSolutionsUsingWorker",
                 "make_s1",
                 "make_t1",
                 "updateModuleDeps",
@@ -177,7 +178,12 @@ class MpsParallelismTest {
             )
         }
 
-        val uncappedTasks = listOf(project.tasks.getByName("assembleMain"), customAnt)
+        val uncappedTasks =
+            listOf(
+                project.tasks.getByName("generateAntBuildScripts"),
+                project.tasks.getByName("assembleMain"),
+                customAnt,
+            )
         for (task in uncappedTasks) {
             assertFalse(
                 (task as TaskInternal).requiredServices.isServiceRequired(service),

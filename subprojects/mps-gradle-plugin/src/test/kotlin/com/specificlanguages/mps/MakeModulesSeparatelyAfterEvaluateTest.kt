@@ -2,12 +2,15 @@ package com.specificlanguages.mps
 
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
+import com.specificlanguages.mps.scenario.FakeMps
 import java.io.File
+import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.not
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -288,7 +291,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     .trimIndent()
             )
 
-        for (task in listOf("help", "generateBuildScripts", "assemble", "test")) {
+        for (task in listOf("help", "generateAntBuildScripts", "assemble", "test")) {
             val failure = runner(projectDir, task, "--configuration-cache").buildAndFail()
             assertNull(failure.task(":setup"), "Expected configuration to fail before running tasks for $task")
             assertThat(failure.output, containsString("Missing module deps file(s)"))
@@ -341,7 +344,15 @@ class MakeModulesSeparatelyAfterEvaluateTest {
 
         val antFallback =
             runner(projectDir, "generate", "-Pmps.makeModulesSeparately=false", "--dry-run").build().output.lines()
-        assertThat(antFallback, hasItems(":generateBuildScripts SKIPPED", ":antGenerateMain SKIPPED"))
+        assertThat(
+            antFallback,
+            hasItems(
+                ":makeBuildSolutionsUsingBackend SKIPPED",
+                ":generateAntBuildScripts SKIPPED",
+                ":antGenerateMain SKIPPED",
+            ),
+        )
+        assertThat(antFallback, not(hasItem(":makeBuildSolutionsUsingWorker SKIPPED")))
     }
 
     @Test
@@ -384,7 +395,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
     }
 
     @Test
-    fun `eagerly realizing generateBuildScripts before afterEvaluate makeModulesSeparately fails loudly`(
+    fun `eagerly realizing generateAntBuildScripts before afterEvaluate makeModulesSeparately succeeds and runs cacheable makeBuildSolutionsUsingWorker`(
         @TempDir rootDir: File
     ) {
         val projectDir = rootDir.canonicalFile
@@ -402,18 +413,28 @@ class MakeModulesSeparatelyAfterEvaluateTest {
 
                 afterEvaluate { mps.makeModulesSeparately() }
 
+                dependencies {
+                    mpsMakeWorker(files("${FakeMps.workerJar.invariantSeparatorsPath}"))
+                    executeGenerators(files())
+                }
+
                 mps {
-                    mpsHome = layout.projectDirectory.dir("fake-mps")
+                    mpsHome = file("${FakeMps.home.invariantSeparatorsPath}")
                     javaLauncher = javaToolchains.launcherFor { }
                     buildsFromBuildSolutions("build/build.msd")
                 }
 
-                tasks.named("generateBuildScripts").get()
+                tasks.named("generateAntBuildScripts").get()
                 """
                     .trimIndent()
             )
 
-        val failure = runner(projectDir, "help").buildAndFail()
-        assertThat(failure.output, containsString("already realized before mps.makeModulesSeparately()"))
+        val first = runner(projectDir, ":generateAntBuildScripts").build()
+        assertEquals(TaskOutcome.SUCCESS, first.task(":makeBuildSolutionsUsingWorker")?.outcome)
+        assertNull(first.task(":makeBuildSolutionsUsingBackend"))
+
+        val second = runner(projectDir, ":generateAntBuildScripts").build()
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":makeBuildSolutionsUsingWorker")?.outcome)
+        assertNull(second.task(":makeBuildSolutionsUsingBackend"))
     }
 }

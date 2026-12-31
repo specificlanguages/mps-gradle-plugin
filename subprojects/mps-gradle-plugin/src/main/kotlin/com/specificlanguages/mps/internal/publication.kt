@@ -6,7 +6,7 @@ import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.deps.ModuleId
 import com.specificlanguages.mps.internal.make.BuildSolutions
-import com.specificlanguages.mps.internal.make.GENERATE_BUILD_SCRIPTS_TASK_NAME
+import com.specificlanguages.mps.internal.make.MAKE_BUILD_SOLUTIONS_USING_WORKER_TASK_NAME
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
 import com.specificlanguages.mps.internal.make.ModuleVariant
 import java.io.File
@@ -228,7 +228,8 @@ private fun Project.addModuleOutputsVariants(
                 val ownBuildDependencies = TaskDependency {
                     buildSet {
                         for (taskName in variant.makeTaskNames) add(tasks.named(taskName).get())
-                        if (variant.includesBuildSolutions) add(tasks.named(GENERATE_BUILD_SCRIPTS_TASK_NAME).get())
+                        if (variant.includesBuildSolutions)
+                            add(tasks.named(MAKE_BUILD_SOLUTIONS_USING_WORKER_TASK_NAME).get())
                         for (resolveTask in variant.bundledDependencyTasks(bundledDependencies)) {
                             add(resolveTask.get())
                         }

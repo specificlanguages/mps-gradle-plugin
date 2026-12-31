@@ -21,6 +21,7 @@ import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.component.SoftwareComponentFactory
@@ -58,6 +59,7 @@ constructor(
             val libraries: MpsLibraries = registerMpsLibraries(externalLibraryDirectories, bundledDependencies)
             val cleanMpsGeneratedExtraOutputs = registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
             val apiElements = configurePublication(mpsBuilds, libraries, softwareComponentFactory)
+            val generateAntBuildScriptsBackend = objects.property(Task::class.java)
 
             val mps =
                 extensions
@@ -73,6 +75,7 @@ constructor(
                         libraries,
                         apiElements,
                         cleanMpsGeneratedExtraOutputs,
+                        generateAntBuildScriptsBackend,
                     )
                     .apply {
                         mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
@@ -87,13 +90,13 @@ constructor(
                                 }
                             }
                         )
-                    } as DefaultMpsExtension
+                    }
 
             configureTaskDefaults(tasks, providers, mps)
-            val generateBuildScriptsTask = configureMakeTasks(mps, libraries)
+            val generateAntBuildScriptsTask = configureMakeTasks(mps, libraries, generateAntBuildScriptsBackend)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
             configureMbeddrIntegration(project, mps)
-            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask)
+            configureLifecycleTasks(tasks, mpsBuilds, generateAntBuildScriptsTask)
         }
     }
 
@@ -108,13 +111,13 @@ constructor(
     private fun configureLifecycleTasks(
         tasks: TaskContainer,
         mpsBuilds: DomainObjectCollection<MpsBuild>,
-        generateBuildScriptsTask: TaskProvider<out MakeBuildSolutions>,
+        generateAntBuildScriptsTask: TaskProvider<Task>,
     ) {
         tasks.register("generate") {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts and generates and compiles the modules of all MPS builds."
 
-            dependsOn(Callable { listOf(generateBuildScriptsTask) + mpsBuilds.map(MpsBuild::generateTask) })
+            dependsOn(Callable { listOf(generateAntBuildScriptsTask) + mpsBuilds.map(MpsBuild::generateTask) })
         }
 
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {

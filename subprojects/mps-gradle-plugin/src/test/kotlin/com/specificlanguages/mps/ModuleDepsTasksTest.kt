@@ -105,7 +105,7 @@ class ModuleDepsTasksTest {
     }
 
     private fun assertMissingDepsFailConfiguration(rootDir: File) {
-        for (task in listOf(":mps-json:generateBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
+        for (task in listOf(":mps-json:generateAntBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
             val failure = runner(rootDir, task).buildAndFail()
             assertNull(failure.task(":mps-json:setup"), "Expected configuration to fail before running tasks for $task")
             assertThat(

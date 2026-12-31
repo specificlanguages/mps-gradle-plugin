@@ -41,9 +41,12 @@ class MultiProjectBuildTest {
         // The build solution of mps-to-json-exporter depends on the build solution of mps-json, which the build
         // solution make task loads from the sources of mps-json. That in turn depends on a solution of the MPS project
         // of mps-json that is not a build solution, which is loaded from its sources too.
-        val generateResult = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+        val generateResult = runner(rootDir, ":mps-to-json-exporter:generateAntBuildScripts").build()
 
-        assertEquals(TaskOutcome.SUCCESS, generateResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            generateResult.task(":mps-to-json-exporter:makeBuildSolutionsUsingBackend")?.outcome,
+        )
         val dependencyTasks = generateResult.tasks.map { it.path }.filter { it.startsWith(":mps-json:") }
         assertEquals(
             emptyList<String>(),
@@ -51,9 +54,9 @@ class MultiProjectBuildTest {
             "generating build scripts should not build the project dependency",
         )
 
-        val ownGenerateResult = runner(rootDir, ":mps-json:generateBuildScripts").build()
+        val ownGenerateResult = runner(rootDir, ":mps-json:generateAntBuildScripts").build()
 
-        assertEquals(TaskOutcome.SUCCESS, ownGenerateResult.task(":mps-json:generateBuildScripts")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, ownGenerateResult.task(":mps-json:makeBuildSolutionsUsingBackend")?.outcome)
         assertFalse(
             workDir.resolve("mps-json/solutions/com.specificlanguages.json.build.common/source_gen").exists(),
             "the solution that the build solution of mps-json depends on should not be made",
@@ -109,8 +112,11 @@ class MultiProjectBuildTest {
         workDir.resolve("mps-json/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
         workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
-        val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
-        assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateAntBuildScripts").build()
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            generateScripts.task(":mps-to-json-exporter:makeBuildSolutionsUsingWorker")?.outcome,
+        )
         assertEquals(
             TaskOutcome.SUCCESS,
             generateScripts.task(":mps-json:make_com.specificlanguages.json.build.common")?.outcome,
@@ -156,7 +162,7 @@ class MultiProjectBuildTest {
         )
         assertEquals(
             TaskOutcome.UP_TO_DATE,
-            incrementalResult.task(":mps-to-json-exporter:generateBuildScripts")?.outcome,
+            incrementalResult.task(":mps-to-json-exporter:makeBuildSolutionsUsingWorker")?.outcome,
         )
         assertNull(incrementalResult.task(":mps-json:assembleMain"))
 
@@ -251,23 +257,29 @@ class MultiProjectBuildTest {
         workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
         // mps-json is not opted in and packages com.specificlanguages.json.build inside its IDEA plugin,
-        // so opted-in generateBuildScripts loads it from mps-json's artifacts directory without loading
+        // so opted-in generateAntBuildScripts loads it from mps-json's artifacts directory without loading
         // mps-json's buildSolutions variant as a duplicate source module.
-        val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
+        val generateScripts = runner(rootDir, ":mps-to-json-exporter:generateAntBuildScripts").build()
         assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-json:assembleMain")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, generateScripts.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            generateScripts.task(":mps-to-json-exporter:makeBuildSolutionsUsingWorker")?.outcome,
+        )
 
-        // Modifying an existing Ant build script causes generateBuildScripts to overwrite it cleanly without
+        // Modifying an existing Ant build script causes generateAntBuildScripts to overwrite it cleanly without
         // pre-deleting tracked scripts before MPS runs.
         val buildXml = workDir.resolve("mps-to-json-exporter/build.xml")
         val generatedXml = buildXml.readText()
         buildXml.writeText("<project name=\"stale\"/>")
-        val regenerated = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").build()
-        assertEquals(TaskOutcome.SUCCESS, regenerated.task(":mps-to-json-exporter:generateBuildScripts")?.outcome)
+        val regenerated = runner(rootDir, ":mps-to-json-exporter:generateAntBuildScripts").build()
+        assertEquals(
+            TaskOutcome.SUCCESS,
+            regenerated.task(":mps-to-json-exporter:makeBuildSolutionsUsingWorker")?.outcome,
+        )
         assertEquals(generatedXml, buildXml.readText())
 
         // If the non-opted-in Gradle project does not package its build solution in a plugin, opted-in
-        // generateBuildScripts reports the missing external module cleanly.
+        // generateAntBuildScripts reports the missing external module cleanly.
         workDir
             .resolve("mps-json/build.gradle.kts")
             .appendText(
@@ -285,7 +297,7 @@ class MultiProjectBuildTest {
                         .trimIndent() +
                     "\n"
             )
-        val missingFailure = runner(rootDir, ":mps-to-json-exporter:generateBuildScripts").buildAndFail()
+        val missingFailure = runner(rootDir, ":mps-to-json-exporter:generateAntBuildScripts").buildAndFail()
         assertThat(
             missingFailure.output,
             containsString(

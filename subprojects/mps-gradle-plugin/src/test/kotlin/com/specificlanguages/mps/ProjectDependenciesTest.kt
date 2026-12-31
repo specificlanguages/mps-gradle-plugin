@@ -498,6 +498,20 @@ class ProjectDependenciesTest {
 
     @Test
     fun `make tasks load the external libraries extracted in a run with the configuration cache`() {
+        val aSol =
+            com.specificlanguages.mps.internal.make
+                .TestModules(projectDir.resolve("a"))
+                .buildSolution(
+                    "a",
+                    buildProjects =
+                        mapOf(
+                            "base" to emptyList(),
+                            "lib" to emptyList(),
+                            "main" to emptyList(),
+                            "other" to emptyList(),
+                        ),
+                )
+        val aPath = aSol.relativeTo(projectDir.resolve("a")).invariantSeparatorsPath
         projectDir
             .resolve("a/build.gradle.kts")
             .appendText(
@@ -506,15 +520,19 @@ class ProjectDependenciesTest {
                 apply(plugin = "java-base")
 
                 mps.javaLauncher = the<JavaToolchainService>().launcherFor { }
+                mps.builds.configureEach {
+                    buildSolutionDescriptor = file("$aPath")
+                    antBuildScript = layout.projectDirectory.file("${'$'}name.xml")
+                }
+                mps.makeModulesSeparately()
 
-                // Replaces the default project-loader and execute-generators, which the test repository does not have.
+                // Replaces the default project-loader, which the test repository does not have.
                 dependencies {
                     "mpsMakeWorker"(files())
-                    "executeGenerators"(files())
                 }
 
                 // Prints the external library directory from task inputs instead of making the build solutions.
-                tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts") {
+                tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("makeBuildSolutionsUsingWorker") {
                     val inputFiles = inputs.files
                     val expectedDepsDir = layout.buildDirectory.dir("dependencies")
                     doFirst {
@@ -532,7 +550,7 @@ class ProjectDependenciesTest {
                     .trimIndent()
             )
 
-        val lines = runner(":a:generateBuildScripts", "--configuration-cache").build().output.lines()
+        val lines = runner(":a:generateAntBuildScripts", "--configuration-cache").build().output.lines()
 
         val externalLibrariesDirectory = projectDir.canonicalFile.resolve("a/build/dependencies")
         assertThat(lines, hasItem("artifact roots: ${externalLibrariesDirectory.path}"))
@@ -599,7 +617,7 @@ class ProjectDependenciesTest {
         return runner(
                 ":a:antGenerateMain",
                 "-x",
-                ":a:generateBuildScripts",
+                ":a:generateAntBuildScripts",
                 "-x",
                 ":b:assembleBLibs",
                 "-x",
@@ -683,7 +701,7 @@ private fun configureOptedInBuildSolutions(projectDir: File) {
                 antBuildScript = layout.projectDirectory.file("${'$'}name.xml")
             }
             mps.makeModulesSeparately()
-            ${printTaskInputsTask("printModulesToLoad", "generateBuildScripts", "com.specificlanguages.mps.MakeBuildSolutions")}
+            ${printTaskInputsTask("printModulesToLoad", "makeBuildSolutionsUsingWorker", "com.specificlanguages.mps.MakeBuildSolutions")}
             """
                 .trimIndent()
         )

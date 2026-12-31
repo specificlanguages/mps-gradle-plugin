@@ -218,7 +218,7 @@ class MakeTaskFilesTest {
 
     @Test
     fun `every file input of a make task is fingerprinted by its path relative to its root`() {
-        for (taskType in listOf(DefaultMakeModuleCycle::class.java, DefaultMakeBuildSolutions::class.java)) {
+        for (taskType in listOf(DefaultMakeModuleCycle::class.java, DefaultMakeBuildSolutionsUsingWorker::class.java)) {
             val fileInputs = taskType.methods.filter { it.isAnnotationPresent(InputFiles::class.java) }
             assertTrue(fileInputs.isNotEmpty())
             for (input in fileInputs) {

@@ -17,7 +17,7 @@ import org.gradle.work.DisableCachingByDefault
 
 /**
  * Internal base implementation of [MakeTask], declaring the plugin-managed inputs and outputs shared by
- * [DefaultMakeBuildSolutions] and [DefaultMakeModuleCycle] and submitting make requests to the make worker.
+ * [DefaultMakeBuildSolutionsUsingWorker] and [DefaultMakeModuleCycle] and submitting make requests to the make worker.
  */
 @DisableCachingByDefault(because = "Subclasses decide whether they are cacheable")
 internal abstract class DefaultMakeTask : DefaultMpsWorkerTask(), MakeTask {
@@ -32,10 +32,7 @@ internal abstract class DefaultMakeTask : DefaultMpsWorkerTask(), MakeTask {
     /** IDs of the modules to make, among the modules that [modulesToLoad] describe. */
     @get:Input abstract val moduleIds: ListProperty<String>
 
-    /**
-     * IDs of external modules that the task needs MPS to have loaded, checked when the task runs. Set once
-     * `makeModulesSeparately()` is called.
-     */
+    /** IDs of external modules that the task needs MPS to have loaded, checked when the task runs. */
     @get:Input abstract val externalModuleIds: ListProperty<String>
 
     /** Model roots and Java libraries of the modules to make, without the directories that MPS writes. */

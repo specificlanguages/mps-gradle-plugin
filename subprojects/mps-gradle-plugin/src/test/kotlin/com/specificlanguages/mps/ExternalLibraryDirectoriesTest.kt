@@ -26,6 +26,10 @@ class ExternalLibraryDirectoriesTest {
         val repoDir = projectDir.resolve("repo")
         val probeDir = projectDir.resolve("probe")
         projectDir.resolve(".mps").mkdirs()
+        val modules = TestModules(projectDir)
+        val mainSol = modules.solution("mainSol")
+        val buildSol = modules.buildSolution("main", buildProjects = mapOf("main" to listOf(mainSol)))
+        val buildSolPath = buildSol.relativeTo(projectDir).invariantSeparatorsPath
         writeZip(
             repoDir.resolve("com/example/ext/1.0/ext-1.0.zip"),
             mapOf("keepLib/marker.txt" to "keep", "skipLib/marker.txt" to "skip"),
@@ -74,22 +78,25 @@ class ExternalLibraryDirectoriesTest {
 
                 mps.builds {
                     create<MainBuild>("main") {
-                        buildSolutionDescriptor = file("main.msd")
+                        buildSolutionDescriptor = file("$buildSolPath")
+                        antBuildScript = file("main.xml")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                 }
+
+                mps.makeModulesSeparately()
 
                 tasks.named<RunAnt>("antGenerateMain") {
                     buildFile = file("echo.xml")
                     targets = listOf("echo")
                 }
 
-                ${printGenerateBuildScriptsInputs()}
+                ${printMakeBuildSolutionsInputs()}
                 """
                     .trimIndent()
             )
 
-        val antResult = runner(projectDir, ":antGenerateMain", "-x", ":generateBuildScripts").build()
+        val antResult = runner(projectDir, ":antGenerateMain", "-x", ":generateAntBuildScripts").build()
         val canonicalRoot = projectDir.canonicalFile
         assertNotNull(antResult.task(":resolveMpsLibraries"))
         assertTrue(projectDir.resolve("build/custom-deps/keepLib/marker.txt").isFile)
@@ -102,7 +109,7 @@ class ExternalLibraryDirectoriesTest {
             ),
         )
 
-        val makeResult = runner(projectDir, ":generateBuildScripts").build()
+        val makeResult = runner(projectDir, ":generateAntBuildScripts").build()
         assertThat(makeResult.output.lines(), hasItem("makeInput=build/custom-deps"))
 
         runner(projectDir, ":updateModuleDeps", ":checkModuleDeps").build()
@@ -255,7 +262,8 @@ class ExternalLibraryDirectoriesTest {
         // on :external-libs:resolveShared and evaluates subdirectories lazily after extraction.
         val canonicalRoot = projectDir.canonicalFile
         val antResult =
-            runner(projectDir, ":a:antGenerateMain", "-x", ":a:generateBuildScripts", "--configuration-cache").build()
+            runner(projectDir, ":a:antGenerateMain", "-x", ":a:generateAntBuildScripts", "--configuration-cache")
+                .build()
         assertNotNull(antResult.task(":external-libs:resolveShared"))
         assertNull(antResult.task(":a:resolveMpsLibraries"), ":a:resolveMpsLibraries should not run")
         assertThat(
@@ -264,7 +272,8 @@ class ExternalLibraryDirectoriesTest {
         )
 
         val antCached =
-            runner(projectDir, ":a:antGenerateMain", "-x", ":a:generateBuildScripts", "--configuration-cache").build()
+            runner(projectDir, ":a:antGenerateMain", "-x", ":a:generateAntBuildScripts", "--configuration-cache")
+                .build()
         assertThat(antCached.output, containsString("Reusing configuration cache."))
         assertNull(antCached.task(":a:resolveMpsLibraries"))
 
@@ -302,6 +311,10 @@ class ExternalLibraryDirectoriesTest {
         val repoDir = projectDir.resolve("repo")
         val probeDir = projectDir.resolve("probe")
         projectDir.resolve(".mps").mkdirs()
+        val modules = TestModules(projectDir)
+        val mainSol = modules.solution("mainSol")
+        val buildSol = modules.buildSolution("main", buildProjects = mapOf("main" to listOf(mainSol)))
+        val buildSolPath = buildSol.relativeTo(projectDir).invariantSeparatorsPath
         writeZip(repoDir.resolve("com/example/local/1.0/local-1.0.zip"), "localLib/marker.txt")
         val extraDir = projectDir.resolve("extra-deps")
         extraDir.resolve("sharedLib").mkdirs()
@@ -347,22 +360,25 @@ class ExternalLibraryDirectoriesTest {
 
                 mps.builds {
                     create<MainBuild>("main") {
-                        buildSolutionDescriptor = file("main.msd")
+                        buildSolutionDescriptor = file("$buildSolPath")
+                        antBuildScript = file("main.xml")
                         artifactsDirectory = layout.buildDirectory.dir("artifacts/main")
                     }
                 }
+
+                mps.makeModulesSeparately()
 
                 tasks.named<RunAnt>("antGenerateMain") {
                     buildFile = file("echo.xml")
                     targets = listOf("echo")
                 }
 
-                ${printGenerateBuildScriptsInputs()}
+                ${printMakeBuildSolutionsInputs()}
                 """
                     .trimIndent()
             )
 
-        val antResult = runner(projectDir, ":antGenerateMain", "-x", ":generateBuildScripts").build()
+        val antResult = runner(projectDir, ":antGenerateMain", "-x", ":generateAntBuildScripts").build()
         val canonicalRoot = projectDir.canonicalFile
         assertNotNull(antResult.task(":resolveMpsLibraries"))
         assertThat(
@@ -373,7 +389,7 @@ class ExternalLibraryDirectoriesTest {
             ),
         )
 
-        val makeResult = runner(projectDir, ":generateBuildScripts").build()
+        val makeResult = runner(projectDir, ":generateAntBuildScripts").build()
         assertThat(makeResult.output.lines(), hasItems("makeInput=build/dependencies", "makeInput=extra-deps"))
 
         runner(projectDir, ":updateModuleDeps", ":checkModuleDeps").build()
@@ -387,9 +403,9 @@ class ExternalLibraryDirectoriesTest {
         )
     }
 
-    private fun printGenerateBuildScriptsInputs(): String =
+    private fun printMakeBuildSolutionsInputs(): String =
         """
-        tasks.named<MakeBuildSolutions>("generateBuildScripts") {
+        tasks.named<MakeBuildSolutions>("makeBuildSolutionsUsingWorker") {
             val root = rootDir
             doFirst {
                 for (f in inputs.files.files.filter { it.startsWith(root) }) {

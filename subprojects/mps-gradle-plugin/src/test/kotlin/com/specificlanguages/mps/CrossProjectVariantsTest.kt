@@ -99,7 +99,7 @@ class CrossProjectVariantsTest {
         assertThat(dryRunLines, not(hasItem(":b:assembleBLibs SKIPPED")))
         assertThat(dryRunLines, not(hasItem(":b:make_unused SKIPPED")))
 
-        val buildScriptsDryRun = runner(":a:generateBuildScripts", "--dry-run").build().output.lines()
+        val buildScriptsDryRun = runner(":a:generateAntBuildScripts", "--dry-run").build().output.lines()
         assertThat(buildScriptsDryRun, not(hasItem(":b:make_lib SKIPPED")))
         assertThat(buildScriptsDryRun, not(hasItem(":c:assembleCLibs SKIPPED")))
 
@@ -462,7 +462,7 @@ internal fun nonOptedInGradleBuildScript(
         optIn = false,
         extraTasks =
             """
-            tasks.named("generateBuildScripts") { setActions(emptyList()) }
+            tasks.named("makeBuildSolutionsUsingBackend") { setActions(emptyList()) }
             tasks.named("antGenerate$capitalized") { setActions(emptyList()) }
             tasks.named("assemble$capitalized") {
                 val out = layout.buildDirectory.dir("artifacts/$buildName")

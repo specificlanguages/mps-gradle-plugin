@@ -1,6 +1,6 @@
 package com.specificlanguages.mps
 
-import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutions
+import com.specificlanguages.mps.internal.make.DefaultMakeBuildSolutionsUsingWorker
 import com.specificlanguages.mps.internal.make.DefaultMakeModuleCycle
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.MpsJsonFixture
@@ -183,7 +183,7 @@ class ExtraOutputsDslTest {
         }
         (nonOptedIn as ProjectInternal).evaluate()
         val unoptedGenerateBuildScripts =
-            nonOptedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
+            nonOptedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutionsUsingWorker
         assertEquals(emptyMap<String, List<String>>(), unoptedGenerateBuildScripts.extraOutputPathsByModule.get())
         assertThat(
             unoptedGenerateBuildScripts.outputDirectories.files.toList(),
@@ -201,7 +201,8 @@ class ExtraOutputsDslTest {
         mps(optedIn).makeModulesSeparately()
         (optedIn as ProjectInternal).evaluate()
 
-        val optedGenerateBuildScripts = optedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutions
+        val optedGenerateBuildScripts =
+            optedIn.tasks.getByName("generateBuildScripts") as DefaultMakeBuildSolutionsUsingWorker
         assertEquals(
             mapOf(buildId to listOf("build_extra")),
             optedGenerateBuildScripts.extraOutputPathsByModule.get(),

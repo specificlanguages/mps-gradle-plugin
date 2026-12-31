@@ -33,16 +33,16 @@ class CrossProjectMakeScenariosTest {
                     }
                 )
                 build(":app:generateMain") {
-                    rerun(":lib:make_a", ":app:make_x", ":app:make_y", ":app:generateBuildScripts")
+                    rerun(":lib:make_a", ":app:make_x", ":app:make_y", ":app:makeBuildSolutionsUsingWorker")
                 }
                 clean()
-                expect { fromCache(":lib:make_a", ":app:make_x", ":app:make_y", ":app:generateBuildScripts") }
+                expect { fromCache(":lib:make_a", ":app:make_x", ":app:make_y", ":app:makeBuildSolutionsUsingWorker") }
                 edit { model("lib", "unused").touch() }
-                expect { upToDate(":lib:make_a", ":app:make_x", ":app:make_y", ":app:generateBuildScripts") }
+                expect { upToDate(":lib:make_a", ":app:make_x", ":app:make_y", ":app:makeBuildSolutionsUsingWorker") }
                 edit { model("lib", "a").touch() }
                 expect {
                     rerun(":lib:make_a", ":app:make_x")
-                    upToDate(":app:make_y", ":app:generateBuildScripts")
+                    upToDate(":app:make_y", ":app:makeBuildSolutionsUsingWorker")
                 }
             },
             cacheScenario("3-project chain forwards transitive module variants across embedded") {
@@ -62,14 +62,14 @@ class CrossProjectMakeScenariosTest {
                     }
                 )
                 build(":app:generateMain") {
-                    rerun(":base:make_b", ":mid:make_m", ":app:make_a", ":app:generateBuildScripts")
+                    rerun(":base:make_b", ":mid:make_m", ":app:make_a", ":app:makeBuildSolutionsUsingWorker")
                 }
                 clean()
-                expect { fromCache(":base:make_b", ":mid:make_m", ":app:make_a", ":app:generateBuildScripts") }
+                expect { fromCache(":base:make_b", ":mid:make_m", ":app:make_a", ":app:makeBuildSolutionsUsingWorker") }
                 edit { model("base", "b").touch() }
                 expect {
                     rerun(":base:make_b", ":mid:make_m", ":app:make_a")
-                    upToDate(":app:generateBuildScripts")
+                    upToDate(":app:makeBuildSolutionsUsingWorker")
                 }
             },
             cacheScenario("3-project chain forwards transitive module variants across api") {
@@ -89,14 +89,14 @@ class CrossProjectMakeScenariosTest {
                     }
                 )
                 build(":app:generateMain") {
-                    rerun(":base:make_b", ":mid:make_m", ":app:make_a", ":app:generateBuildScripts")
+                    rerun(":base:make_b", ":mid:make_m", ":app:make_a", ":app:makeBuildSolutionsUsingWorker")
                 }
                 clean()
-                expect { fromCache(":base:make_b", ":mid:make_m", ":app:make_a", ":app:generateBuildScripts") }
+                expect { fromCache(":base:make_b", ":mid:make_m", ":app:make_a", ":app:makeBuildSolutionsUsingWorker") }
                 edit { model("base", "b").touch() }
                 expect {
                     rerun(":base:make_b", ":mid:make_m", ":app:make_a")
-                    upToDate(":app:generateBuildScripts")
+                    upToDate(":app:makeBuildSolutionsUsingWorker")
                 }
             },
             cacheScenario("languages, generators, runtimes, devkits, ext modules and helper builds cross projects") {
@@ -129,7 +129,7 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_lang",
                         ":lib:make_lang.generator",
                         ":app:make_user",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
                 verify { projectDir ->
@@ -144,13 +144,13 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_lang",
                         ":lib:make_lang.generator",
                         ":app:make_user",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
                 edit { model("lib", "helper").touch() }
                 expect {
                     rerun(":lib:make_helper", ":lib:make_lang.generator", ":app:make_user")
-                    upToDate(":lib:make_rt", ":lib:make_lang", ":app:generateBuildScripts")
+                    upToDate(":lib:make_rt", ":lib:make_lang", ":app:makeBuildSolutionsUsingWorker")
                 }
             },
             cacheScenario("opted-in consumer mixes opted-in and non-opted-in project dependencies") {
@@ -169,12 +169,17 @@ class CrossProjectMakeScenariosTest {
                     }
                 )
                 build(":app:generateMain") {
-                    rerun(":opted:make_o", ":legacy:generateBuildScripts", ":app:make_a", ":app:generateBuildScripts")
+                    rerun(
+                        ":opted:make_o",
+                        ":legacy:makeBuildSolutionsUsingBackend",
+                        ":app:make_a",
+                        ":app:makeBuildSolutionsUsingWorker",
+                    )
                 }
                 clean()
                 expect {
-                    fromCache(":opted:make_o", ":app:make_a", ":app:generateBuildScripts")
-                    rerun(":legacy:generateBuildScripts")
+                    fromCache(":opted:make_o", ":app:make_a", ":app:makeBuildSolutionsUsingWorker")
+                    rerun(":legacy:makeBuildSolutionsUsingBackend")
                 }
             },
             cacheScenario(
@@ -202,8 +207,8 @@ class CrossProjectMakeScenariosTest {
                         ":opted:make_rt",
                         ":opted:make_build-lang",
                         ":opted:make_build-lang.generator",
-                        ":legacy:generateBuildScripts",
-                        ":app:generateBuildScripts",
+                        ":legacy:makeBuildSolutionsUsingBackend",
+                        ":app:makeBuildSolutionsUsingWorker",
                         ":app:make_a",
                     )
                 }
@@ -213,10 +218,10 @@ class CrossProjectMakeScenariosTest {
                         ":opted:make_rt",
                         ":opted:make_build-lang",
                         ":opted:make_build-lang.generator",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                         ":app:make_a",
                     )
-                    rerun(":legacy:generateBuildScripts")
+                    rerun(":legacy:makeBuildSolutionsUsingBackend")
                 }
                 edit { model("opted", "unused").touch() }
                 expect {
@@ -224,18 +229,18 @@ class CrossProjectMakeScenariosTest {
                         ":opted:make_rt",
                         ":opted:make_build-lang",
                         ":opted:make_build-lang.generator",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                         ":app:make_a",
                     )
-                    rerun(":legacy:generateBuildScripts")
+                    rerun(":legacy:makeBuildSolutionsUsingBackend")
                 }
                 edit { model("opted", "build-lang").touch() }
                 expect {
                     rerun(
                         ":opted:make_build-lang",
                         ":opted:make_build-lang.generator",
-                        ":legacy:generateBuildScripts",
-                        ":app:generateBuildScripts",
+                        ":legacy:makeBuildSolutionsUsingBackend",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                     upToDate(":opted:make_rt", ":app:make_a")
                 }
@@ -274,7 +279,7 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_withDoc",
                         ":lib:make_emptyExtra",
                         ":app:make_consumer",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
                 verify(::verifyOutputs)
@@ -286,7 +291,7 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_withDoc",
                         ":lib:make_emptyExtra",
                         ":app:make_consumer",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
                 verify(::verifyOutputs)
@@ -297,7 +302,7 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_doc",
                         ":lib:make_doc.generator",
                         ":lib:make_emptyExtra",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
             },
@@ -328,7 +333,7 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_doc",
                         ":lib:make_doc.generator",
                         ":app:make_user",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
                 verify { projectDir ->
@@ -343,7 +348,7 @@ class CrossProjectMakeScenariosTest {
                         ":lib:make_doc",
                         ":lib:make_doc.generator",
                         ":app:make_user",
-                        ":app:generateBuildScripts",
+                        ":app:makeBuildSolutionsUsingWorker",
                     )
                 }
                 verify { projectDir ->
@@ -703,7 +708,7 @@ private class MultiProjectScenario(private val subprojects: List<SubprojectSpec>
             if (spec.optedIn) ""
             else
                 """
-                tasks.named("generateBuildScripts") { setActions(listOf(Action<Task> { didWork = true })) }
+                tasks.named("makeBuildSolutionsUsingBackend") { setActions(listOf(Action<Task> { didWork = true })) }
                 tasks.named("antGenerateMain") { setActions(emptyList()) }
                 tasks.named("assembleMain") {
                     val out = layout.buildDirectory.dir("artifacts/main")

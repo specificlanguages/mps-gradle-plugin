@@ -49,7 +49,7 @@ class AssembleAndZipTest {
         writeAntBuildScript(projectDir.resolve("sandboxes.xml"), "sandbox.txt")
 
         val firstAssemble =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "--configuration-cache").build()
+            runner(projectDir, "assemble", "-x", "generateAntBuildScripts", "--configuration-cache").build()
 
         assertEquals(TaskOutcome.SUCCESS, firstAssemble.task(":assembleMain")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, firstAssemble.task(":assembleSandboxes")?.outcome)
@@ -62,11 +62,11 @@ class AssembleAndZipTest {
         assertFalse(zipFile.exists(), "assemble should not create the zip archive")
 
         val secondAssemble =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "--configuration-cache").build()
+            runner(projectDir, "assemble", "-x", "generateAntBuildScripts", "--configuration-cache").build()
         assertThat(secondAssemble.output, containsString("Reusing configuration cache."))
         assertNull(secondAssemble.task(":zip"))
 
-        val zipResult = runner(projectDir, "zip", "-x", "generateBuildScripts", "--configuration-cache").build()
+        val zipResult = runner(projectDir, "zip", "-x", "generateAntBuildScripts", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, zipResult.task(":assembleMain")?.outcome)
         assertNull(zipResult.task(":assembleSandboxes"))
         assertEquals(TaskOutcome.SUCCESS, zipResult.task(":zip")?.outcome)
@@ -115,7 +115,7 @@ class AssembleAndZipTest {
         writeAntBuildScript(projectDir.resolve("sandboxes.xml"), "sandbox.txt")
 
         val assembleResult =
-            runner(projectDir, "assemble", "-x", "generateBuildScripts", "--configuration-cache").build()
+            runner(projectDir, "assemble", "-x", "generateAntBuildScripts", "--configuration-cache").build()
 
         assertEquals(TaskOutcome.SUCCESS, assembleResult.task(":assembleSandboxes")?.outcome)
         assertNull(assembleResult.task(":zip"))
@@ -123,7 +123,7 @@ class AssembleAndZipTest {
         assertTrue(projectDir.resolve("build/artifacts/sandboxes/sandbox.txt").isFile)
         assertFalse(projectDir.resolve("build/distributions/test-project-1.0.zip").exists())
 
-        val zipResult = runner(projectDir, "zip", "-x", "generateBuildScripts", "--configuration-cache").build()
+        val zipResult = runner(projectDir, "zip", "-x", "generateAntBuildScripts", "--configuration-cache").build()
         assertEquals(TaskOutcome.NO_SOURCE, zipResult.task(":zip")?.outcome)
         assertNull(zipResult.task(":assembleSandboxes"))
         assertFalse(projectDir.resolve("build/distributions/test-project-1.0.zip").exists())
@@ -259,7 +259,7 @@ class AssembleAndZipTest {
             )
 
         val result =
-            runner(rootDir, ":consumer:consumeZip", "-x", ":producer:generateBuildScripts", "--configuration-cache")
+            runner(rootDir, ":consumer:consumeZip", "-x", ":producer:generateAntBuildScripts", "--configuration-cache")
                 .build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":producer:assembleMain")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":producer:zip")?.outcome)

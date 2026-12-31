@@ -17,7 +17,7 @@ class MakeBuildSolutionsCrossProjectTest {
     @TempDir lateinit var projectDir: File
 
     @Test
-    fun `generateBuildScripts loads upstream build-language extensions from opted-in and non-opted-in Gradle projects`() {
+    fun `generateAntBuildScripts loads upstream build-language extensions from opted-in and non-opted-in Gradle projects`() {
         projectDir.resolve("settings.gradle.kts").writeText("""include("opted", "legacy", "app")""")
 
         val optedModules = TestModules(projectDir.resolve("opted"))
@@ -79,13 +79,13 @@ class MakeBuildSolutionsCrossProjectTest {
                     extraTasks =
                         printTaskInputsTask(
                             "printBuildScriptInputs",
-                            "generateBuildScripts",
+                            "makeBuildSolutionsUsingWorker",
                             "com.specificlanguages.mps.MakeBuildSolutions",
                         ),
                 )
             )
 
-        val dryRunLines = runner(":app:generateBuildScripts", "--dry-run").build().output.lines()
+        val dryRunLines = runner(":app:generateAntBuildScripts", "--dry-run").build().output.lines()
         assertThat(dryRunLines, hasItem(":opted:make_build-lang SKIPPED"))
         assertThat(dryRunLines, hasItem(":opted:make_build-lang.generator SKIPPED"))
         assertThat(dryRunLines, hasItem(":opted:make_build-rt SKIPPED"))
@@ -122,12 +122,12 @@ class MakeBuildSolutionsCrossProjectTest {
             ),
         )
 
-        runner(":app:generateBuildScripts").build()
+        runner(":app:generateAntBuildScripts").build()
         assertThat(projectDir.resolve("app/app/classes_gen/Generated.class").isFile, `is`(true))
     }
 
     @Test
-    fun `opted-in generateBuildScripts fails when a non-opted-in Gradle project dependency omits its build solution from artifacts`() {
+    fun `opted-in generateAntBuildScripts fails when a non-opted-in Gradle project dependency omits its build solution from artifacts`() {
         projectDir.resolve("settings.gradle.kts").writeText("""include("legacy", "app")""")
         projectDir.resolve("legacy").mkdirs()
         projectDir.resolve("legacy/legacy.msd").writeText("""<solution name="legacy" uuid="legacy-0000" />""")
@@ -161,12 +161,12 @@ class MakeBuildSolutionsCrossProjectTest {
                 )
             )
 
-        val result = runner(":app:generateBuildScripts").buildAndFail()
+        val result = runner(":app:generateAntBuildScripts").buildAndFail()
         assertThat(result.output, containsString("Required external module legacy-0000 is not loaded."))
     }
 
     @Test
-    fun `non-opted-in generateBuildScripts uses execute-generators without reading deps files or upstream make tasks`() {
+    fun `non-opted-in generateAntBuildScripts uses execute-generators without reading deps files or upstream make tasks`() {
         projectDir.resolve("settings.gradle.kts").writeText("""include("opted", "consumer")""")
 
         val optedModules = TestModules(projectDir.resolve("opted"))
@@ -201,10 +201,12 @@ class MakeBuildSolutionsCrossProjectTest {
                     extraTasks =
                         """
                         tasks.register("printMode") {
-                            val task = tasks.named<com.specificlanguages.mps.MakeBuildSolutions>("generateBuildScripts")
+                            val task = tasks.named("makeBuildSolutionsUsingBackend")
+                            val hasMakeBuildSolutions = tasks.names.contains("makeBuildSolutionsUsingWorker")
                             doLast {
                                 val t = task.get() as org.gradle.api.internal.TaskInternal
                                 println("untracked=" + t.reasonNotToTrackState.isPresent)
+                                println("hasMakeBuildSolutions=" + hasMakeBuildSolutions)
                                 for (f in t.inputs.files.files) println("input=" + f.name)
                             }
                         }
@@ -212,17 +214,18 @@ class MakeBuildSolutionsCrossProjectTest {
                 )
             )
 
-        val dryRunLines = runner(":consumer:generateBuildScripts", "--dry-run").build().output.lines()
+        val dryRunLines = runner(":consumer:generateAntBuildScripts", "--dry-run").build().output.lines()
         assertThat(dryRunLines, hasItem(":opted:setup SKIPPED"))
         assertThat(dryRunLines, not(hasItem(":opted:make_build-lang SKIPPED")))
 
         val modeLines = runner(":consumer:printMode").build().output.lines()
         assertThat(modeLines, hasItem("untracked=true"))
+        assertThat(modeLines, hasItem("hasMakeBuildSolutions=false"))
         assertThat(modeLines, not(hasItem(endsWith(".msd"))))
     }
 
     @Test
-    fun `generateBuildScripts fails at execution time when a required external module is not loaded and preserves Ant build script`() {
+    fun `generateAntBuildScripts fails at execution time when a required external module is not loaded and preserves Ant build script`() {
         val modules = TestModules(projectDir)
         val a = modules.solution("a")
         val buildSol =
@@ -241,7 +244,7 @@ class MakeBuildSolutionsCrossProjectTest {
                 )
             )
 
-        val result = runner(":generateBuildScripts").buildAndFail()
+        val result = runner(":generateAntBuildScripts").buildAndFail()
         assertThat(result.output, containsString("missing-build-lang"))
         assertThat(existingScript.isFile, `is`(true))
         assertThat(existingScript.readText(), `is`("<project name=\"tracked\"/>"))

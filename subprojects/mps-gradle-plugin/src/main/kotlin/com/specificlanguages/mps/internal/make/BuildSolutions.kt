@@ -4,10 +4,7 @@ import com.specificlanguages.mps.deps.ModuleId
 import java.io.File
 import java.nio.file.Path
 
-/**
- * Inputs and outputs for the build solution make task (`generateBuildScripts`), together with the `buildSolutions`
- * variant exports.
- */
+/** Inputs and outputs for `makeBuildSolutionsUsingWorker`, together with the `buildSolutions` variant exports. */
 internal class BuildSolutions(
     val files: MakeTaskFiles,
     /** The IDs of the build solutions to make. */

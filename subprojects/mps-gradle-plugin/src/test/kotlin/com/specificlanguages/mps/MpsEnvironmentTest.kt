@@ -71,7 +71,7 @@ class MpsEnvironmentTest {
     }
 
     @Test
-    fun `mps environment overlays inherited variables on MakeBuildSolutions in execute-generators mode`() {
+    fun `mps environment overlays inherited variables on makeBuildSolutionsUsingBackend`() {
         val probeDir = projectDir.resolve("probe")
         val modules = TestModules(projectDir)
         val solution = modules.solution("a")
@@ -112,15 +112,15 @@ class MpsEnvironmentTest {
                     .trimIndent()
             )
 
-        val defaultResult = runner(projectDir, ":generateBuildScripts").build()
-        assertEquals(TaskOutcome.SUCCESS, defaultResult.task(":generateBuildScripts")?.outcome)
+        val defaultResult = runner(projectDir, ":generateAntBuildScripts").build()
+        assertEquals(TaskOutcome.SUCCESS, defaultResult.task(":makeBuildSolutionsUsingBackend")?.outcome)
 
         val defaultProps = readProbeRecords(probeDir).single()
         assertEquals(null, defaultProps.getProperty("env.MPS_TEST_ENV"))
         assertEquals("true", defaultProps.getProperty("env.PATH_PRESENT"))
 
-        val overlayResult = runner(projectDir, ":generateBuildScripts", "-PtestEnv=from-extension-exec-gen").build()
-        assertEquals(TaskOutcome.SUCCESS, overlayResult.task(":generateBuildScripts")?.outcome)
+        val overlayResult = runner(projectDir, ":generateAntBuildScripts", "-PtestEnv=from-extension-exec-gen").build()
+        assertEquals(TaskOutcome.SUCCESS, overlayResult.task(":makeBuildSolutionsUsingBackend")?.outcome)
 
         val overlayProps = readProbeRecords(probeDir).single()
         assertEquals("from-extension-exec-gen", overlayProps.getProperty("env.MPS_TEST_ENV"))
@@ -174,7 +174,7 @@ class MpsEnvironmentTest {
                 tasks.withType<MakeTask>().configureEach {
                     maxHeapSize = "512m"
                 }
-                tasks.named<MakeBuildSolutions>("generateBuildScripts") {
+                tasks.named<MakeBuildSolutions>("makeBuildSolutionsUsingWorker") {
                     maxHeapSize = "512m"
                 }
                 tasks.withType<MakeModuleCycle>().configureEach {
@@ -184,9 +184,9 @@ class MpsEnvironmentTest {
                     .trimIndent()
             )
 
-        val result = runner(projectDir, ":make_s1", ":generateBuildScripts").build()
+        val result = runner(projectDir, ":make_s1", ":generateAntBuildScripts").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":make_s1")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateBuildScripts")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":makeBuildSolutionsUsingWorker")?.outcome)
 
         val records = readProbeRecords(probeDir)
         assertEquals(2, records.size)

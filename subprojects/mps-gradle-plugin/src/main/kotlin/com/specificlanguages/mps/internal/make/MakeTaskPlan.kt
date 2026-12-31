@@ -15,7 +15,7 @@ import org.gradle.api.GradleException
  * builds.
  */
 internal class MakeTaskPlan(
-    /** The build solution make task, `generateBuildScripts`. */
+    /** The build solution make task, `makeBuildSolutionsUsingWorker`. */
     val buildSolutions: BuildSolutions,
     /** The module cycle make tasks, dependencies first. */
     val moduleCycles: List<ModuleCycle>,

@@ -24,7 +24,7 @@ class MakeTaskCacheScenariosTest {
                 }
                 build("generateMain")
                 clean()
-                expect { fromCache("make_a", "make_b", "make_l", "generateBuildScripts") }
+                expect { fromCache("make_a", "make_b", "make_l", "makeBuildSolutionsUsingWorker") }
             },
             cacheScenario("editing a model reruns its module and the modules that depend on it") {
                 mpsProject {
@@ -37,12 +37,12 @@ class MakeTaskCacheScenariosTest {
                 edit { model("a").touch() }
                 expect {
                     rerun("make_a", "make_b", "make_c")
-                    upToDate("make_d", "generateBuildScripts")
+                    upToDate("make_d", "makeBuildSolutionsUsingWorker")
                 }
                 edit { model("a").restore() }
                 expect {
                     fromCache("make_a", "make_b", "make_c")
-                    upToDate("make_d", "generateBuildScripts")
+                    upToDate("make_d", "makeBuildSolutionsUsingWorker")
                 }
             },
             cacheScenario(
@@ -57,10 +57,10 @@ class MakeTaskCacheScenariosTest {
                 edit { moduleFile("l", "models/icons/concept.svg").write("<svg/>") }
                 expect {
                     rerun("make_l", "make_a")
-                    upToDate("make_b", "generateBuildScripts")
+                    upToDate("make_b", "makeBuildSolutionsUsingWorker")
                 }
                 edit { moduleFile("l", "icons/concept.svg").write("<svg/>") }
-                expect { upToDate("make_l", "make_a", "make_b", "generateBuildScripts") }
+                expect { upToDate("make_l", "make_a", "make_b", "makeBuildSolutionsUsingWorker") }
             },
             cacheScenario("a test build makes its modules after those of the build it uses") {
                 mpsProject {
@@ -68,21 +68,21 @@ class MakeTaskCacheScenariosTest {
                     solution("a")
                     testSolution("t", dependsOn = "l")
                 }
-                build("generateTests") { rerun("make_l", "make_t", "generateBuildScripts") }
+                build("generateTests") { rerun("make_l", "make_t", "makeBuildSolutionsUsingWorker") }
                 clean()
-                expect { fromCache("make_l", "make_t", "generateBuildScripts") }
+                expect { fromCache("make_l", "make_t", "makeBuildSolutionsUsingWorker") }
                 verify { projectDir ->
                     assertTrue(projectDir.resolve("solutions/t/test_gen/GeneratedTest.java").isFile)
                 }
                 edit { model("l").touch() }
                 expect {
                     rerun("make_l", "make_t")
-                    upToDate("generateBuildScripts")
+                    upToDate("makeBuildSolutionsUsingWorker")
                 }
                 edit { model("t").touch() }
                 expect {
                     rerun("make_t")
-                    upToDate("make_l", "generateBuildScripts")
+                    upToDate("make_l", "makeBuildSolutionsUsingWorker")
                 }
             },
             cacheScenario(
@@ -106,7 +106,7 @@ class MakeTaskCacheScenariosTest {
                 verify { projectDir ->
                     assertFalse(projectDir.resolve("solutions/a/doc_gen").exists())
                 }
-                expect { fromCache("make_doc", "make_a", "make_b", "generateBuildScripts") }
+                expect { fromCache("make_doc", "make_a", "make_b", "makeBuildSolutionsUsingWorker") }
                 verify { projectDir ->
                     assertTrue(projectDir.resolve("solutions/a/doc_gen/Doc.html").isFile)
                 }
@@ -116,7 +116,7 @@ class MakeTaskCacheScenariosTest {
                 }
                 expect {
                     rerun("make_a")
-                    upToDate("make_doc", "make_b", "generateBuildScripts")
+                    upToDate("make_doc", "make_b", "makeBuildSolutionsUsingWorker")
                 }
                 verify { projectDir ->
                     assertFalse(projectDir.resolve("solutions/a/doc_gen/stale.txt").exists())
@@ -132,7 +132,7 @@ class MakeTaskCacheScenariosTest {
                 }
                 expect {
                     rerun("make_a")
-                    upToDate("make_doc", "make_b", "generateBuildScripts")
+                    upToDate("make_doc", "make_b", "makeBuildSolutionsUsingWorker")
                 }
                 clean()
                 verify { projectDir ->
@@ -179,12 +179,24 @@ class MakeTaskCacheScenariosTest {
                     assertFalse(projectDir.resolve("solutions/emptyTest/test_gen").exists())
                 }
                 expect {
-                    fromCache("make_genplan", "make_empty", "make_consumer", "make_emptyTest", "generateBuildScripts")
+                    fromCache(
+                        "make_genplan",
+                        "make_empty",
+                        "make_consumer",
+                        "make_emptyTest",
+                        "makeBuildSolutionsUsingWorker",
+                    )
                 }
                 verify(::verifyEmptyOutputs)
                 edit { simulateAntMkdirs() }
                 expect {
-                    upToDate("make_genplan", "make_empty", "make_consumer", "make_emptyTest", "generateBuildScripts")
+                    upToDate(
+                        "make_genplan",
+                        "make_empty",
+                        "make_consumer",
+                        "make_emptyTest",
+                        "makeBuildSolutionsUsingWorker",
+                    )
                 }
                 // Re-execute make tasks and verify Ant <mkdir> keeps them up-to-date after a fresh run as well.
                 edit {
@@ -193,11 +205,17 @@ class MakeTaskCacheScenariosTest {
                 }
                 expect {
                     rerun("make_empty", "make_consumer", "make_emptyTest")
-                    upToDate("make_genplan", "generateBuildScripts")
+                    upToDate("make_genplan", "makeBuildSolutionsUsingWorker")
                 }
                 edit { simulateAntMkdirs() }
                 expect {
-                    upToDate("make_genplan", "make_empty", "make_consumer", "make_emptyTest", "generateBuildScripts")
+                    upToDate(
+                        "make_genplan",
+                        "make_empty",
+                        "make_consumer",
+                        "make_emptyTest",
+                        "makeBuildSolutionsUsingWorker",
+                    )
                 }
             },
         )
@@ -206,7 +224,7 @@ class MakeTaskCacheScenariosTest {
     @TestFactory
     fun mpsJsonMadeByMps(): DynamicContainer =
         cacheScenario("mps-json made by MPS") {
-            val makeTasks = arrayOf("make_$LANGUAGE", "make_$LANGUAGE.build.common", "generateBuildScripts")
+            val makeTasks = arrayOf("make_$LANGUAGE", "make_$LANGUAGE.build.common", "makeBuildSolutionsUsingWorker")
             fun classes(projectDir: File): Set<String> {
                 val classes = projectDir.resolve("${MpsJsonFixture.moduleDirectory(LANGUAGE)}/classes_gen")
                 return classes.walkTopDown().filter { it.isFile }.map { it.relativeTo(classes).path }.toSet()
@@ -235,7 +253,7 @@ class MakeTaskCacheScenariosTest {
             edit { model(LANGUAGE).touch() }
             expect {
                 rerun("make_$LANGUAGE")
-                upToDate("make_$LANGUAGE.build.common", "generateBuildScripts")
+                upToDate("make_$LANGUAGE.build.common", "makeBuildSolutionsUsingWorker")
             }
         }
 }

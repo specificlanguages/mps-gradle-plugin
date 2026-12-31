@@ -186,12 +186,12 @@ class ConfigurationCacheTest {
         writeSolution(producerRuntime, "runtime")
         writeSolution(consumerBuild, "consumer-build", "producer-build", listedModulePath = null, listedModuleId = null)
 
-        runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
-        val reused = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
+        runner(rootDir, ":consumer:generateAntBuildScripts", "--dry-run", "--configuration-cache").build()
+        val reused = runner(rootDir, ":consumer:generateAntBuildScripts", "--dry-run", "--configuration-cache").build()
         assertThat(reused.output, containsString("Reusing configuration cache."))
 
         writeSolution(producerRuntime, "runtime", "jdk")
-        val edited = runner(rootDir, ":consumer:generateBuildScripts", "--dry-run", "--configuration-cache").build()
+        val edited = runner(rootDir, ":consumer:generateAntBuildScripts", "--dry-run", "--configuration-cache").build()
         assertThat(edited.output, containsString("runtime.msd.deps.json' has changed"))
     }
 
@@ -249,7 +249,7 @@ class ConfigurationCacheTest {
             projectDir,
             expectedTasks =
                 listOf(
-                    ":generateBuildScripts",
+                    ":generateAntBuildScripts",
                     ":antGenerateMain",
                     ":generateMain",
                     ":antGenerateInternal",
@@ -289,7 +289,7 @@ class ConfigurationCacheTest {
             projectDir,
             expectedTasks =
                 listOf(
-                    ":generateBuildScripts",
+                    ":generateAntBuildScripts",
                     ":make_mainSol",
                     ":make_internalSol",
                     ":make_testSol",
