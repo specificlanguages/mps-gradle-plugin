@@ -20,7 +20,6 @@
       ],
       "buildProjects": [
         {
-          "nodeRef": "r:5bc7c361-633b-48bc-9e4e-dc36f6958a9f/6173423757117760126",
           "name": "com.specificlanguages.json.common",
           "antBuildScript": "../../build-common.xml"
         }

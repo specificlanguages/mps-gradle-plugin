@@ -608,5 +608,5 @@ internal fun writeBuildSolutionModelAndDeps(
     imports: Map<String, String> = emptyMap(),
 ) {
     writeBuildSolutionModel(descriptor, name, modelId, projects, imports)
-    writeSolutionDeps(descriptor, name, modelId, projects, imports)
+    writeSolutionDepsFromModels(descriptor, name, projects)
 }

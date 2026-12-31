@@ -7,7 +7,6 @@ import com.specificlanguages.mps.deps.BuildTestReportDeps.OpenTestReportMode
 import com.specificlanguages.mps.deps.ListedModuleDeps
 import com.specificlanguages.mps.deps.ListedModuleKind
 import com.specificlanguages.mps.deps.ModuleId
-import com.specificlanguages.mps.deps.NodeReference
 import com.specificlanguages.mps.deps.PathSpec
 import com.specificlanguages.mps.internal.make.TestModules
 import java.io.File
@@ -660,12 +659,9 @@ private fun mainBuildProjectDeps(
     unknownConcepts: List<String> = emptyList(),
 ): BuildProjectDeps =
     BuildProjectDeps(
-        NodeReference("r:00000000-0000-0000-0000-000000000001", name),
         name,
         "../$name.xml",
-        false,
         useMakeTask,
-        emptyList(),
         null,
         null,
         emptyMap(),
@@ -681,12 +677,9 @@ private fun testBuildProjectDeps(
     testReports: List<BuildTestReportDeps> = emptyList(),
 ): BuildProjectDeps =
     BuildProjectDeps(
-        NodeReference("r:00000000-0000-0000-0000-000000000002", name),
         name,
         "../$name.xml",
-        true,
         false,
-        emptyList(),
         null,
         null,
         emptyMap(),

@@ -12,13 +12,11 @@ import com.specificlanguages.mps.deps.ModuleDeps
 import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.deps.ModuleDepsJson
 import com.specificlanguages.mps.deps.ModuleId
-import com.specificlanguages.mps.deps.NodeReference
 import com.specificlanguages.mps.deps.PathSpec
 import com.specificlanguages.mps.deps.SolutionDeps
 import com.specificlanguages.mps.scenario.BuildModelXml
 import com.specificlanguages.mps.scenario.buildModelXml
 import java.io.File
-import java.util.UUID
 
 /**
  * Writes module descriptors, sibling `<descriptor>.deps.json` files, and build solutions into [dir], for tests of the
@@ -325,16 +323,12 @@ internal class TestModules(private val dir: File) {
         }
         write("$name/models/$name.mps", buildModelXml(name, mpsBuildProjects))
         val buildSolDir = descriptor.parentFile.toPath()
-        val modelId = "r:${UUID.nameUUIDFromBytes(name.toByteArray())}"
         val buildProjectDeps =
-            buildProjects.entries.mapIndexed { idx, (bpName, modules) ->
+            buildProjects.entries.map { (bpName, modules) ->
                 val setting = settings[bpName]
                 BuildProjectDeps(
-                    NodeReference(modelId, "bp-$idx"),
                     bpName,
                     "../$bpName.xml",
-                    false,
-                    emptyList(),
                     setting?.let { BuildGeneratorOptionsDeps(true, it.parallelThreads, false, false, true) },
                     setting?.javaLevel,
                     emptyMap(),

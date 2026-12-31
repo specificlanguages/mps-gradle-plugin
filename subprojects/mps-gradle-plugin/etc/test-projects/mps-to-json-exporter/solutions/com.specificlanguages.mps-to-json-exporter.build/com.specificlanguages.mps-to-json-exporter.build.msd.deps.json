@@ -28,13 +28,8 @@
       ],
       "buildProjects": [
         {
-          "nodeRef": "r:2063ed0b-6947-49e6-ae2d-9f9fbaf56f56/1176880388554084995",
           "name": "com.specificlanguages.mps-to-json-exporter",
           "antBuildScript": "../../build.xml",
-          "dependencies": [
-            "r:1044fb59-f691-4b27-8b09-aa9b966feb0e/48805613928016572",
-            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
-          ],
           "listedModules": [
             {
               "id": "04194f89-7246-4bd6-84aa-4d2fafb9b88d",

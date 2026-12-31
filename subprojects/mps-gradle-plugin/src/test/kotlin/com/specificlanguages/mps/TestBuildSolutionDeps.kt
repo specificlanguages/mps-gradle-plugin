@@ -7,7 +7,6 @@ import com.specificlanguages.mps.deps.ListedModuleKind
 import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.deps.ModuleDepsJson
 import com.specificlanguages.mps.deps.ModuleId
-import com.specificlanguages.mps.deps.NodeReference
 import com.specificlanguages.mps.deps.PathSpec
 import com.specificlanguages.mps.deps.SolutionDeps
 import com.specificlanguages.mps.scenario.BuildModelXml
@@ -27,15 +26,12 @@ internal fun writeSolutionDescriptor(descriptor: File, name: String) {
     )
 }
 
-internal fun writeSolutionDeps(
+internal fun writeSolutionDepsFromModels(
     descriptor: File,
     name: String,
-    modelId: String? = null,
     projects: List<BuildModelXml.MpsBuildProject> = emptyList(),
-    imports: Map<String, String> = emptyMap(),
 ) {
-    val effectiveModelId = modelId ?: "r:$name"
-    val buildProjects = projects.mapIndexed { idx, bp -> toBuildProjectDeps(effectiveModelId, idx, bp, imports) }
+    val buildProjects = projects.map(::toBuildProjectDeps)
     writeSolutionDeps(descriptor, name, buildProjects)
 }
 
@@ -61,46 +57,21 @@ internal fun writeSolutionDeps(descriptor: File, name: String, buildProjects: Li
     ModuleDepsJson.write(ModuleDepsFile.depsFileFor(descriptor.toPath()), ModuleDepsFile.v1(listOf(solution)))
 }
 
-private fun toBuildProjectDeps(
-    modelId: String,
-    index: Int,
-    bp: BuildModelXml.MpsBuildProject,
-    imports: Map<String, String>,
-): BuildProjectDeps {
+private fun toBuildProjectDeps(bp: BuildModelXml.MpsBuildProject): BuildProjectDeps {
     val base = Path.of(bp.baseDirectory)
     val scriptsBase = bp.scriptsDir?.let { base.resolve(it) } ?: base
     val antScript = scriptsBase.resolve(bp.antBuildScript ?: "build.xml").normalize().toString().replace('\\', '/')
-    val deps = bp.dependencies.mapNotNull { toNodeReference(modelId, it, imports) }
     val listed = bp.modules.map { toListedModuleDeps(base, it) }
     val genOpts = bp.parallelThreads?.let { BuildGeneratorOptionsDeps(true, it, false, false, false) }
     return BuildProjectDeps(
-        NodeReference(modelId, bp.id ?: "bp-$index"),
         bp.name,
         antScript,
-        bp.moduleTestsPlugin,
-        deps,
         genOpts,
         bp.javaLevel,
         emptyMap(),
         listed,
     )
 }
-
-private fun toNodeReference(
-    modelId: String,
-    dep: BuildModelXml.Dependency,
-    imports: Map<String, String>,
-): NodeReference? =
-    when (dep) {
-        is BuildModelXml.Dependency.SameModel -> NodeReference(modelId, dep.nodeId)
-        is BuildModelXml.Dependency.ExternalBuildProject -> {
-            val prefix = dep.ref.substringBefore(':')
-            val targetNode = dep.ref.substringAfter(':')
-            val targetModel = imports[prefix]?.substringBefore('(') ?: prefix
-            NodeReference(targetModel, targetNode)
-        }
-        is BuildModelXml.Dependency.ExternalLayout -> null
-    }
 
 private fun toListedModuleDeps(base: Path, module: BuildModelXml.ListedModule): ListedModuleDeps {
     val kind =

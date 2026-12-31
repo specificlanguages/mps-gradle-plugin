@@ -31,6 +31,9 @@ import org.jspecify.annotations.Nullable;
 public final class BuildModelXmlParser {
     static final String FILE_PER_ROOT_HEADER = ".model";
     private static final String FILE_PER_ROOT_ROOT_EXTENSION = ".mpsr";
+    private static final long BUILD_PROJECT_DEPENDENCIES_LINK_ID = 5617550519002745381L;
+    private static final long BUILD_PROJECT_DEPENDENCY_CONCEPT_ID = 4993211115183325728L;
+    private static final long BUILD_PROJECT_DEPENDENCY_SCRIPT_LINK_ID = 5617550519002745380L;
 
     /** Opens an {@link InputStream} for a file, or returns {@code null} if the file does not exist. */
     @FunctionalInterface
@@ -537,7 +540,7 @@ public final class BuildModelXmlParser {
             if (conceptId == BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID) {
                 return ConceptKind.BUILD_PROJECT;
             }
-            if (conceptId == BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_CONCEPT_ID) {
+            if (conceptId == BUILD_PROJECT_DEPENDENCY_CONCEPT_ID) {
                 return ConceptKind.BUILD_PROJECT_DEPENDENCY;
             }
             if (conceptId == BuildLanguageIds.BUILD_SOURCE_PROJECT_RELATIVE_PATH_CONCEPT_ID) {
@@ -579,7 +582,7 @@ public final class BuildModelXmlParser {
                 if (featureId == BuildLanguageIds.BUILD_PROJECT_PLUGINS_LINK_ID) {
                     yield Role.PLUGINS;
                 }
-                if (featureId == BuildLanguageIds.BUILD_PROJECT_DEPENDENCIES_LINK_ID) {
+                if (featureId == BUILD_PROJECT_DEPENDENCIES_LINK_ID) {
                     yield Role.DEPENDENCIES;
                 }
                 if (featureId == BuildLanguageIds.BUILD_RELATIVE_PATH_COMPOSITE_PART_LINK_ID) {
@@ -590,7 +593,7 @@ public final class BuildModelXmlParser {
                 }
                 yield null;
             }
-            case "reference" -> featureId == BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_SCRIPT_LINK_ID
+            case "reference" -> featureId == BUILD_PROJECT_DEPENDENCY_SCRIPT_LINK_ID
                     ? Role.DEPENDENCY_SCRIPT
                     : null;
             default -> null;

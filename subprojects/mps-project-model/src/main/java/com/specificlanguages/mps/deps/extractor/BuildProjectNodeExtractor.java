@@ -72,11 +72,6 @@ final class BuildProjectNodeExtractor {
             child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 7389400916848080626L, "parts");
     private static final SContainmentLink BUILD_PROJECT_MACROS =
             child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 5617550519002745378L, "macros");
-    private static final SContainmentLink BUILD_PROJECT_DEPENDENCIES = child(
-            LANG_BUILD,
-            BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID,
-            BuildLanguageIds.BUILD_PROJECT_DEPENDENCIES_LINK_ID,
-            "dependencies");
     private static final SContainmentLink BUILD_PROJECT_LAYOUT =
             child(LANG_BUILD, BuildLanguageIds.BUILD_PROJECT_CONCEPT_ID, 5617550519002745372L, "layout");
     private static final SContainmentLink BUILD_PROJECT_ASPECTS =
@@ -88,16 +83,6 @@ final class BuildProjectNodeExtractor {
             concept(LANG_BUILD_MPS, 868032131020265945L, "jetbrains.mps.build.mps.structure.BuildMPSPlugin");
     private static final SProperty BUILD_MPS_PLUGIN_USE_MAKE_TASK =
             prop(LANG_BUILD_MPS, 868032131020265945L, 4571516170012626612L, "useMakeTask");
-
-    private static final SConcept BUILD_PROJECT_DEPENDENCY = concept(
-            LANG_BUILD,
-            BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_CONCEPT_ID,
-            "jetbrains.mps.build.structure.BuildProjectDependency");
-    private static final SReferenceLink BUILD_PROJECT_DEPENDENCY_SCRIPT = ref(
-            LANG_BUILD,
-            BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_CONCEPT_ID,
-            BuildLanguageIds.BUILD_PROJECT_DEPENDENCY_SCRIPT_LINK_ID,
-            "script");
 
     private static final SConcept BUILD_FOLDER_MACRO =
             concept(LANG_BUILD, 7389400916848136194L, "jetbrains.mps.build.structure.BuildFolderMacro");
@@ -227,7 +212,6 @@ final class BuildProjectNodeExtractor {
             String scriptsRelative = resolveScriptsDirRelative(firstChild(project, BUILD_PROJECT_SCRIPTS_DIR));
             String antBuildScript = PathSpec.normalizeRelative(BuildLanguageIds.resolveAntBuildScript(
                     baseRelative, scriptsRelative, property(project, BUILD_PROJECT_FILE_NAME)));
-            List<NodeReference> dependencies = readDependencies();
             Map<String, PathSpec> macros = readFolderMacros();
 
             BuildProjectDetailsExtractor detailsExtractor =
@@ -239,15 +223,12 @@ final class BuildProjectNodeExtractor {
                 }
             }
 
-            boolean testBuild = false;
             boolean useMakeTask = false;
             for (SNode plugin : project.getChildren(BUILD_PROJECT_PLUGINS)) {
                 SAbstractConcept concept = plugin.getConcept();
-                if (BUILD_MODULE_TESTS_PLUGIN.equals(concept)) {
-                    testBuild = true;
-                } else if (BUILD_MPS_PLUGIN.equals(concept)) {
+                if (BUILD_MPS_PLUGIN.equals(concept)) {
                     useMakeTask = flag(plugin, BUILD_MPS_PLUGIN_USE_MAKE_TASK);
-                } else if (!BUILD_JAVA_PLUGIN.equals(concept)) {
+                } else if (!BUILD_JAVA_PLUGIN.equals(concept) && !BUILD_MODULE_TESTS_PLUGIN.equals(concept)) {
                     detailsExtractor.recordUnknownConcept(plugin);
                 }
             }
@@ -289,12 +270,9 @@ final class BuildProjectNodeExtractor {
             }
 
             return new BuildProjectDeps(
-                    new NodeReference(modelId, project.getNodeId().toString()),
                     name,
                     antBuildScript,
-                    testBuild,
                     useMakeTask,
-                    dependencies,
                     generatorOptions,
                     javaLevel,
                     macros,
@@ -302,22 +280,6 @@ final class BuildProjectNodeExtractor {
                     detailsExtractor.buildInputs(),
                     detailsExtractor.testReports(),
                     detailsExtractor.unknownConcepts());
-        }
-
-        private List<NodeReference> readDependencies() {
-            List<NodeReference> dependencies = new ArrayList<>();
-            for (SNode dependency : project.getChildren(BUILD_PROJECT_DEPENDENCIES)) {
-                if (!BUILD_PROJECT_DEPENDENCY.equals(dependency.getConcept())) {
-                    continue;
-                }
-                NodeReference target = referenceTarget(dependency, BUILD_PROJECT_DEPENDENCY_SCRIPT);
-                if (target == null) {
-                    throw new ModuleDepsFormatException(modelName + ": build project dependency "
-                            + dependency.getNodeId() + " of build project " + name + " has no target script");
-                }
-                dependencies.add(target);
-            }
-            return dependencies;
         }
 
         private Map<String, PathSpec> readFolderMacros() {

@@ -27,7 +27,7 @@ public record SolutionDeps(
         importedDevKits = DepsCollections.sortedDistinct(importedDevKits);
         engagedLanguages = DepsCollections.sortedDistinct(engagedLanguages);
         buildProjects = buildProjects.stream()
-                .sorted(Comparator.comparing(BuildProjectDeps::name).thenComparing(BuildProjectDeps::reference))
+                .sorted(Comparator.comparing(BuildProjectDeps::name).thenComparing(bp -> bp.antBuildScript()))
                 .toList();
     }
 

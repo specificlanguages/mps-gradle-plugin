@@ -7,7 +7,6 @@ import com.specificlanguages.mps.deps.ModuleDeps
 import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.deps.ModuleDepsJson
 import com.specificlanguages.mps.deps.ModuleId
-import com.specificlanguages.mps.deps.NodeReference
 import com.specificlanguages.mps.deps.PathSpec
 import com.specificlanguages.mps.deps.SolutionDeps
 import com.specificlanguages.mps.internal.make.TestModules
@@ -475,11 +474,8 @@ class ConfigurationCacheTest {
             if (listedModulePath != null && listedModuleId != null) {
                 listOf(
                     BuildProjectDeps(
-                        NodeReference("r:build", "bp-1"),
                         "build",
                         "../../build.xml",
-                        false,
-                        emptyList(),
                         null,
                         null,
                         emptyMap(),
@@ -497,11 +493,8 @@ class ConfigurationCacheTest {
             } else if (name.endsWith("-build")) {
                 listOf(
                     BuildProjectDeps(
-                        NodeReference("r:$name", "bp-1"),
                         "main",
                         "../../build.xml",
-                        false,
-                        emptyList(),
                         null,
                         null,
                         emptyMap(),

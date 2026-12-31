@@ -24,7 +24,6 @@
       ],
       "buildProjects": [
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504",
           "name": "buildA",
           "antBuildScript": "samples/buildA/buildA.xml",
           "javaLevel": "21",
@@ -41,12 +40,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541508",
           "name": "buildB",
           "antBuildScript": "samples/subprojects/buildB/buildB.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504"
-          ],
           "buildInputs": [
             {
               "file": "samples/build.xml"
@@ -63,15 +58,10 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/3364920969597702860",
           "name": "buildC",
-          "antBuildScript": "samples/buildC/buildC.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541508"
-          ]
+          "antBuildScript": "samples/buildC/buildC.xml"
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4993211115183387839",
           "name": "buildCore",
           "antBuildScript": "samples/buildCore/buildCore.xml",
           "macros": {
@@ -136,12 +126,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/2569834391840042514",
           "name": "buildD",
           "antBuildScript": "samples/buildD/buildD.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504"
-          ],
           "buildInputs": [
             {
               "dir": "samples/buildD/src"
@@ -149,22 +135,12 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/5610619299013213201",
           "name": "buildE",
-          "antBuildScript": "samples/buildE/buildE.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504"
-          ]
+          "antBuildScript": "samples/buildE/buildE.xml"
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/4993211115183416028",
           "name": "buildPlugin",
           "antBuildScript": "samples/buildPlugin/buildPlugin.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541504",
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4129895186893541508",
-            "r:9a5b6c7d-0001-4000-8000-000000000001/4993211115183387839"
-          ],
           "macros": {
             "ds": "samples"
           },
@@ -173,7 +149,6 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343431",
           "name": "buildY",
           "antBuildScript": "samples/buildY.xml",
           "buildInputs": [
@@ -189,12 +164,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343454",
           "name": "buildZ",
           "antBuildScript": "samples/buildZ.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343431"
-          ],
           "buildInputs": [
             {
               "dir": "samples/subprojects/buildB/moduleB"
@@ -202,12 +173,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171382310",
           "name": "buildZZ",
           "antBuildScript": "samples/buildZZ.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0001-4000-8000-000000000001/342830306171343454"
-          ],
           "buildInputs": [
             {
               "dir": "samples/buildD/src"
@@ -215,7 +182,6 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/8192",
           "name": "edgeNoMakeTask",
           "antBuildScript": "build.xml",
           "listedModules": [
@@ -228,10 +194,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/12288",
           "name": "edgeTestReports",
           "antBuildScript": "../../build.xml",
-          "testBuild": true,
           "testReports": [
             {
               "reportsDir": "../.."
@@ -250,7 +214,6 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/16384",
           "name": "edgeUnknownConcepts",
           "antBuildScript": "build.xml",
           "buildInputs": [
@@ -269,7 +232,6 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0005-4000-8000-000000000005/4096",
           "name": "edgeUseMakeTask",
           "antBuildScript": "../../build.xml",
           "useMakeTask": true,
@@ -329,37 +291,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/4301118715654192646",
           "name": "mps",
           "antBuildScript": "../../../../build/mps.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0004-4000-8000-000000000004/1100402468214742160",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/1392391688312941958",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/1432730276628307864",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/1545517825663017278",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/1583398502926411284",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/2002671966457711287",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/2405506926871158265",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/4218078887717256532",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/4301118715654819483",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/4305752832749937830",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/4481132555457191249",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/5412100053808926057",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/5548512857136492214",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6164334420696839314",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/618786790401812237",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6265574260762011003",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6361939271669846483",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6391307088354381121",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6503539749405386437",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/7375832234660265597",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/7735258172337199450",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/8006829063600512192",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/8214399919540084172",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/8214399919540087303",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/8227093612176368028",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/8524659923334108558"
-          ],
           "macros": {
             "mps_home": "../../../.."
           },
@@ -459,16 +392,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/1432730276628307864",
           "name": "mpsKotlinPlugin",
           "antBuildScript": "../../../../build/mpsKotlinPlugin.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0004-4000-8000-000000000004/2569834391839970845",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6265574260762011003",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6503539749405386437",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/7926701909975931624",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/8006829063600512192"
-          ],
           "javaLevel": "21",
           "macros": {
             "kotlinc_home": {
@@ -820,13 +745,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/4481132555457191249",
           "name": "mpsSpellCheckPlugin",
           "antBuildScript": "../../../../build/mpsSpellCheckPlugin.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0004-4000-8000-000000000004/2569834391839970845",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/7926701909975931624"
-          ],
           "javaLevel": "21",
           "macros": {
             "kotlinc_home": {
@@ -933,13 +853,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0003-4000-8000-000000000003/8806036443185005266",
           "name": "mpsTestModules",
           "antBuildScript": "../../../../build/tests/mpsTestModules.xml",
-          "testBuild": true,
-          "dependencies": [
-            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
-          ],
           "javaLevel": "21",
           "macros": {
             "idea_home": {
@@ -1105,13 +1020,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0003-4000-8000-000000000003/8806036443185005938",
           "name": "mpsTestRefactoring",
           "antBuildScript": "../../../../build/tests/mpsTestRefactoring.xml",
-          "testBuild": true,
-          "dependencies": [
-            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
-          ],
           "javaLevel": "21",
           "macros": {
             "idea_home": {
@@ -1151,13 +1061,8 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0004-4000-8000-000000000004/7246064732104303799",
           "name": "mpsVcsPlatform",
           "antBuildScript": "../../../../build/mpsVcsPlatform.xml",
-          "dependencies": [
-            "r:9a5b6c7d-0004-4000-8000-000000000004/6503539749405386437",
-            "r:9a5b6c7d-0004-4000-8000-000000000004/7926701909975931624"
-          ],
           "javaLevel": "21",
           "macros": {
             "kotlinc_home": {
@@ -1214,7 +1119,6 @@
           ]
         },
         {
-          "nodeRef": "r:9a5b6c7d-0002-4000-8000-000000000002/867429721720070735",
           "name": "testjarpath",
           "antBuildScript": "../jetbrains.mps.build.sandbox/samples/testjarpath.xml",
           "buildInputs": [

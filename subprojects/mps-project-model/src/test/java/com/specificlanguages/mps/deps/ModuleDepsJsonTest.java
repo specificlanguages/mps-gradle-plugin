@@ -12,6 +12,7 @@ import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,12 +21,9 @@ class ModuleDepsJsonTest {
     @Test
     void roundTripsSolutionWithBuildProjectsInputsTestReportsAndUnknownConcepts() {
         BuildProjectDeps buildProject = new BuildProjectDeps(
-                new NodeReference("r:11111111-1111-1111-1111-111111111111", "42"),
                 "com.example.build",
                 "../../build.xml",
                 true,
-                true,
-                List.of(new NodeReference("r:22222222-2222-2222-2222-222222222222", "7")),
                 new BuildGeneratorOptionsDeps(true, 4, false, true, false),
                 "17",
                 Map.of("mps_home", new PathSpec.Relative("../mps"), "ext", new PathSpec.MacroRelative("root", "ext")),
@@ -73,6 +71,8 @@ class ModuleDepsJsonTest {
 
         assertEquals(file, parsed);
         assertEquals(json, ModuleDepsJson.write(parsed));
+        assertThat(json, not(containsString("\"nodeRef\"")));
+        assertThat(json, not(containsString("\"testBuild\"")));
         assertTrue(json.endsWith("\n"));
     }
 
@@ -80,12 +80,9 @@ class ModuleDepsJsonTest {
     void resolvesBuildInputsAndTestReportsWithMacrosAndExternallyTrackedMacros(@TempDir Path dir) {
         Path buildSolDir = dir.resolve("solutions/build");
         BuildProjectDeps bp = new BuildProjectDeps(
-                new NodeReference("r:1", "1"),
                 "my.tests",
                 "../../tests.xml",
-                true,
                 false,
-                List.of(),
                 null,
                 null,
                 Map.of("ext", new PathSpec.Relative("../../ext-default")),
@@ -239,11 +236,8 @@ class ModuleDepsJsonTest {
     @Test
     void resolvesBuildProjectMacrosAndDetectsCyclesAndMissingDefaults(@TempDir Path dir) {
         BuildProjectDeps bp = new BuildProjectDeps(
-                new NodeReference("r:1", "1"),
                 "proj",
                 "../build.xml",
-                false,
-                List.of(),
                 null,
                 null,
                 Map.of(
@@ -265,11 +259,8 @@ class ModuleDepsJsonTest {
         assertEquals(override.resolve("m1/m1.msd").normalize(), overridden.get(0).descriptor());
 
         BuildProjectDeps cyclic = new BuildProjectDeps(
-                new NodeReference("r:1", "1"),
                 "cyclic",
                 "build.xml",
-                false,
-                List.of(),
                 null,
                 null,
                 Map.of(
@@ -284,11 +275,8 @@ class ModuleDepsJsonTest {
         assertThrows(ModuleDepsFormatException.class, () -> cyclic.resolveListedModules(buildSolDir, Map.of()));
 
         BuildProjectDeps missing = new BuildProjectDeps(
-                new NodeReference("r:1", "1"),
                 "missing",
                 "build.xml",
-                false,
-                List.of(),
                 null,
                 null,
                 Map.of(),

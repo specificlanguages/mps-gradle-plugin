@@ -27,13 +27,8 @@
       ],
       "buildProjects": [
         {
-          "nodeRef": "r:1044fb59-f691-4b27-8b09-aa9b966feb0e/48805613928016572",
           "name": "com.specificlanguages.json",
           "antBuildScript": "../../build.xml",
-          "dependencies": [
-            "r:5bc7c361-633b-48bc-9e4e-dc36f6958a9f/6173423757117760126",
-            "r:874d959d-e3b4-4d04-b931-ca849af130dd/4301118715654192646"
-          ],
           "listedModules": [
             {
               "id": "84f0ad52-c7ca-45dd-99c5-9605c96bf808",

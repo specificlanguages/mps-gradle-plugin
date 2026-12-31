@@ -9,7 +9,6 @@ import com.specificlanguages.mps.deps.ModuleDeps
 import com.specificlanguages.mps.deps.ModuleDepsFile
 import com.specificlanguages.mps.deps.ModuleDepsJson
 import com.specificlanguages.mps.deps.ModuleId
-import com.specificlanguages.mps.deps.NodeReference
 import com.specificlanguages.mps.deps.PathSpec
 import com.specificlanguages.mps.deps.SolutionDeps
 import java.io.File
@@ -288,16 +287,12 @@ internal class MpsProjectBuilder(private val listsOnlyBuildSolution: Boolean = f
     }
 
     private fun buildSolutionDeps(buildSolution: Module): SolutionDeps {
-        val modelId = "r:${UUID.nameUUIDFromBytes(BUILD_SOLUTION.toByteArray())}"
         val buildProjects =
-            MpsBuildProject.entries.mapIndexed { idx, bp ->
+            MpsBuildProject.entries.map { bp ->
                 val tests = bp == MpsBuildProject.TESTS
                 BuildProjectDeps(
-                    NodeReference(modelId, "bp-$idx"),
                     bp.buildName,
                     "../../${bp.antBuildScript}",
-                    tests,
-                    emptyList(),
                     if (tests) BuildGeneratorOptionsDeps(true, TESTS_PARALLEL_THREADS, false, false, false) else null,
                     TESTS_JAVA_LEVEL.takeIf { tests },
                     emptyMap(),

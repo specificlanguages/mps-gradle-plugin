@@ -13,15 +13,12 @@ import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An MPS build project root extracted from a build solution's models, resolving listed module paths, build inputs, and
- * test report paths on demand.
+ * An MPS build project root extracted from a build solution's models for {@code mps.makeModulesSeparately()}, resolving
+ * listed module paths, build inputs, and test report paths on demand.
  *
- * @param reference node reference of the {@code BuildProject} root
  * @param name build project name
  * @param antBuildScript path to the generated Ant build script, relative to the build solution directory
- * @param testBuild whether the build project applies {@code jetbrains.mps.build.mps.tests}
  * @param useMakeTask whether {@code BuildMPSPlugin.useMakeTask} is enabled
- * @param dependencies node references of build projects this one depends on
  * @param generatorOptions generator options, or {@code null} when none are declared
  * @param javaLevel Java language level, or {@code null} when not set
  * @param macros build project macros with default paths (relative to the build solution directory, or macro-relative),
@@ -32,12 +29,9 @@ import org.jspecify.annotations.Nullable;
  * @param unknownConcepts qualified concept names encountered during extraction that were unrecognized and ignored
  */
 public record BuildProjectDeps(
-        NodeReference reference,
         String name,
         String antBuildScript,
-        boolean testBuild,
         boolean useMakeTask,
-        List<NodeReference> dependencies,
         @Nullable BuildGeneratorOptionsDeps generatorOptions,
         @Nullable String javaLevel,
         Map<String, PathSpec> macros,
@@ -47,7 +41,6 @@ public record BuildProjectDeps(
         List<String> unknownConcepts) {
     public BuildProjectDeps {
         antBuildScript = antBuildScript.replace('\\', '/');
-        dependencies = DepsCollections.sortedDistinct(dependencies);
         macros = Collections.unmodifiableMap(new TreeMap<>(macros));
         listedModules = listedModules.stream()
                 .distinct()
@@ -60,22 +53,16 @@ public record BuildProjectDeps(
 
     /** Convenience constructor for build projects without {@code useMakeTask}, extra build inputs, or test reports. */
     public BuildProjectDeps(
-            NodeReference reference,
             String name,
             String antBuildScript,
-            boolean testBuild,
-            List<NodeReference> dependencies,
             @Nullable BuildGeneratorOptionsDeps generatorOptions,
             @Nullable String javaLevel,
             Map<String, PathSpec> macros,
             List<ListedModuleDeps> listedModules) {
         this(
-                reference,
                 name,
                 antBuildScript,
-                testBuild,
                 false,
-                dependencies,
                 generatorOptions,
                 javaLevel,
                 macros,

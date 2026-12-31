@@ -298,16 +298,11 @@ public final class ModuleDepsJson {
 
     private static JsonObject writeBuildProject(BuildProjectDeps bp) {
         JsonObject obj = new JsonObject();
-        obj.add("nodeRef", bp.reference().format());
         obj.add("name", bp.name());
         obj.add("antBuildScript", bp.antBuildScript());
-        if (bp.testBuild()) {
-            obj.add("testBuild", true);
-        }
         if (bp.useMakeTask()) {
             obj.add("useMakeTask", true);
         }
-        addNonEmptyArray(obj, "dependencies", bp.dependencies(), ref -> Json.value(ref.format()));
         BuildGeneratorOptionsDeps opts = bp.generatorOptions();
         if (opts != null) {
             JsonObject optsObj = new JsonObject();
@@ -367,14 +362,9 @@ public final class ModuleDepsJson {
     }
 
     private static BuildProjectDeps readBuildProject(JsonObject obj, String ctx) {
-        NodeReference reference = NodeReference.parse(requiredString(obj, "nodeRef", ctx));
         String name = requiredString(obj, "name", ctx);
         String antBuildScript = requiredString(obj, "antBuildScript", ctx);
-        boolean testBuild = optionalBoolean(obj, "testBuild", ctx);
         boolean useMakeTask = optionalBoolean(obj, "useMakeTask", ctx);
-        List<NodeReference> dependencies = optionalStrings(obj, "dependencies", ctx).stream()
-                .map(NodeReference::parse)
-                .toList();
         BuildGeneratorOptionsDeps generatorOptions = optionalGeneratorOptions(obj, ctx);
         String javaLevel = optionalString(obj, "javaLevel", ctx);
         Map<String, PathSpec> macros = optionalMacros(obj, ctx);
@@ -383,12 +373,9 @@ public final class ModuleDepsJson {
         List<BuildTestReportDeps> testReports = optionalTestReports(obj, ctx);
         List<String> unknownConcepts = optionalStrings(obj, "unknownConcepts", ctx);
         return new BuildProjectDeps(
-                reference,
                 name,
                 antBuildScript,
-                testBuild,
                 useMakeTask,
-                dependencies,
                 generatorOptions,
                 javaLevel,
                 macros,
