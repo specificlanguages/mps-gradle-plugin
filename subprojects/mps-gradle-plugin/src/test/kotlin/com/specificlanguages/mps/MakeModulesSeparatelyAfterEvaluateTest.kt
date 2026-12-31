@@ -3,13 +3,11 @@ package com.specificlanguages.mps
 import com.specificlanguages.mps.internal.make.TestModules
 import com.specificlanguages.mps.scenario.BuildModelXml
 import java.io.File
-import org.gradle.testkit.runner.TaskOutcome
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.not
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -248,7 +246,7 @@ class MakeModulesSeparatelyAfterEvaluateTest {
     }
 
     @Test
-    fun `afterEvaluate makeModulesSeparately allows updateModuleDeps bootstrap when deps files are missing`(
+    fun `afterEvaluate makeModulesSeparately fails fast when deps files are missing unless disabled via property`(
         @TempDir rootDir: File
     ) {
         val projectDir = rootDir.canonicalFile
@@ -277,7 +275,10 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     mps.makeModulesSeparately()
                 }
 
-                dependencies { mpsMakeWorker(files()) }
+                dependencies {
+                    mpsMakeWorker(files())
+                    executeGenerators(files())
+                }
 
                 mps {
                     buildsFromBuildSolutions("solutions/build/build.msd")
@@ -287,18 +288,60 @@ class MakeModulesSeparatelyAfterEvaluateTest {
                     .trimIndent()
             )
 
-        val result = runner(projectDir, "updateModuleDeps", "--dry-run", *ISOLATED_PROJECTS_ARGS).build()
-        assertThat(result.output.lines(), hasItem(":updateModuleDeps SKIPPED"))
-
-        for (task in listOf("generateBuildScripts", "assemble", "test")) {
+        for (task in listOf("help", "generateBuildScripts", "assemble", "test")) {
             val failure = runner(projectDir, task, "--configuration-cache").buildAndFail()
-            assertEquals(TaskOutcome.FAILED, failure.task(":requireModuleDeps")?.outcome)
-            assertNull(failure.task(":setup"), "Expected :setup not to run for $task")
-            assertNull(failure.task(":resolveMpsLibraries"), "Expected :resolveMpsLibraries not to run for $task")
-            assertNull(failure.task(":generateBuildScripts"), "Expected :generateBuildScripts not to run for $task")
+            assertNull(failure.task(":setup"), "Expected configuration to fail before running tasks for $task")
             assertThat(failure.output, containsString("Missing module deps file(s)"))
-            assertThat(failure.output, containsString("updateModuleDeps"))
+            assertThat(failure.output, containsString("build.msd.deps.json"))
+            assertThat(failure.output, containsString("updateModuleDeps -Pmps.makeModulesSeparately=false"))
         }
+
+        for (explicitTrue in listOf("true", " TRUE ")) {
+            val failure = runner(projectDir, "help", "-Pmps.makeModulesSeparately=$explicitTrue").buildAndFail()
+            assertThat(failure.output, containsString("Missing module deps file(s)"))
+        }
+
+        val invalidProp = runner(projectDir, "help", "-Pmps.makeModulesSeparately=maybe").buildAndFail()
+        assertThat(invalidProp.output, containsString("mps.makeModulesSeparately"))
+        assertThat(invalidProp.output, containsString("maybe"))
+
+        val updateDryRun =
+            runner(
+                    projectDir,
+                    "updateModuleDeps",
+                    "-Pmps.makeModulesSeparately=false",
+                    "--dry-run",
+                    *ISOLATED_PROJECTS_ARGS,
+                )
+                .build()
+        assertThat(updateDryRun.output.lines(), hasItem(":updateModuleDeps SKIPPED"))
+
+        val updateDryRunCached =
+            runner(
+                    projectDir,
+                    "updateModuleDeps",
+                    "-Pmps.makeModulesSeparately=false",
+                    "--dry-run",
+                    *ISOLATED_PROJECTS_ARGS,
+                )
+                .build()
+        assertThat(updateDryRunCached.output, containsString("Reusing configuration cache."))
+        assertThat(updateDryRunCached.output.lines(), hasItem(":updateModuleDeps SKIPPED"))
+
+        val updateDryRunTrimmed =
+            runner(
+                    projectDir,
+                    "updateModuleDeps",
+                    "-Pmps.makeModulesSeparately= FALSE ",
+                    "--dry-run",
+                    *ISOLATED_PROJECTS_ARGS,
+                )
+                .build()
+        assertThat(updateDryRunTrimmed.output.lines(), hasItem(":updateModuleDeps SKIPPED"))
+
+        val antFallback =
+            runner(projectDir, "generate", "-Pmps.makeModulesSeparately=false", "--dry-run").build().output.lines()
+        assertThat(antFallback, hasItems(":generateBuildScripts SKIPPED", ":antGenerateMain SKIPPED"))
     }
 
     @Test

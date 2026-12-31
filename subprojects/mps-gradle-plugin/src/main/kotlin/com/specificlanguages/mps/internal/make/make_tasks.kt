@@ -36,17 +36,15 @@ private fun isModuleDescriptor(file: File): Boolean = file.extension in MODULE_D
 internal fun Project.configureMakeTasks(
     mps: DefaultMpsExtension,
     libraries: MpsLibraries,
-    missingDepsGuard: MissingDepsGuard,
 ): TaskProvider<out MakeBuildSolutions> {
     val workerConfiguration = registerWorkerConfiguration()
     val executeGeneratorsConfiguration = registerExecuteGeneratorsConfiguration()
 
     configureMpsWorkerTaskDefaults(mps)
-    configureMakeTaskDefaults(libraries, missingDepsGuard)
+    configureMakeTaskDefaults(libraries)
     configureExtractModuleDepsTaskDefaults(libraries)
 
-    val generateBuildScriptsTask =
-        registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration, missingDepsGuard)
+    val generateBuildScriptsTask = registerGenerateBuildScriptsTask(mps, libraries, executeGeneratorsConfiguration)
     registerModuleDepsTasks(mps, libraries, workerConfiguration)
     return generateBuildScriptsTask
 }
@@ -62,13 +60,11 @@ private fun Project.configureMpsWorkerTaskDefaults(mps: DefaultMpsExtension) {
     }
 }
 
-private fun Project.configureMakeTaskDefaults(libraries: MpsLibraries, missingDepsGuard: MissingDepsGuard) {
+private fun Project.configureMakeTaskDefaults(libraries: MpsLibraries) {
     tasks.withType(DefaultMakeTask::class.java).configureEach {
         mustRunAfterCleanTasks()
         // Each external library directory is an artifact root, which the make worker searches recursively for modules.
-        // Skip wiring it when .deps.json files are missing so resolveMpsLibraries does not run before
-        // requireModuleDeps.
-        artifactRoots.from(missingDepsGuard.onlyWhenDepsPresent(libraries.externalLibraryDirectories))
+        artifactRoots.from(libraries.externalLibraryDirectories)
         workerDirectory.convention(layout.buildDirectory.dir("tmp/mpsMakeWorker"))
         extraOutputPathsByModule.convention(emptyMap())
     }
@@ -105,14 +101,13 @@ private fun Project.registerGenerateBuildScriptsTask(
     mps: DefaultMpsExtension,
     libraries: MpsLibraries,
     executeGeneratorsConfiguration: NamedDomainObjectProvider<Configuration>,
-    missingDepsGuard: MissingDepsGuard,
 ): TaskProvider<out MakeBuildSolutions> {
     val generateBuildScriptsTask =
         tasks.register(GENERATE_BUILD_SCRIPTS_TASK_NAME, DefaultMakeBuildSolutions::class.java) {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts of all MPS builds by making their build solutions."
 
-            dependsOn(missingDepsGuard.orElse(libraries.setupTask))
+            dependsOn(libraries.setupTask)
             useExecuteGenerators.convention(true)
             generateBackendClasspath.from(executeGeneratorsConfiguration)
             buildSolutionDescriptorsByProject.putAll(
@@ -198,40 +193,36 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
 
     reconfigureGenerateBuildScriptsForMakeWorker(generateBuildScriptsTask, workerConfiguration)
 
+    val sources = SourceFileCollections(objects)
+    val externalViews = ExternalModuleViews(libraries)
+    val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
+    generateBuildScriptsTask.configure {
+        dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
+        configureBuildSolutionPlan(
+            plan.buildSolutionPlan,
+            libraries,
+            sources,
+            externalViews,
+            nonOptedInArtifacts,
+        )
+    }
+    configureMpsBuildAntTaskTracking(
+        mps,
+        plan.mpsBuildAntTaskPlans,
+        ignoredBuildConcepts,
+        mpsDistributionFiles,
+        sources,
+    )
     val makeTasksByBuild =
-        if (plan.missingDepsFiles.isNotEmpty()) {
-            emptyMap()
-        } else {
-            val sources = SourceFileCollections(objects)
-            val externalViews = ExternalModuleViews(libraries)
-            val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
-            generateBuildScriptsTask.configure {
-                dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
-                configureBuildSolutionPlan(
-                    plan.buildSolutionPlan,
-                    libraries,
-                    sources,
-                    externalViews,
-                    nonOptedInArtifacts,
-                )
-            }
-            configureMpsBuildAntTaskTracking(
-                mps,
-                plan.mpsBuildAntTaskPlans,
-                ignoredBuildConcepts,
-                mpsDistributionFiles,
-                sources,
-            )
-            registerModuleCycleMakeTasks(
-                plan.moduleCyclePlans,
-                generateBuildScriptsTask,
-                workerConfiguration,
-                mps.bundledDependencies,
-                sources,
-                externalViews,
-                nonOptedInArtifacts,
-            )
-        }
+        registerModuleCycleMakeTasks(
+            plan.moduleCyclePlans,
+            generateBuildScriptsTask,
+            workerConfiguration,
+            mps.bundledDependencies,
+            sources,
+            externalViews,
+            nonOptedInArtifacts,
+        )
 
     for (build in mps.builds) {
         build.generateStepTasks.set(makeTasksByBuild[build.name].orEmpty() + generateBuildScriptsTask)

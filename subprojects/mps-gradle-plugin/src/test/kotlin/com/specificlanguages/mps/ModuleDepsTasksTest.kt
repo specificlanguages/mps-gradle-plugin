@@ -13,6 +13,7 @@ import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -37,12 +38,11 @@ class ModuleDepsTasksTest {
         workDir.resolve("mps-json/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
         workDir.resolve("mps-to-json-exporter/build.gradle.kts").appendText("\nmps.makeModulesSeparately()\n")
 
-        // Before updateModuleDeps, generateBuildScripts, assemble, and test must all fail with an actionable message
-        // while Gradle configuration succeeds.
-        assertMissingDepsFailLifecycleTasks(rootDir)
+        // Before updateModuleDeps, normal runs fail fast at configuration time with an actionable hint.
+        assertMissingDepsFailConfiguration(rootDir)
 
-        // updateModuleDeps and checkModuleDeps run cleanly in the same Gradle invocation even while .deps.json files
-        // are missing at configuration time (exercises fresh disposable classloader per MpsEnvironment lifecycle).
+        // With -Pmps.makeModulesSeparately=false, updateModuleDeps and checkModuleDeps bootstrap cleanly (including
+        // with Configuration Cache and Isolated Projects).
         val updateAndCheckResult =
             runner(
                     rootDir,
@@ -50,12 +50,18 @@ class ModuleDepsTasksTest {
                     ":mps-json:checkModuleDeps",
                     ":mps-to-json-exporter:updateModuleDeps",
                     ":mps-to-json-exporter:checkModuleDeps",
+                    "-Pmps.makeModulesSeparately=false",
+                    *ISOLATED_PROJECTS_ARGS,
                 )
                 .build()
         assertEquals(TaskOutcome.SUCCESS, updateAndCheckResult.task(":mps-json:updateModuleDeps")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, updateAndCheckResult.task(":mps-json:checkModuleDeps")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, updateAndCheckResult.task(":mps-to-json-exporter:updateModuleDeps")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, updateAndCheckResult.task(":mps-to-json-exporter:checkModuleDeps")?.outcome)
+
+        // Once .deps.json files exist, normal runs without -Pmps.makeModulesSeparately=false succeed.
+        val normalCheck = runner(rootDir, ":mps-json:checkModuleDeps").build()
+        assertEquals(TaskOutcome.SUCCESS, normalCheck.task(":mps-json:checkModuleDeps")?.outcome)
 
         val jsonBuildDepsFile =
             workDir.resolve(
@@ -98,19 +104,24 @@ class ModuleDepsTasksTest {
         assertThat(checkDrift.output, containsString("updateModuleDeps"))
     }
 
-    private fun assertMissingDepsFailLifecycleTasks(rootDir: File) {
+    private fun assertMissingDepsFailConfiguration(rootDir: File) {
         for (task in listOf(":mps-json:generateBuildScripts", ":mps-json:assemble", ":mps-json:test")) {
             val failure = runner(rootDir, task).buildAndFail()
-            assertEquals(TaskOutcome.FAILED, failure.task(":mps-json:requireModuleDeps")?.outcome)
+            assertNull(failure.task(":mps-json:setup"), "Expected configuration to fail before running tasks for $task")
             assertThat(
                 "Expected $task to report missing deps",
                 failure.output,
                 containsString("Missing module deps file(s)"),
             )
             assertThat(
-                "Expected $task to suggest updateModuleDeps",
+                "Expected $task to name the missing build solution deps file",
                 failure.output,
-                containsString("updateModuleDeps"),
+                containsString("com.specificlanguages.json.build.msd.deps.json"),
+            )
+            assertThat(
+                "Expected $task to suggest updateModuleDeps -Pmps.makeModulesSeparately=false",
+                failure.output,
+                containsString("updateModuleDeps -Pmps.makeModulesSeparately=false"),
             )
         }
     }

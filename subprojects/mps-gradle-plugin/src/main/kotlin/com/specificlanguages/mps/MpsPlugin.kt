@@ -9,16 +9,13 @@ import com.specificlanguages.mps.internal.configureMbeddrIntegration
 import com.specificlanguages.mps.internal.configurePublication
 import com.specificlanguages.mps.internal.createBundledDependenciesContainer
 import com.specificlanguages.mps.internal.createMpsBuildsContainer
-import com.specificlanguages.mps.internal.make.MissingDepsGuard
-import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.configureMakeTasks
-import com.specificlanguages.mps.internal.make.gradleFileReader
-import com.specificlanguages.mps.internal.make.registerMissingDepsGuard
 import com.specificlanguages.mps.internal.mustRunAfterCleanTasks
 import com.specificlanguages.mps.internal.registerCleanMpsGeneratedTask
 import com.specificlanguages.mps.internal.registerMpsLibraries
 import com.specificlanguages.mps.internal.registerMpsParallelismService
 import com.specificlanguages.mpsplatformcache.MpsPlatformCachePlugin
+import java.util.concurrent.Callable
 import javax.inject.Inject
 import org.gradle.api.DomainObjectCollection
 import org.gradle.api.NamedDomainObjectProvider
@@ -54,7 +51,6 @@ constructor(
             val mpsConfiguration = registerMpsConfiguration(configurations)
             val mpsPlatformCache = MpsPlatformCachePlugin.getMpsPlatformCache(project)
             val parallelismService = registerMpsParallelismService(project)
-            val moduleDepsReader = ModuleDepsReader(gradleFileReader(providers, objects))
             val mpsBuilds = createMpsBuildsContainer(objects, tasks, parallelismService)
             val bundledDependencies = createBundledDependenciesContainer(objects, tasks, configurations)
             val externalLibraryDirectories = objects.fileCollection()
@@ -77,7 +73,6 @@ constructor(
                         libraries,
                         apiElements,
                         cleanMpsGeneratedExtraOutputs,
-                        moduleDepsReader,
                     )
                     .apply {
                         mpsHome.convention(layout.dir(mpsPlatformCache.getMpsRoot(mpsConfiguration)))
@@ -94,12 +89,11 @@ constructor(
                         )
                     } as DefaultMpsExtension
 
-            val missingDepsGuard = registerMissingDepsGuard(moduleDepsReader)
             configureTaskDefaults(tasks, providers, mps)
-            val generateBuildScriptsTask = configureMakeTasks(mps, libraries, missingDepsGuard)
+            val generateBuildScriptsTask = configureMakeTasks(mps, libraries)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)
             configureMbeddrIntegration(project, mps)
-            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask, missingDepsGuard)
+            configureLifecycleTasks(tasks, mpsBuilds, generateBuildScriptsTask)
         }
     }
 
@@ -115,21 +109,16 @@ constructor(
         tasks: TaskContainer,
         mpsBuilds: DomainObjectCollection<MpsBuild>,
         generateBuildScriptsTask: TaskProvider<out MakeBuildSolutions>,
-        missingDepsGuard: MissingDepsGuard,
     ) {
         tasks.register("generate") {
             group = LifecycleBasePlugin.BUILD_GROUP
             description = "Generates the Ant build scripts and generates and compiles the modules of all MPS builds."
 
-            dependsOn(
-                missingDepsGuard.orElse { listOf(generateBuildScriptsTask) + mpsBuilds.map(MpsBuild::generateTask) }
-            )
+            dependsOn(Callable { listOf(generateBuildScriptsTask) + mpsBuilds.map(MpsBuild::generateTask) })
         }
 
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) {
-            dependsOn(
-                missingDepsGuard.orElse { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) }
-            )
+            dependsOn(Callable { mpsBuilds.withType(MainBuild::class.java).map(MainBuild::assembleTask) })
         }
 
         val test =
@@ -137,11 +126,7 @@ constructor(
                 group = LifecycleBasePlugin.VERIFICATION_GROUP
                 description = "Runs 'check' tasks of all MPS test builds."
 
-                dependsOn(
-                    missingDepsGuard.orElse {
-                        mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask)
-                    }
-                )
+                dependsOn(Callable { mpsBuilds.withType(TestBuild::class.java).map(TestBuild::assembleAndCheckTask) })
             }
 
         tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn(test) }

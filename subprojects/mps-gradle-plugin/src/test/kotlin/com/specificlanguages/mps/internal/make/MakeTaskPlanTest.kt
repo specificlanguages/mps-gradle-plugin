@@ -335,10 +335,12 @@ class MakeTaskPlanTest {
 
     @Test
     fun `fails when the build solution doesn't exist`() {
-        val builds = listOf(ResolvedMpsBuild("main", dir.resolve("build/build.msd"), dir.resolve("main.xml")))
+        val missingDescriptor = dir.resolve("build/build.msd")
+        val builds = listOf(ResolvedMpsBuild("main", missingDescriptor, dir.resolve("main.xml")))
 
         val e = assertPlanningFails(builds)
-        assertThat(e.message, containsString("Module deps file for build solution of MPS build main not found"))
+        assertThat(e.message, containsString("Build solution descriptor of MPS build main does not exist"))
+        assertThat(e.message, containsString(missingDescriptor.path))
     }
 
     @Test
@@ -365,16 +367,27 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `records missing deps files without failing planning when descriptors exist on disk`() {
+    fun `fails fast listing all discoverable missing deps files`() {
         val a = modules.solution("a")
-        val buildSolution = modules.buildSolution(buildProjects = mapOf("main" to listOf(a)))
-        val missingDeps = ModuleDepsFile.depsFileFor(a.toPath()).toFile()
-        assertTrue(missingDeps.delete())
+        val build1 = modules.buildSolution("build1", buildProjects = mapOf("main1" to listOf(a)))
+        val build2 = modules.buildSolution("build2", buildProjects = mapOf("main2" to listOf(modules.solution("b"))))
+        val missingA = ModuleDepsFile.depsFileFor(a.toPath()).toFile()
+        val missingBuild2 = ModuleDepsFile.depsFileFor(build2.toPath()).toFile()
+        assertTrue(missingA.delete())
+        assertTrue(missingBuild2.delete())
 
-        val plan = planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
+        val e =
+            assertPlanningFails(
+                listOf(
+                    ResolvedMpsBuild("main1", build1, dir.resolve("main1.xml")),
+                    ResolvedMpsBuild("main2", build2, dir.resolve("main2.xml")),
+                )
+            )
 
-        assertEquals(emptyList<ModuleCycleMakeTaskPlan>(), plan.moduleCyclePlans)
-        assertEquals(listOf(missingDeps.absoluteFile.normalize()), plan.missingDepsFiles)
+        assertThat(e.message, containsString("Missing module deps file(s)"))
+        assertThat(e.message, containsString(missingA.absoluteFile.normalize().path))
+        assertThat(e.message, containsString(missingBuild2.absoluteFile.normalize().path))
+        assertThat(e.message, containsString("updateModuleDeps -Pmps.makeModulesSeparately=false"))
     }
 
     @Test

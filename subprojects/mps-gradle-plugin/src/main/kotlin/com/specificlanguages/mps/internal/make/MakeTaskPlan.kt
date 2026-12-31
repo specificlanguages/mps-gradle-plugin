@@ -23,12 +23,6 @@ internal class MakeTaskPlan(
     val moduleVariantPlans: List<ModuleVariantPlan>,
     /** Inputs, test report files, and unknown build concepts for `assemble<Name>` / `check<Name>` tasks. */
     val mpsBuildAntTaskPlans: Map<String, MpsBuildAntTaskPlan> = emptyMap(),
-    /**
-     * Checked-in `<descriptor>.deps.json` files missing for existing descriptors. Non-empty when a Gradle project opted
-     * into `makeModulesSeparately()` before running `updateModuleDeps`; configuration still succeeds so
-     * `updateModuleDeps` can run, while make tasks fail at execution time.
-     */
-    val missingDepsFiles: List<File> = emptyList(),
 ) {
     /** All resolved extra output directories of the Gradle project's make tasks, for cleaning. */
     val extraOutputDirectories: List<File>
@@ -52,43 +46,34 @@ internal fun planMakeTasks(
     pathVariables: Map<String, File>,
     read: FileReader = readFromDisk,
     extraOutputs: ExtraOutputRules = ExtraOutputRules.EMPTY,
-): MakeTaskPlan = planMakeTasks(builds, pathVariables, ModuleDepsReader(read), extraOutputs)
-
-/** Plans the make tasks of a Gradle project with the MPS builds [builds], reusing [moduleDepsReader]. */
-internal fun planMakeTasks(
-    builds: List<ResolvedMpsBuild>,
-    pathVariables: Map<String, File>,
-    moduleDepsReader: ModuleDepsReader,
-    extraOutputs: ExtraOutputRules = ExtraOutputRules.EMPTY,
 ): MakeTaskPlan {
+    val moduleDepsReader = ModuleDepsReader(read)
     val pathVariablePaths = pathVariables.mapValues { it.value.toPath() }
     val buildSolutions = moduleDepsReader.modules(builds.map { it.buildSolutionDescriptor })
     val listedModules = builds.flatMap {
         moduleDepsReader.buildProjectOrNull(it)?.listedModules(pathVariablePaths).orEmpty()
     }
-    val listedLoaded =
-        if (moduleDepsReader.missingDepsFiles.isEmpty()) {
-            moduleDepsReader.modules(listedModules.map { it.descriptor().toFile() })
-        } else {
-            emptyList()
-        }
+    val listedLoaded = moduleDepsReader.modules(listedModules.map { it.descriptor().toFile() })
+    val missingDeps = moduleDepsReader.missingDepsFiles
+    if (missingDeps.isNotEmpty()) {
+        throw GradleException(
+            "Missing module deps file(s):\n" +
+                missingDeps.joinToString("\n") { "  $it" } +
+                "\nRun './gradlew updateModuleDeps -Pmps.makeModulesSeparately=false' to generate them."
+        )
+    }
     val graph = ModuleGraph(buildSolutions + listedLoaded)
     val outputs = outputDirectories(graph, extraOutputs, pathVariablePaths)
     val buildSolutionPlan =
         planBuildSolutionMakeTask(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs)
-    val missingDeps = moduleDepsReader.missingDepsFiles
-    return if (missingDeps.isNotEmpty()) {
-        MakeTaskPlan(buildSolutionPlan, emptyList(), emptyList(), emptyMap(), missingDeps)
-    } else {
-        val modulePlans =
-            ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs).plan()
-        MakeTaskPlan(
-            buildSolutionPlan,
-            modulePlans.cyclePlans,
-            modulePlans.variantPlans,
-            modulePlans.mpsBuildAntTaskPlans,
-        )
-    }
+    val modulePlans =
+        ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs).plan()
+    return MakeTaskPlan(
+        buildSolutionPlan,
+        modulePlans.cyclePlans,
+        modulePlans.variantPlans,
+        modulePlans.mpsBuildAntTaskPlans,
+    )
 }
 
 private fun planBuildSolutionMakeTask(

@@ -4,7 +4,6 @@ import com.specificlanguages.mps.internal.DefaultCachingOptions
 import com.specificlanguages.mps.internal.DerivedBuildRegistry
 import com.specificlanguages.mps.internal.MpsLibraries
 import com.specificlanguages.mps.internal.enableMakingModulesSeparatelyInPublication
-import com.specificlanguages.mps.internal.make.ModuleDepsReader
 import com.specificlanguages.mps.internal.make.enableMakingModulesSeparatelyInMakeTasks
 import com.specificlanguages.mps.internal.make.gradleFileReader
 import com.specificlanguages.mps.internal.make.planMakeTasks
@@ -23,7 +22,10 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.services.BuildService
+
+private const val MAKE_MODULES_SEPARATELY_PROPERTY = "mps.makeModulesSeparately"
 
 /** Default implementation of [MpsExtension] backing the `mps` extension registered by [MpsPlugin]. */
 internal abstract class DefaultMpsExtension
@@ -37,7 +39,6 @@ constructor(
     private val libraries: MpsLibraries,
     @Suppress("UnstableApiUsage") private val apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     private val cleanMpsGeneratedExtraOutputs: ListProperty<File>,
-    private val moduleDepsReader: ModuleDepsReader,
 ) : MpsExtension {
     @get:Inject protected abstract val objects: ObjectFactory
 
@@ -88,6 +89,9 @@ constructor(
     override fun caching(action: Action<in CachingOptions>) = action.execute(caching)
 
     override fun makeModulesSeparately() {
+        if (!isMakeModulesSeparatelyEnabled(project.providers)) {
+            return
+        }
         if (makesModulesSeparately) {
             throw GradleException("mps.makeModulesSeparately() was already called.")
         }
@@ -97,11 +101,23 @@ constructor(
             planMakeTasks(
                 resolvedMpsBuilds(builds),
                 pathVariables.get(),
-                moduleDepsReader,
+                gradleFileReader(project.providers, project.objects),
                 cachingConfig.extraOutputRules,
             )
         project.enableMakingModulesSeparatelyInMakeTasks(plan, this, libraries, cachingConfig.ignoredBuildConcepts)
         cleanMpsGeneratedExtraOutputs.set(plan.extraOutputDirectories)
         project.enableMakingModulesSeparatelyInPublication(apiElements, plan, builds, libraries, bundledDependencies)
+    }
+}
+
+private fun isMakeModulesSeparatelyEnabled(providers: ProviderFactory): Boolean {
+    val raw = providers.gradleProperty(MAKE_MODULES_SEPARATELY_PROPERTY).orNull ?: return true
+    return when (raw.trim().lowercase()) {
+        "true" -> true
+        "false" -> false
+        else ->
+            throw GradleException(
+                "Gradle property '$MAKE_MODULES_SEPARATELY_PROPERTY' must be 'true' or 'false', was '$raw'."
+            )
     }
 }

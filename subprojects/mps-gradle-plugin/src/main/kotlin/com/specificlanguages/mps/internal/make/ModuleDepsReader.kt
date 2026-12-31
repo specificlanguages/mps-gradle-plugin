@@ -8,7 +8,7 @@ import org.gradle.api.GradleException
 
 /**
  * Reads checked-in `<descriptor>.deps.json` files through [read], caching each file once and recording any missing
- * `.deps.json` files so Gradle configuration can succeed when running `updateModuleDeps` on a fresh checkout.
+ * `.deps.json` files for existing descriptors so [planMakeTasks] can report them all in one failure.
  */
 internal class ModuleDepsReader(private val read: FileReader) {
     private val cache = mutableMapOf<File, List<LoadedModule>?>()
@@ -85,10 +85,13 @@ internal class ModuleDepsReader(private val read: FileReader) {
             when {
                 build.antBuildScript == null ->
                     "MPS build ${build.name} has no antBuildScript, which is needed to make its modules separately."
+                !build.buildSolutionDescriptor.isFile ->
+                    "Build solution descriptor of MPS build ${build.name} does not exist: " +
+                        "${build.buildSolutionDescriptor}"
                 buildSolution == null ->
                     "Module deps file for build solution of MPS build ${build.name} not found: " +
                         "${ModuleDepsFile.depsFileFor(build.buildSolutionDescriptor.toPath())}. " +
-                        "Run './gradlew updateModuleDeps' to generate it."
+                        "Run './gradlew updateModuleDeps -Pmps.makeModulesSeparately=false' to generate it."
                 else -> {
                     val found =
                         buildProjectsOf(build.buildSolutionDescriptor).joinToString {
