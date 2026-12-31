@@ -43,3 +43,33 @@ tasks.register("verify") {
     dependsOn(subprojects.map { it.tasks.named("build") })
     dependsOn(tasks.named("checkReleaseVersions"))
 }
+
+// Runs Qodana's Docker-based inspections non-interactively against the committed baseline. Not wired into `verify`:
+// it requires Docker and the `qodana` CLI and takes minutes to import and analyze the build, whereas `verify` is run
+// frequently during development and mirrors the Gradle-based CI checks.
+tasks.register<Exec>("qodana") {
+    group = "verification"
+    description = "Runs Qodana inspections non-interactively against the baseline (requires qodana CLI and Docker)."
+    val projectDir = layout.projectDirectory.asFile
+    val resultsDir = layout.buildDirectory.dir("reports/qodana").get().asFile
+    val reportDir = resultsDir.resolve("report")
+    workingDir = projectDir
+    commandLine(
+        "qodana",
+        "scan",
+        "--disable-update-checks",
+        "--project-dir",
+        projectDir.absolutePath,
+        "--results-dir",
+        resultsDir.absolutePath,
+        "--report-dir",
+        reportDir.absolutePath,
+        "--baseline",
+        "qodana.sarif.json",
+        "--print-problems",
+        "--fail-threshold",
+        "0",
+    )
+    // Set at execution time so the configuration cache does not snapshot the entire host environment.
+    doFirst { (this as Exec).environment("NONINTERACTIVE", "1") }
+}
