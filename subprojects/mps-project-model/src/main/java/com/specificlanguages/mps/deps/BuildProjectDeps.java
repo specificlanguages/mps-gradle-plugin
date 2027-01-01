@@ -126,7 +126,10 @@ public record BuildProjectDeps(
         return resolved;
     }
 
-    /** Resolves the individual JUnit XML report files produced by {@link #testReports}. */
+    /**
+     * Resolves the individual JUnit XML report files produced by {@link #testReports} in platform-independent lexical
+     * order.
+     */
     public List<Path> resolveTestReportFiles(Path buildSolutionDirectory, Map<String, Path> macroOverrides) {
         MacroResolver resolver = new MacroResolver(buildSolutionDirectory, macroOverrides, Set.of());
         List<Path> files = new ArrayList<>();
@@ -141,7 +144,7 @@ public record BuildProjectDeps(
                 files.add(dir.resolve("open-test-report.xml").normalize());
             }
         }
-        return DepsCollections.sortedDistinct(files);
+        return DepsCollections.sortedDistinctPaths(files);
     }
 
     private final class MacroResolver {
