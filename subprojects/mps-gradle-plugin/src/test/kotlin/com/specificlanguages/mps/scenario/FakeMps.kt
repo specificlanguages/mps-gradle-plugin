@@ -35,14 +35,21 @@ internal object FakeMps {
     val workerJar: File by lazy { workerJar(FakeMakeWorker::class.java) }
 
     val probeWorkerJar: File by lazy {
-        workerJar(ProbeMakeWorker::class.java, FakeMakeWorker::class.java, ConcurrencyProbe::class.java)
+        workerJar(
+            ProbeMakeWorker::class.java,
+            FakeMakeWorker::class.java,
+            ConcurrencyProbe::class.java,
+            ProbeRecords::class.java,
+        )
     }
 
     val moduleDepsProbeWorkerJar: File by lazy {
-        serviceJar(ModuleDepsWorker::class.java, ProbeModuleDepsWorker::class.java)
+        serviceJar(ModuleDepsWorker::class.java, ProbeModuleDepsWorker::class.java, ProbeRecords::class.java)
     }
 
-    val fakeExecuteGeneratorsJar: File by lazy { classesJar(de.itemis.mps.gradle.generate.MainKt::class.java) }
+    val fakeExecuteGeneratorsJar: File by lazy {
+        classesJar(de.itemis.mps.gradle.generate.MainKt::class.java, ProbeRecords::class.java)
+    }
 
     /** Packages a jar containing [classes] (including nested/anonymous classes). */
     fun classesJar(vararg classes: Class<*>): File {

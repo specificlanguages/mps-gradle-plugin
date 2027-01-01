@@ -1,7 +1,8 @@
 package de.itemis.mps.gradle.generate;
 
+import com.specificlanguages.mps.scenario.ProbeRecords;
+
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
@@ -23,15 +24,6 @@ public final class MainKt {
         if (probeDir == null) {
             throw new IllegalStateException("Missing --macro=probe.dir::<path> argument");
         }
-        Path recordsDir = Files.createDirectories(probeDir.resolve("records"));
-        Properties props = new Properties();
-        String testEnv = System.getenv("MPS_TEST_ENV");
-        if (testEnv != null) {
-            props.setProperty("env.MPS_TEST_ENV", testEnv);
-        }
-        props.setProperty("env.PATH_PRESENT", Boolean.toString(System.getenv("PATH") != null));
-        try (var out = Files.newOutputStream(recordsDir.resolve("execute-generators.properties"))) {
-            props.store(out, null);
-        }
+        ProbeRecords.write(probeDir, "execute-generators.properties", new Properties());
     }
 }
