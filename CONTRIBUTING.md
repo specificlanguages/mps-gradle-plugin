@@ -27,8 +27,9 @@ Pull requests are rebase-merged, so every commit lands on `main` as-is. Split ch
   title, e.g. `fix(jbr-toolchain): cache JBR reached through a marker` (enforced by CI, and locally via the `commit-msg`
   hook when installed with `prek install`; see [`.gitlint`](.gitlint) for allowed types and rules).
 - Fold each review fix into the commit it corrects: `git commit --fixup=<commit>`, then
-  `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>` (e.g. `origin/main`). After rewriting history, check that
-  every commit compiles (including tests, without running them): `git rebase -x "./gradlew testClasses" <base>`.
+  `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>` (e.g. `origin/main`). After rewriting commits that touch
+  code, check that every rewritten commit compiles (including tests, without running them):
+  `git rebase -x "./gradlew testClasses" <parent-of-first-rewritten-commit>` (skip for docs- or comment-only rewrites).
 
 ## Checks
 
