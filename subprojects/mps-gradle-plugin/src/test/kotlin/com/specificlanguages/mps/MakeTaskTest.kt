@@ -90,7 +90,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `registers no make tasks of modules if the project doesn't opt in`(@TempDir workDir: File) {
+    fun `registers no make tasks of modules if the Gradle project doesn't opt in`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
@@ -288,7 +288,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `opted-in build makes modules instead of running Ant generate and packages the same jars`(
+    fun `opted-in Gradle project makes modules instead of running Ant generate and packages the same jars`(
         @TempDir workDir: File
     ) {
         MpsJsonFixture.writeTo(workDir)
@@ -349,7 +349,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `declares the build scripts and the build solution models as outputs and inputs of generateBuildScripts`(
+    fun `declares the Ant build scripts and the build solution models as outputs and inputs of generateBuildScripts`(
         @TempDir tempDir: File
     ) {
         val workDir = tempDir.canonicalFile
@@ -413,7 +413,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `generateBuildScripts doesn't track its state if the project doesn't opt in`(@TempDir workDir: File) {
+    fun `generateBuildScripts doesn't track its state if the Gradle project doesn't opt in`(@TempDir workDir: File) {
         val project = mpsJsonProject(workDir)
         (project as ProjectInternal).evaluate()
 
@@ -423,7 +423,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `non-opted-in project exposes no per-module variants and marks artifactDirectories false`(
+    fun `non-opted-in Gradle project exposes no per-module variants and marks artifactDirectories false`(
         @TempDir workDir: File
     ) {
         val project = mpsJsonProject(workDir)
@@ -436,7 +436,7 @@ class MakeTaskTest {
     }
 
     @Test
-    fun `opted-in project exposes per-module variants for published main builds and marks artifactDirectories true`(
+    fun `opted-in Gradle project exposes per-module variants for published main builds and marks artifactDirectories true`(
         @TempDir tempDir: File
     ) {
         val workDir = tempDir.canonicalFile
@@ -723,8 +723,8 @@ private fun transitiveDependencyNames(project: Project, taskName: String): Set<S
 internal fun mps(project: Project) = project.extensions.getByType(MpsExtension::class.java)
 
 /**
- * A project in [workDir], which holds an MPS project, with the plugin applied and no MPS builds. The project is
- * configured by the test; evaluating it must not run a build script that came with the MPS project.
+ * A Gradle project in [workDir], which holds an MPS project, with the plugin applied and no MPS builds. The Gradle
+ * project is configured by the test; evaluating it must not run a Gradle build script that came with the MPS project.
  */
 internal fun pluginProject(workDir: File): Project {
     workDir.resolve("build.gradle.kts").delete()
