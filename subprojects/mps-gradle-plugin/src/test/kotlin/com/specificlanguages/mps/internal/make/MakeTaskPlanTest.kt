@@ -33,9 +33,9 @@ class MakeTaskPlanTest {
         return planMakeTasks(modules.builds(buildSolution, "main"), emptyMap())
     }
 
-    private fun MakeTaskPlan.task(name: String) = moduleCyclePlans.single { it.gradleTaskName == name }
+    private fun MakeTaskPlan.task(name: String) = moduleCycles.single { it.gradleTaskName == name }
 
-    private fun MakeTaskPlan.taskNames() = moduleCyclePlans.map { it.gradleTaskName }
+    private fun MakeTaskPlan.taskNames() = moduleCycles.map { it.gradleTaskName }
 
     private fun List<File>.names() = map { it.nameWithoutExtension }
 
@@ -65,7 +65,7 @@ class MakeTaskPlanTest {
         assertEquals(listOf("make_l", "make_a", "make_t"), plan.taskNames())
         assertEquals(
             listOf("build.xml", "tests.xml"),
-            plan.buildSolutionPlan.files.antBuildScripts.map { it.relativeTo(projectDir).path }.sorted(),
+            plan.buildSolutions.files.antBuildScripts.map { it.relativeTo(projectDir).path }.sorted(),
         )
         assertEquals(emptyMap<File, Int>(), reads.filterValues { it > 1 })
     }
@@ -90,7 +90,7 @@ class MakeTaskPlanTest {
 
         assertEquals(
             listOf("a", "build", "exported", "kit"),
-            plan.buildSolutionPlan.files.modulesToLoad.names().sorted(),
+            plan.buildSolutions.files.modulesToLoad.names().sorted(),
         )
     }
 
@@ -226,7 +226,7 @@ class MakeTaskPlanTest {
         assertFalse(plan.task("make_lang").runsAfterBuildSolutionMakeTask)
         assertTrue(plan.task("make_user").runsAfterBuildSolutionMakeTask)
 
-        val files = plan.buildSolutionPlan.files
+        val files = plan.buildSolutions.files
         assertEquals(listOf("build", "lang"), files.modulesToLoad.names())
         assertEquals(listOf(ModuleId("lang")), files.dependencySources.map { it.moduleId })
         assertEquals(emptyList<File>(), files.dependencyOutputs)
@@ -245,7 +245,7 @@ class MakeTaskPlanTest {
             )
         val builds = modules.builds(buildSolution, "main", "tests")
 
-        val exports = planMakeTasks(builds, emptyMap()).buildSolutionPlan.exports(listOf(buildSolution))
+        val exports = planMakeTasks(builds, emptyMap()).buildSolutions.exports(listOf(buildSolution))
 
         assertEquals(
             listOf("build/build.msd", "a/a.msd", "build/models", "a/models"),
@@ -259,7 +259,7 @@ class MakeTaskPlanTest {
 
         assertEquals(
             emptyList<File>(),
-            planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()).buildSolutionPlan.exports(emptyList()),
+            planMakeTasks(modules.builds(buildSolution, "main"), emptyMap()).buildSolutions.exports(emptyList()),
         )
     }
 
@@ -470,7 +470,7 @@ class MakeTaskPlanTest {
     }
 
     @Test
-    fun `build solution plan lists sorted external module IDs from generation closure`() {
+    fun `build solutions list sorted external module IDs from generation closure`() {
         val a = modules.solution("a")
         val buildSolution =
             modules.buildSolution(
@@ -482,12 +482,12 @@ class MakeTaskPlanTest {
 
         assertEquals(
             listOf(ModuleId("ext-a"), ModuleId("ext-b"), ModuleId("ext-build-lang")),
-            plan.buildSolutionPlan.externalModuleIds,
+            plan.buildSolutions.externalModuleIds,
         )
     }
 
     @Test
-    fun `module variant plans cover only published main builds, with export closures and helper builds`() {
+    fun `module variants cover only published main builds, with export closures and helper builds`() {
         val helper = modules.solution("helper", dependencies = listOf("ext-helper"))
         val lib = modules.solution("lib", dependencies = listOf("helper", "ext-lib"))
         val extOnly = modules.solution("ext-only", compile = "ext")
@@ -511,7 +511,7 @@ class MakeTaskPlanTest {
             )
 
         val plan = planMakeTasks(builds, emptyMap())
-        val variantsById = plan.moduleVariantPlans.associateBy { it.moduleId }
+        val variantsById = plan.moduleVariants.associateBy { it.moduleId }
 
         assertEquals(
             setOf(
@@ -561,7 +561,7 @@ class MakeTaskPlanTest {
                 dependencies = listOf("helper"),
             )
         val plan = planMakeTasks(modules.builds(selfListingBuild, "main"), emptyMap())
-        val variant = plan.moduleVariantPlans.single { it.moduleId == ModuleId("build") }
+        val variant = plan.moduleVariants.single { it.moduleId == ModuleId("build") }
 
         assertTrue(variant.includesBuildSolutions)
         assertEquals(listOf("make_helper"), variant.makeTaskNames)

@@ -5,10 +5,10 @@ import com.specificlanguages.mps.MainBuild
 import com.specificlanguages.mps.MpsAttributes
 import com.specificlanguages.mps.MpsBuild
 import com.specificlanguages.mps.deps.ModuleId
-import com.specificlanguages.mps.internal.make.BuildSolutionMakeTaskPlan
+import com.specificlanguages.mps.internal.make.BuildSolutions
 import com.specificlanguages.mps.internal.make.GENERATE_BUILD_SCRIPTS_TASK_NAME
 import com.specificlanguages.mps.internal.make.MakeTaskPlan
-import com.specificlanguages.mps.internal.make.ModuleVariantPlan
+import com.specificlanguages.mps.internal.make.ModuleVariant
 import java.io.File
 import java.util.Date
 import java.util.HexFormat
@@ -82,8 +82,8 @@ internal fun Project.enableMakingModulesSeparatelyInPublication(
 ) {
     markVariantMakesModulesSeparately(apiElements, ARTIFACT_DIRECTORIES_VARIANT, true)
     markVariantMakesModulesSeparately(apiElements, BUILD_SOLUTIONS_VARIANT, true)
-    populateBuildSolutionsVariant(apiElements, mpsBuilds, plan.buildSolutionPlan, bundledDependencies)
-    addModuleOutputsVariants(apiElements, plan.moduleVariantPlans, libraries, bundledDependencies)
+    populateBuildSolutionsVariant(apiElements, mpsBuilds, plan.buildSolutions, bundledDependencies)
+    addModuleOutputsVariants(apiElements, plan.moduleVariants, libraries, bundledDependencies)
 }
 
 private fun Project.registerZipTask(mpsBuilds: DomainObjectCollection<MpsBuild>): TaskProvider<Zip> =
@@ -173,9 +173,9 @@ private fun registerBuildSolutionsVariant(apiElements: NamedDomainObjectProvider
 /**
  * Populates the `buildSolutions` secondary variant of [apiElements] with the sources of the build solutions of
  * published main builds and of the modules of the Gradle project that loading them needs, for other Gradle projects
- * that depend on this one and load these modules as source modules. The files are the exports of [buildSolutionPlan]
- * for the published main builds among [mpsBuilds]. The artifacts are built by the tasks that resolve
- * [bundledDependencies], because the MPS build projects in the build solutions refer to their files.
+ * that depend on this one and load these modules as source modules. The files are the exports of [buildSolutions] for
+ * the published main builds among [mpsBuilds]. The artifacts are built by the tasks that resolve [bundledDependencies],
+ * because the MPS build projects in the build solutions refer to their files.
  *
  * Known to be incomplete: loading a module as a source module also needs the languages that its models use, with their
  * compiled classes and runtimes, as in the design-time closure of the MPS build language
@@ -187,13 +187,13 @@ private fun registerBuildSolutionsVariant(apiElements: NamedDomainObjectProvider
 private fun populateBuildSolutionsVariant(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
     mpsBuilds: Collection<MpsBuild>,
-    buildSolutionPlan: BuildSolutionMakeTaskPlan,
+    buildSolutions: BuildSolutions,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) {
     apiElements.configure {
         outgoing.variants.named(BUILD_SOLUTIONS_VARIANT) {
             val resolveDependencies = TaskDependency { bundledDependencies.map { it.resolveTask.get() }.toSet() }
-            for (file in buildSolutionPlan.exports(publishedBuildSolutionDescriptors(mpsBuilds))) {
+            for (file in buildSolutions.exports(publishedBuildSolutionDescriptors(mpsBuilds))) {
                 artifacts.add(FilePublishArtifact(file, BUILD_SOLUTION_ARTIFACT_TYPE, resolveDependencies))
             }
         }
@@ -205,20 +205,20 @@ private fun publishedBuildSolutionDescriptors(mpsBuilds: Collection<MpsBuild>): 
     mpsBuilds.filter { it is MainBuild && it.published.get() }.map { it.buildSolutionDescriptor.get().asFile }
 
 /**
- * Adds one secondary variant to [apiElements] per module in [variantPlans]. Each variant exposes the descriptors,
+ * Adds one secondary variant to [apiElements] per module in [moduleVariants]. Each variant exposes the descriptors,
  * sources and make outputs of the module and its export closure, and forwards matching outputs from upstream Gradle
  * project dependencies for transitive 3+ Gradle project chains.
  */
 @Suppress("UnstableApiUsage")
 private fun Project.addModuleOutputsVariants(
     apiElements: NamedDomainObjectProvider<ConsumableConfiguration>,
-    variantPlans: List<ModuleVariantPlan>,
+    moduleVariants: List<ModuleVariant>,
     libraries: MpsLibraries,
     bundledDependencies: DomainObjectCollection<BundledDependency>,
 ) {
     val forwardedCache = ConcurrentHashMap<ModuleId, Lazy<Pair<Set<File>, FileCollection>>>()
     apiElements.configure {
-        for (variant in variantPlans) {
+        for (variant in moduleVariants) {
             outgoing.variants.create(moduleVariantName(variant.moduleId)) {
                 description.set(
                     "Outputs and sources of MPS module ${variant.moduleName} (${variant.moduleId.value()})."
@@ -249,7 +249,7 @@ private fun Project.addModuleOutputsVariants(
 }
 
 private fun forwardedModuleArtifacts(
-    variant: ModuleVariantPlan,
+    variant: ModuleVariant,
     libraries: MpsLibraries,
     objects: ObjectFactory,
     forwardedCache: ConcurrentHashMap<ModuleId, Lazy<Pair<Set<File>, FileCollection>>>,

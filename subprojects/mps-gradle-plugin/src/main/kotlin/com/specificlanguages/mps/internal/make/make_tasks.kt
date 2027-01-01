@@ -198,8 +198,8 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     val nonOptedInArtifacts = libraries.nonOptedInGradleProjectDependencyArtifactsDirectories
     generateBuildScriptsTask.configure {
         dependencySources.from(libraries.optedInGradleProjectDependencyBuildSolutions)
-        configureBuildSolutionPlan(
-            plan.buildSolutionPlan,
+        configureBuildSolutions(
+            plan.buildSolutions,
             libraries,
             sources,
             externalViews,
@@ -208,14 +208,14 @@ internal fun Project.enableMakingModulesSeparatelyInMakeTasks(
     }
     configureMpsBuildAntTaskTracking(
         mps,
-        plan.mpsBuildAntTaskPlans,
+        plan.mpsBuildAntTracking,
         ignoredBuildConcepts,
         mpsDistributionFiles,
         sources,
     )
     val makeTasksByBuild =
         registerModuleCycleMakeTasks(
-            plan.moduleCyclePlans,
+            plan.moduleCycles,
             generateBuildScriptsTask,
             workerConfiguration,
             mps.bundledDependencies,
@@ -263,15 +263,15 @@ private fun Project.mpsDistribution(mpsHome: DirectoryProperty): FileCollection 
     )
 }
 
-private fun DefaultMakeBuildSolutions.configureBuildSolutionPlan(
-    buildSolutionPlan: BuildSolutionMakeTaskPlan,
+private fun DefaultMakeBuildSolutions.configureBuildSolutions(
+    buildSolutions: BuildSolutions,
     libraries: MpsLibraries,
     sources: SourceFileCollections,
     externalViews: ExternalModuleViews,
     nonOptedInArtifacts: Provider<FileCollection>,
 ) {
-    val buildSolutionFiles = buildSolutionPlan.files
-    moduleIds.set(buildSolutionPlan.moduleIds.map { it.value() })
+    val buildSolutionFiles = buildSolutions.files
+    moduleIds.set(buildSolutions.moduleIds.map { it.value() })
     if (buildSolutionFiles.modulesToLoad.isNotEmpty()) {
         modulesToLoad.from(buildSolutionFiles.modulesToLoad)
         modulesToLoad.from(
@@ -281,13 +281,13 @@ private fun DefaultMakeBuildSolutions.configureBuildSolutionPlan(
     outputDirectories.from(buildSolutionFiles.outputDirectories)
     listedModuleDescriptors.from(buildSolutionFiles.listedModuleDescriptors)
     antBuildScripts.from(buildSolutionFiles.antBuildScripts)
-    extraOutputPathsByModule.set(buildSolutionPlan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
+    extraOutputPathsByModule.set(buildSolutions.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
     declareInputs(buildSolutionFiles, sources)
-    wireExternalModules(buildSolutionPlan.externalModuleIds, externalViews, nonOptedInArtifacts)
+    wireExternalModules(buildSolutions.externalModuleIds, externalViews, nonOptedInArtifacts)
 }
 
 private fun Project.registerModuleCycleMakeTasks(
-    cyclePlans: List<ModuleCycleMakeTaskPlan>,
+    moduleCycles: List<ModuleCycle>,
     generateBuildScriptsTask: TaskProvider<out MakeBuildSolutions>,
     workerConfiguration: NamedDomainObjectProvider<Configuration>,
     bundledDependencies: Collection<BundledDependency>,
@@ -295,25 +295,25 @@ private fun Project.registerModuleCycleMakeTasks(
     externalViews: ExternalModuleViews,
     nonOptedInArtifacts: Provider<FileCollection>,
 ): Map<String, List<TaskProvider<out MakeModuleCycle>>> {
-    val registered = cyclePlans.map { cyclePlan ->
-        cyclePlan to
-            tasks.register(cyclePlan.gradleTaskName, DefaultMakeModuleCycle::class.java) {
+    val registered = moduleCycles.map { cycle ->
+        cycle to
+            tasks.register(cycle.gradleTaskName, DefaultMakeModuleCycle::class.java) {
                 group = MODULE_CYCLE_MAKE_TASK_GROUP
-                description = "Generates and compiles ${cyclePlan.moduleNames.joinToString()}."
+                description = "Generates and compiles ${cycle.moduleNames.joinToString()}."
 
                 workerClasspath.from(workerCodeLocation(), workerConfiguration)
-                moduleIds.set(cyclePlan.moduleIds.map { it.value() })
-                extraOutputPathsByModule.set(cyclePlan.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
-                modulesToLoad.from(cyclePlan.files.modulesToLoad)
-                outputDirectories.from(cyclePlan.files.outputDirectories)
-                declareInputs(cyclePlan.files, sources)
-                wireExternalModules(cyclePlan.externalModuleIds, externalViews, nonOptedInArtifacts)
-                generatorOptions.set(cyclePlan.generatorOptions)
-                javaLevel.set(cyclePlan.javaLevel)
+                moduleIds.set(cycle.moduleIds.map { it.value() })
+                extraOutputPathsByModule.set(cycle.extraOutputPathsByModule.mapKeys { (id, _) -> id.value() })
+                modulesToLoad.from(cycle.files.modulesToLoad)
+                outputDirectories.from(cycle.files.outputDirectories)
+                declareInputs(cycle.files, sources)
+                wireExternalModules(cycle.externalModuleIds, externalViews, nonOptedInArtifacts)
+                generatorOptions.set(cycle.generatorOptions)
+                javaLevel.set(cycle.javaLevel)
 
-                dependsOn(cyclePlan.predecessors)
-                if (cyclePlan.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
-                dependsOn(Callable { cyclePlan.bundledDependencyTasks(bundledDependencies) })
+                dependsOn(cycle.predecessors)
+                if (cycle.runsAfterBuildSolutionMakeTask) dependsOn(generateBuildScriptsTask)
+                dependsOn(Callable { cycle.bundledDependencyTasks(bundledDependencies) })
             }
     }
     return registered.groupBy({ it.first.mpsBuildName }, { it.second })

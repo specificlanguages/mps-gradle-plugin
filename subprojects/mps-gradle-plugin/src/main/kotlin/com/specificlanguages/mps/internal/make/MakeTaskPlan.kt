@@ -16,25 +16,23 @@ import org.gradle.api.GradleException
  */
 internal class MakeTaskPlan(
     /** The build solution make task, `generateBuildScripts`. */
-    val buildSolutionPlan: BuildSolutionMakeTaskPlan,
+    val buildSolutions: BuildSolutions,
     /** The module cycle make tasks, dependencies first. */
-    val moduleCyclePlans: List<ModuleCycleMakeTaskPlan>,
+    val moduleCycles: List<ModuleCycle>,
     /** The published module variants of published main builds, with their export closures and building tasks. */
-    val moduleVariantPlans: List<ModuleVariantPlan>,
+    val moduleVariants: List<ModuleVariant>,
     /** Inputs, test report files, and unknown build concepts for `assemble<Name>` / `check<Name>` tasks. */
-    val mpsBuildAntTaskPlans: Map<String, MpsBuildAntTaskPlan> = emptyMap(),
+    val mpsBuildAntTracking: Map<String, MpsBuildAntTracking> = emptyMap(),
 ) {
     /** All resolved extra output directories of the Gradle project's make tasks, for cleaning. */
     val extraOutputDirectories: List<File>
-        get() =
-            (buildSolutionPlan.extraOutputDirectories + moduleCyclePlans.flatMap { it.extraOutputDirectories })
-                .distinct()
+        get() = (buildSolutions.extraOutputDirectories + moduleCycles.flatMap { it.extraOutputDirectories }).distinct()
 }
 
-private class ModulePlans(
-    val cyclePlans: List<ModuleCycleMakeTaskPlan>,
-    val variantPlans: List<ModuleVariantPlan>,
-    val mpsBuildAntTaskPlans: Map<String, MpsBuildAntTaskPlan>,
+private class PlannedModules(
+    val moduleCycles: List<ModuleCycle>,
+    val moduleVariants: List<ModuleVariant>,
+    val mpsBuildAntTracking: Map<String, MpsBuildAntTracking>,
 )
 
 /**
@@ -64,15 +62,15 @@ internal fun planMakeTasks(
     }
     val graph = ModuleGraph(buildSolutions + listedLoaded)
     val outputs = outputDirectories(graph, extraOutputs, pathVariablePaths)
-    val buildSolutionPlan =
+    val plannedBuildSolutions =
         planBuildSolutionMakeTask(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs)
-    val modulePlans =
+    val plannedModules =
         ModuleCyclePlanner(builds, buildSolutions, graph, moduleDepsReader, pathVariablePaths, outputs).plan()
     return MakeTaskPlan(
-        buildSolutionPlan,
-        modulePlans.cyclePlans,
-        modulePlans.variantPlans,
-        modulePlans.mpsBuildAntTaskPlans,
+        plannedBuildSolutions,
+        plannedModules.moduleCycles,
+        plannedModules.moduleVariants,
+        plannedModules.mpsBuildAntTracking,
     )
 }
 
@@ -83,7 +81,7 @@ private fun planBuildSolutionMakeTask(
     moduleDepsReader: ModuleDepsReader,
     pathVariables: Map<String, Path>,
     outputs: OutputDirectories,
-): BuildSolutionMakeTaskPlan {
+): BuildSolutions {
     val descriptors = builds.map { it.buildSolutionDescriptor }.distinct()
     val buildProjects =
         builds
@@ -107,7 +105,7 @@ private fun planBuildSolutionMakeTask(
                 antBuildScripts = buildProjects.map { it.antBuildScript.toFile() }.distinct(),
             )
         }
-    return BuildSolutionMakeTaskPlan(
+    return BuildSolutions(
         files,
         buildSolutions.map { it.id },
         closure.external.sortedBy { it.value() },
@@ -119,8 +117,8 @@ private fun planBuildSolutionMakeTask(
 }
 
 private class PlannedModuleCycles(
-    val cyclePlans: List<ModuleCycleMakeTaskPlan>,
-    val taskByModule: Map<ModuleId, ModuleCycleMakeTaskPlan>,
+    val moduleCycles: List<ModuleCycle>,
+    val cycleByModule: Map<ModuleId, ModuleCycle>,
 )
 
 private class ModuleCyclePlanner(
@@ -131,7 +129,7 @@ private class ModuleCyclePlanner(
     private val pathVariables: Map<String, Path>,
     private val outputs: OutputDirectories,
 ) {
-    fun plan(): ModulePlans {
+    fun plan(): PlannedModules {
         val buildProjects = builds.sortedBy { it.name }.associate { it.name to moduleDepsReader.buildProject(it) }
         val buildOf = mpsBuildsOfListedModules(buildProjects, graph, pathVariables)
         val buildSolutionIds = buildSolutions.map { it.id }.toSet()
@@ -142,9 +140,9 @@ private class ModuleCyclePlanner(
         checkOutputsDontOverlap(outputsWritten)
 
         val plannedCycles = planModuleCycles(buildProjects, buildOf, madeIds, buildSolutionIds)
-        val variantPlans = planModuleVariants(buildOf, madeIds, buildSolutionIds, plannedCycles.taskByModule)
-        val mpsBuildAntTaskPlans = planMpsBuildAntTasks(buildProjects, buildOf)
-        return ModulePlans(plannedCycles.cyclePlans, variantPlans, mpsBuildAntTaskPlans)
+        val moduleVariants = planModuleVariants(buildOf, madeIds, buildSolutionIds, plannedCycles.cycleByModule)
+        val mpsBuildAntTracking = planMpsBuildAntTracking(buildProjects, buildOf)
+        return PlannedModules(plannedCycles.moduleCycles, moduleVariants, mpsBuildAntTracking)
     }
 
     private fun planModuleCycles(
@@ -154,8 +152,8 @@ private class ModuleCyclePlanner(
         buildSolutionIds: Set<ModuleId>,
     ): PlannedModuleCycles {
         val makeOrder = MakeOrder(graph)
-        val taskByModule = mutableMapOf<ModuleId, ModuleCycleMakeTaskPlan>()
-        val cyclePlans = mutableListOf<ModuleCycleMakeTaskPlan>()
+        val cycleByModule = mutableMapOf<ModuleId, ModuleCycle>()
+        val cycles = mutableListOf<ModuleCycle>()
         for (component in makeOrder.stronglyConnectedComponents()) {
             val targets = component.filter(madeIds::contains).map { graph.module(it)!! }.sortedBy { it.name }
             if (targets.isEmpty()) continue
@@ -167,12 +165,12 @@ private class ModuleCyclePlanner(
                 loaded
                     .filter { it.id in madeIds }
                     .map {
-                        checkNotNull(taskByModule[it.id]) { "${it.name} is made after the modules that need it." }
+                        checkNotNull(cycleByModule[it.id]) { "${it.name} is made after the modules that need it." }
                     }
                     .distinct()
             val buildProject = buildProjects.getValue(buildName)
-            val plan =
-                ModuleCycleMakeTaskPlan(
+            val cycle =
+                ModuleCycle(
                     gradleTaskName = "make_${targets[0].name}" + if (targets.size > 1) "_cycle" else "",
                     mpsBuildName = buildName,
                     moduleNames = targets.map { it.name },
@@ -187,10 +185,10 @@ private class ModuleCyclePlanner(
                     extraOutputDirectories = outputs.extraOutputDirectoriesOf(targets),
                     bundledDependencyMatcher = BundledDependencyMatcher(targets + loaded),
                 )
-            cyclePlans.add(plan)
-            targets.forEach { taskByModule[it.id] = plan }
+            cycles.add(cycle)
+            targets.forEach { cycleByModule[it.id] = cycle }
         }
-        return PlannedModuleCycles(cyclePlans, taskByModule)
+        return PlannedModuleCycles(cycles, cycleByModule)
     }
 
     private fun singleBuildNameOf(targets: List<LoadedModule>, buildOf: Map<ModuleId, String>): String {
@@ -204,10 +202,10 @@ private class ModuleCyclePlanner(
         return buildNames.single()
     }
 
-    private fun planMpsBuildAntTasks(
+    private fun planMpsBuildAntTracking(
         buildProjects: Map<String, LoadedBuildProject>,
         buildOf: Map<ModuleId, String>,
-    ): Map<String, MpsBuildAntTaskPlan> {
+    ): Map<String, MpsBuildAntTracking> {
         val modulesByBuild = linkedMapOf<String, MutableList<LoadedModule>>()
         for ((moduleId, buildName) in buildOf) {
             modulesByBuild.getOrPut(buildName) { mutableListOf() }.add(graph.module(moduleId)!!)
@@ -216,7 +214,7 @@ private class ModuleCyclePlanner(
             val modules = modulesByBuild[buildName].orEmpty()
             val moduleSources = modules.map { sourcesOf(it, pathVariables) }
             val buildInputs = buildProject.buildInputs(pathVariables, MPS_HOME_BUILD_PROJECT_MACROS)
-            MpsBuildAntTaskPlan(
+            MpsBuildAntTracking(
                 moduleDescriptors = modules.map { it.file.toFile() }.distinct(),
                 moduleSources = moduleSources,
                 moduleOutputs = outputs.assembleInputsOf(modules, includeClasses = buildProject.useMakeTask),
@@ -243,8 +241,8 @@ private class ModuleCyclePlanner(
         buildOf: Map<ModuleId, String>,
         madeIds: Set<ModuleId>,
         buildSolutionIds: Set<ModuleId>,
-        taskByModule: Map<ModuleId, ModuleCycleMakeTaskPlan>,
-    ): List<ModuleVariantPlan> {
+        cycleByModule: Map<ModuleId, ModuleCycle>,
+    ): List<ModuleVariant> {
         val publishedBuilds = builds.filter { it.published }.map { it.name }.toSet()
         return buildOf.entries
             .filter { (_, buildName) -> buildName in publishedBuilds }
@@ -255,7 +253,7 @@ private class ModuleCyclePlanner(
                 val descriptors = closure.files
                 val sources = closedModules.flatMap { sourcesOf(it, pathVariables).locations }.distinct()
                 val exportedOutputs = outputs.of(closedModules.filter { it.id in madeIds || it.id in buildSolutionIds })
-                ModuleVariantPlan(
+                ModuleVariant(
                     moduleId = moduleId,
                     moduleName = module.name,
                     files = buildList {
@@ -264,7 +262,7 @@ private class ModuleCyclePlanner(
                             addAll(exportedOutputs)
                         }
                             .distinct(),
-                    makeTaskNames = closedModules.mapNotNull { taskByModule[it.id]?.gradleTaskName }.distinct(),
+                    makeTaskNames = closedModules.mapNotNull { cycleByModule[it.id]?.gradleTaskName }.distinct(),
                     includesBuildSolutions = closedModules.any { it.id in buildSolutionIds },
                     externalModuleIds = closure.external.sortedBy { it.value() },
                     bundledDependencyMatcher = BundledDependencyMatcher(closedModules),

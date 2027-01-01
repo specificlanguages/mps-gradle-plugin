@@ -15,30 +15,31 @@ import org.gradle.api.tasks.PathSensitivity
 
 /**
  * Declares incremental inputs and outputs on `assemble<Name>` (for [MainBuild]) and `check<Name>` (for [TestBuild])
- * from [plans] so Gradle can mark unchanged tasks `UP-TO-DATE` while keeping [RunAnt] `@DisableCachingByDefault`.
+ * from [trackingByBuild] so Gradle can mark unchanged tasks `UP-TO-DATE` while keeping [RunAnt]
+ * `@DisableCachingByDefault`.
  */
 internal fun Project.configureMpsBuildAntTaskTracking(
     mps: MpsExtension,
-    plans: Map<String, MpsBuildAntTaskPlan>,
+    trackingByBuild: Map<String, MpsBuildAntTracking>,
     ignoredBuildConcepts: Set<String>,
     mpsDistribution: FileCollection,
     sources: SourceFileCollections,
 ) {
     val warnedConcepts = mutableSetOf<String>()
     for (build in mps.builds) {
-        val buildPlan = plans[build.name] ?: continue
-        warnUnknownBuildConcepts(build.name, buildPlan.unknownConcepts, ignoredBuildConcepts, warnedConcepts, logger)
+        val tracking = trackingByBuild[build.name] ?: continue
+        warnUnknownBuildConcepts(build.name, tracking.unknownConcepts, ignoredBuildConcepts, warnedConcepts, logger)
         when (build) {
             is MainBuild ->
                 build.assembleTask.configure {
-                    declareMpsBuildAntInputs(buildPlan, mpsDistribution, mps.bundledDependencies, sources, objects)
+                    declareMpsBuildAntInputs(tracking, mpsDistribution, mps.bundledDependencies, sources, objects)
                     outputs.dir(build.artifactsDirectory).withPropertyName("artifactsDirectory")
                 }
             is TestBuild ->
-                if (buildPlan.testReportFiles.isNotEmpty()) {
+                if (tracking.testReportFiles.isNotEmpty()) {
                     build.assembleAndCheckTask.configure {
-                        declareMpsBuildAntInputs(buildPlan, mpsDistribution, mps.bundledDependencies, sources, objects)
-                        buildPlan.testReportFiles.forEachIndexed { index, file ->
+                        declareMpsBuildAntInputs(tracking, mpsDistribution, mps.bundledDependencies, sources, objects)
+                        tracking.testReportFiles.forEachIndexed { index, file ->
                             outputs.file(file).withPropertyName("testReport$index")
                         }
                     }
@@ -70,33 +71,33 @@ private fun warnUnknownBuildConcepts(
 }
 
 private fun RunAnt.declareMpsBuildAntInputs(
-    plan: MpsBuildAntTaskPlan,
+    tracking: MpsBuildAntTracking,
     mpsDistribution: FileCollection,
     bundledDependencies: Collection<BundledDependency>,
     sources: SourceFileCollections,
     objects: ObjectFactory,
 ) {
-    dependsOn(Callable { plan.bundledDependencyTasks(bundledDependencies) })
+    dependsOn(Callable { tracking.bundledDependencyTasks(bundledDependencies) })
     inputs.files(mpsDistribution).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("mpsDistribution")
     inputs
         .files(artifactsDirectories)
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("artifactsDirectoriesContents")
     inputs
-        .files(plan.moduleDescriptors)
+        .files(tracking.moduleDescriptors)
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("listedModuleDescriptors")
     inputs
-        .files(plan.moduleSources.map(sources::of))
+        .files(tracking.moduleSources.map(sources::of))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("listedModuleSources")
     inputs
-        .files(plan.moduleOutputs)
+        .files(tracking.moduleOutputs)
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("listedModuleOutputs")
     inputs
         .files(
-            plan.buildInputs.map { input ->
+            tracking.buildInputs.map { input ->
                 when (input) {
                     is ResolvedBuildInput.SingleFile -> input.path().toFile()
                     is ResolvedBuildInput.Fileset ->

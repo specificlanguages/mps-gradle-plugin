@@ -7,10 +7,10 @@ import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.tasks.Sync
 
 /**
- * Planned incremental inputs, test report outputs, unknown concepts, and bundled dependencies for an MPS build's
+ * Incremental inputs, test report outputs, unknown concepts, and bundled dependencies for an MPS build's
  * `assemble<Name>` or `check<Name>` task.
  */
-internal class MpsBuildAntTaskPlan(
+internal class MpsBuildAntTracking(
     val moduleDescriptors: List<File>,
     val moduleSources: List<ModuleSourceFiles>,
     val moduleOutputs: List<File>,

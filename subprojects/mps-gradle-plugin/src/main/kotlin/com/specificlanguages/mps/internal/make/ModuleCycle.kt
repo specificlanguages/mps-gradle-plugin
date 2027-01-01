@@ -8,10 +8,10 @@ import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.tasks.Sync
 
 /**
- * A module cycle make task: makes one module, or the modules of one module cycle. A language and its generators are
- * made by separate make tasks, unless they are in one module cycle.
+ * A module cycle to make in one make task: either one module or the modules of one module cycle. A language and its
+ * generators are made by separate make tasks, unless they are in one module cycle.
  */
-internal class ModuleCycleMakeTaskPlan(
+internal class ModuleCycle(
     /** `make_<module>`, or `make_<first module>_cycle` for a module cycle, by module name. */
     val gradleTaskName: String,
     /** The name of the MPS build that lists the modules, or the languages of the generators. */

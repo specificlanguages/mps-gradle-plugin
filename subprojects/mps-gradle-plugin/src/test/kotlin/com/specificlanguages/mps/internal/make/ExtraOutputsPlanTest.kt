@@ -24,7 +24,7 @@ class ExtraOutputsPlanTest {
         return planMakeTasks(modules.builds(buildSolution, "main"), emptyMap(), extraOutputs = extraOutputs)
     }
 
-    private fun MakeTaskPlan.task(name: String) = moduleCyclePlans.single { it.gradleTaskName == name }
+    private fun MakeTaskPlan.task(name: String) = moduleCycles.single { it.gradleTaskName == name }
 
     @Test
     fun `matches direct, devkit-exported, and engaged languages and module rules`() {
@@ -123,10 +123,10 @@ class ExtraOutputsPlanTest {
         // Per-module rule matches solution and build solution
         assertEquals(mapOf(ModuleId("plain") to listOf("custom_out")), plan.task("make_plain").extraOutputPathsByModule)
         assertThat(
-            plan.buildSolutionPlan.files.outputDirectories.map { it.relativeTo(dir).invariantSeparatorsPath },
+            plan.buildSolutions.files.outputDirectories.map { it.relativeTo(dir).invariantSeparatorsPath },
             hasItem("build/build_extra"),
         )
-        assertEquals(mapOf(ModuleId("build") to listOf("build_extra")), plan.buildSolutionPlan.extraOutputPathsByModule)
+        assertEquals(mapOf(ModuleId("build") to listOf("build_extra")), plan.buildSolutions.extraOutputPathsByModule)
 
         // Planned extra output directories are exposed on MakeTaskPlan for cleanMpsGenerated
         assertEquals(
@@ -182,7 +182,7 @@ class ExtraOutputsPlanTest {
         val directBuildPlan = planMakeTasks(modules.builds(directBuild, "main"), emptyMap(), extraOutputs = rules)
         assertEquals(
             mapOf(ModuleId("directBuild") to listOf("doc_gen")),
-            directBuildPlan.buildSolutionPlan.extraOutputPathsByModule,
+            directBuildPlan.buildSolutions.extraOutputPathsByModule,
         )
 
         // Case 2: build solution imports own devkit exporting doc + listed cycle + external devkit
@@ -195,7 +195,7 @@ class ExtraOutputsPlanTest {
         val kitPlan = planMakeTasks(modules.builds(kitBuild, "main"), emptyMap(), extraOutputs = rules)
         assertEquals(
             mapOf(ModuleId("kitBuild") to listOf("doc_gen")),
-            kitPlan.buildSolutionPlan.extraOutputPathsByModule,
+            kitPlan.buildSolutions.extraOutputPathsByModule,
         )
         assertEquals(
             emptyMap<ModuleId, List<String>>(),
@@ -306,7 +306,7 @@ class ExtraOutputsPlanTest {
         // Build solution matches devkit rules through own devkit chain
         assertEquals(
             mapOf(ModuleId("kitBuild") to listOf("base_kit_gen", "ext_base_kit_gen", "own_kit_gen")),
-            kitPlan.buildSolutionPlan.extraOutputPathsByModule,
+            kitPlan.buildSolutions.extraOutputPathsByModule,
         )
 
         // Nested generator whose templates import a devkit gets generator/<dir>; its language does not
@@ -352,7 +352,7 @@ class ExtraOutputsPlanTest {
             plan.task("make_consumer").files.dependencyOutputs.map { it.relativeTo(dir).invariantSeparatorsPath },
             hasItem("dep/doc_gen"),
         )
-        val depVariant = plan.moduleVariantPlans.single { it.moduleId == ModuleId("dep") }
+        val depVariant = plan.moduleVariants.single { it.moduleId == ModuleId("dep") }
         assertThat(depVariant.files.map { it.relativeTo(dir).invariantSeparatorsPath }, hasItem("dep/doc_gen"))
     }
 
