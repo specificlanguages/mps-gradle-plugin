@@ -1,3 +1,5 @@
+import com.specificlanguages.buildlogic.ExtractMpsLibJarsTask
+
 plugins {
     `bundled-libraries`
     `errorprone-conventions`
@@ -21,6 +23,12 @@ val mpsForWorkerCompilation =
         isCanBeConsumed = false
     }
 
+val extractMpsLibJars =
+    tasks.register<ExtractMpsLibJarsTask>("extractMpsLibJars") {
+        mpsArchive.from(mpsForWorkerCompilation)
+        outputDirectory.set(layout.buildDirectory.dir("mps-lib-jars"))
+    }
+
 // Optional dependencies are compileOnly but the tests exercise the integrations they enable.
 configurations.testImplementation.configure { extendsFrom(configurations.compileOnly.get()) }
 
@@ -35,13 +43,7 @@ dependencies {
     compileOnly(libs.mbeddr.plugin)
 
     mpsForWorkerCompilation(libs.mps.worker.compilation) { artifact { type = "zip" } }
-    "workerCompileOnly"(
-        files(
-            mpsForWorkerCompilation.map { cfg ->
-                zipTree(cfg.singleFile).matching { include("lib/*.jar") }
-            }
-        )
-    )
+    "workerCompileOnly"(files(extractMpsLibJars.map { it.outputDirectory.asFileTree.matching { include("*.jar") } }))
     "workerCompileOnly"(libs.mps.project.loader) { isTransitive = false }
     "workerCompileOnly"(project(":mps-project-model"))
     "workerCompileOnly"(protocol.output)
