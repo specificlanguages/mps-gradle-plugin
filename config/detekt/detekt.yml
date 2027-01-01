@@ -4,12 +4,17 @@ config:
   warningsAsErrors: true
 
 complexity:
+  LargeClass:
+    # Cohesive TestKit suites with inline Gradle builds easily exceed 600 lines.
+    excludes: ['**/test/**']
   LongMethod:
     # Plugin tests set up whole Gradle builds inline, so their methods are long by design.
     excludes: ['**/test/**']
   TooManyFunctions:
     # Enforce small public and internal module interfaces without discouraging private helper decomposition.
     ignorePrivate: true
+    # Test classes naturally have more than 11 public @Test methods.
+    excludes: ['**/test/**']
 
 style:
   WildcardImport:
