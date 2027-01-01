@@ -39,9 +39,7 @@ internal fun Project.configureMpsBuildAntTaskTracking(
                 if (tracking.testReportFiles.isNotEmpty()) {
                     build.assembleAndCheckTask.configure {
                         declareMpsBuildAntInputs(tracking, mpsDistribution, mps.bundledDependencies, sources, objects)
-                        tracking.testReportFiles.forEachIndexed { index, file ->
-                            outputs.file(file).withPropertyName("testReport$index")
-                        }
+                        outputs.files(tracking.testReportFiles).withPropertyName("testReports")
                     }
                 }
         }
