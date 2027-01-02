@@ -46,8 +46,9 @@ interface MpsExtension {
 
     /**
      * MPS project directories (each containing `.mps/`) whose project modules are extracted or verified by
-     * `updateModuleDeps` and `checkModuleDeps`. Defaults to the distinct [MpsBuild.mpsProjectDirectory] directories of
-     * [builds], or the Gradle project directory if [builds] is empty and it contains a `.mps` directory.
+     * `updateModuleDeps` and `checkModuleDeps`, and whose generated directories are deleted by `cleanMpsGenerated`.
+     * Defaults to the distinct [MpsBuild.mpsProjectDirectory] directories of [builds], or the Gradle project directory
+     * if [builds] is empty and it contains a `.mps` directory.
      *
      * Call `from(...)` to append additional MPS project directories to the default, or `setFrom(...)` to replace it.
      */

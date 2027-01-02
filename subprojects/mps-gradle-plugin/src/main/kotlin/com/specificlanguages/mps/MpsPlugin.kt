@@ -58,7 +58,7 @@ constructor(
             val externalLibraryDirectories = objects.fileCollection()
 
             val libraries: MpsLibraries = registerMpsLibraries(externalLibraryDirectories, bundledDependencies)
-            val cleanMpsGeneratedExtraOutputs = registerCleanMpsGeneratedTask(mpsBuilds, fileSystemOperations)
+            val cleanMpsGeneratedExtraOutputs = objects.listProperty(File::class.java).convention(emptyList())
             val apiElements = configurePublication(mpsBuilds, libraries, softwareComponentFactory)
             val generateAntBuildScriptsBackend = objects.property(Task::class.java)
 
@@ -96,6 +96,7 @@ constructor(
                         )
                     }
 
+            registerCleanMpsGeneratedTask(mps, cleanMpsGeneratedExtraOutputs, fileSystemOperations)
             configureTaskDefaults(tasks, providers, mps)
             val generateAntBuildScriptsTask = configureMakeTasks(mps, libraries, generateAntBuildScriptsBackend)
             configureArtifactsDirectories(mpsBuilds, libraries, providers)

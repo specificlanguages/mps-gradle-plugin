@@ -84,6 +84,98 @@ class CleanAndWorkingDirectoryTest {
     }
 
     @Test
+    fun `cleanMpsGenerated cleans directories registered in mpsProjectDirectories`(@TempDir projectDir: File) {
+        projectDir
+            .resolve("settings.gradle.kts")
+            .writeText(
+                """
+                rootProject.name = "clean-mps-project-dirs"
+                include("sub")
+                project(":sub").projectDir = file("siblingA/sub")
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.MainBuild
+
+                plugins {
+                    id("com.specificlanguages.mps")
+                }
+
+                mps {
+                    mpsProjectDirectories.from(
+                        layout.projectDirectory.dir("siblingA"),
+                        layout.projectDirectory.dir("siblingB"),
+                    )
+                    builds {
+                        create<MainBuild>("main") {
+                            mpsProjectDirectory = layout.projectDirectory.dir("buildMps")
+                        }
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+        projectDir.resolve("siblingA/sub").mkdirs()
+        projectDir
+            .resolve("siblingA/sub/build.gradle.kts")
+            .writeText(
+                """
+                import com.specificlanguages.mps.MainBuild
+
+                plugins {
+                    id("com.specificlanguages.mps")
+                }
+
+                mps {
+                    mpsProjectDirectories.setFrom(layout.projectDirectory.dir("extra"))
+                    builds {
+                        create<MainBuild>("main") {
+                            mpsProjectDirectory = layout.projectDirectory.dir("buildMps")
+                        }
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        fun generatedDir(path: String) = projectDir.resolve(path).also { it.mkdirs() }
+
+        val buildMpsGenerated = generatedDir("buildMps/solutions/a/source_gen")
+        val siblingAGenerated = generatedDir("siblingA/solutions/b/source_gen")
+        val siblingAClasses = generatedDir("siblingA/solutions/b/classes_gen")
+        val siblingBGenerated = generatedDir("siblingB/solutions/c/test_gen")
+        val subBuildMpsGenerated = generatedDir("siblingA/sub/buildMps/solutions/s/source_gen")
+        val subExtraGenerated = generatedDir("siblingA/sub/extra/solutions/e/source_gen")
+        val unregisteredGenerated = generatedDir("unregistered/solutions/u/source_gen")
+
+        runner(projectDir, ":cleanMpsGenerated", *ISOLATED_PROJECTS_ARGS).build()
+
+        assertFalse(buildMpsGenerated.exists(), "$buildMpsGenerated should be deleted")
+        assertFalse(siblingAGenerated.exists(), "$siblingAGenerated should be deleted")
+        assertFalse(siblingAClasses.exists(), "$siblingAClasses should be deleted")
+        assertFalse(siblingBGenerated.exists(), "$siblingBGenerated should be deleted")
+        assertTrue(subBuildMpsGenerated.exists(), "$subBuildMpsGenerated should be kept, it belongs to a subproject")
+        assertTrue(subExtraGenerated.exists(), "$subExtraGenerated should be kept, it belongs to a subproject")
+        assertTrue(unregisteredGenerated.exists(), "$unregisteredGenerated should be kept, it is unregistered")
+
+        // Second run reuses the configuration cache under Isolated Projects and still cleans recreated directories.
+        siblingAGenerated.mkdirs()
+        val secondRoot = runner(projectDir, ":cleanMpsGenerated", *ISOLATED_PROJECTS_ARGS).build()
+        assertTrue(secondRoot.output.contains("Reusing configuration cache."), secondRoot.output)
+        assertFalse(siblingAGenerated.exists(), "$siblingAGenerated should be deleted on cached run")
+        assertTrue(subExtraGenerated.exists(), "$subExtraGenerated should still be kept on cached run")
+
+        // setFrom(...) on mpsProjectDirectories still keeps each MPS build's mpsProjectDirectory cleaned too.
+        runner(projectDir, ":sub:cleanMpsGenerated", *ISOLATED_PROJECTS_ARGS).build()
+        assertFalse(subBuildMpsGenerated.exists(), "$subBuildMpsGenerated should be deleted by :sub:cleanMpsGenerated")
+        assertFalse(subExtraGenerated.exists(), "$subExtraGenerated should be deleted by :sub:cleanMpsGenerated")
+    }
+
+    @Test
     fun `cleanMpsGenerated deletes planned extra output directories in opted-in projects`(@TempDir tempDir: File) {
         val projectDir = tempDir.canonicalFile
         val optedInDir = projectDir.resolve("opted")

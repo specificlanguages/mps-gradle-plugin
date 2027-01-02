@@ -84,9 +84,10 @@ interface MpsExtension {
   `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and `checkModuleDeps` (excluding [`RunAnt`](tasks.md#runant)).
   Defaults to `"2g"`.
 - `mpsProjectDirectories` (`@Incubating`) – MPS project directories (each containing `.mps/`) extracted or verified by
-  `updateModuleDeps` and `checkModuleDeps`. Defaults to the distinct `mpsProjectDirectory` directories of `builds`, or
-  the Gradle project directory if `builds` is empty and it contains `.mps/`. Call `from(...)` to append additional MPS
-  project directories to the default, or `setFrom(...)` to replace it.
+  `updateModuleDeps` and `checkModuleDeps`, and cleaned by `cleanMpsGenerated`. Defaults to the distinct
+  `mpsProjectDirectory` directories of `builds`, or the Gradle project directory if `builds` is empty and it contains
+  `.mps/`. Call `from(...)` to append additional MPS project directories to the default, or `setFrom(...)` to replace
+  it.
 - `pathVariables` – path variables passed to the make worker and as Ant properties (`pathProperties`) to all
   [`RunAnt`](tasks.md#runant) tasks. Empty by default.
 - `environment` – additional environment variables merged on top of the current process environment for processes

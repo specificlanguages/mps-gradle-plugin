@@ -32,9 +32,9 @@ For step-by-step upgrade instructions and a full before/after checklist, see
 - `MpsExtension.maxHeapSize`: maximum heap size (`-Xmx`, default `"2g"`) for MPS processes started by `MakeTask`s,
   `makeBuildSolutionsUsingBackend`, `updateModuleDeps`, and `checkModuleDeps` (excluding `RunAnt`).
 - `MpsExtension.mpsProjectDirectories` (experimental): `ConfigurableFileCollection` of MPS project directories extracted
-  or verified by `updateModuleDeps` and `checkModuleDeps` (defaults to the distinct `MpsBuild.mpsProjectDirectory`
-  directories of `mps.builds`, or the Gradle project directory if `.mps/` exists; supports `from(...)` and
-  `setFrom(...)`).
+  or verified by `updateModuleDeps` and `checkModuleDeps`, and cleaned by `cleanMpsGenerated` (defaults to the distinct
+  `MpsBuild.mpsProjectDirectory` directories of `mps.builds`, or the Gradle project directory if `.mps/` exists;
+  supports `from(...)` and `setFrom(...)`).
 - `RunAnt.artifactsDirectories`: passes each dependency artifacts directory `X` to Ant as `artifacts.X`, tracking only
   directory paths as task inputs.
 - `generate`: lifecycle task depending on `generateAntBuildScripts` and `generate<Name>` of every MPS build (published
