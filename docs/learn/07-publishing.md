@@ -55,24 +55,34 @@ project dependencies while still building them in `assemble`.
 
 Published consumers resolving from a Maven repository get the zip automatically, but a Gradle project in the same Gradle
 build that does **not** apply [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) fails
-variant selection unless it asks for artifact type `zip` explicitly.
+variant selection unless its configuration requests both `com.specificlanguages.mps.contents = "artifacts"` and
+`ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE = ArtifactTypeDefinition.ZIP_TYPE`.
 
 This happens because `apiElements` exposes both the primary `zip` artifact and secondary variants
 (`artifactDirectories`, `buildSolutions`, and per-module variants). The
 [`MpsAttributes.CONTENTS`](../reference/configurations-and-properties.md#attributes) attribute
 (`com.specificlanguages.mps.contents`) separates `artifacts` (`MpsAttributes.CONTENTS_ARTIFACTS`) from `build-solutions`
 (`MpsAttributes.CONTENTS_BUILD_SOLUTIONS`) and `module-outputs`, while the `zip` and `artifactDirectories` variants both
-carry `com.specificlanguages.mps.contents = "artifacts"` and differ by **artifact type** (`zip` vs `directory`):
+carry `com.specificlanguages.mps.contents = "artifacts"` and differ by **artifact type** (`zip` vs `directory`).
+Selecting by attributes works regardless of whether the producer's `zip` task customizes `archiveBaseName` (unlike
+`artifact { type = "zip" }`, which matches the artifact name against the producer's Gradle project name) and in both
+default and `-Pmps.makeModulesSeparately=false` modes:
 
 ```kotlin
-val myConfig = configurations.register("myConfig")
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+
+val mpsContents = Attribute.of("com.specificlanguages.mps.contents", String::class.java)
+
+val myConfig = configurations.register("myConfig") {
+    isCanBeConsumed = false
+    attributes {
+        attribute(mpsContents, "artifacts")
+        attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.ZIP_TYPE)
+    }
+}
 
 dependencies {
-    myConfig(project(":my-mps-library")) {
-        artifact {
-            type = "zip"
-        }
-    }
+    myConfig(project(":my-mps-library"))
 }
 ```
 

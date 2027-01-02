@@ -140,17 +140,24 @@ mps {
   intentionally override their locations.
 - The plugin no longer configures Gradle's legacy `default` configuration. If a Gradle project in the same Gradle build
   does **not** apply [`com.specificlanguages.mps`](../reference/extension.md#comspecificlanguagesmps) and depends on one
-  that does, request the `zip` artifact type explicitly (rather than `configuration = "default"`):
+  that does, select the `zip` variant via attributes on the configuration (rather than `configuration = "default"` or
+  `artifact { type = "zip" }`, which breaks when the producer's `zip` task customizes `archiveBaseName`):
 
 ```kotlin
-val myConfig = configurations.register("myConfig")
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+
+val mpsContents = Attribute.of("com.specificlanguages.mps.contents", String::class.java)
+
+val myConfig = configurations.register("myConfig") {
+    isCanBeConsumed = false
+    attributes {
+        attribute(mpsContents, "artifacts")
+        attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.ZIP_TYPE)
+    }
+}
 
 dependencies {
-    myConfig(project(":my-mps-library")) {
-        artifact {
-            type = "zip"
-        }
-    }
+    myConfig(project(":my-mps-library"))
 }
 ```
 
@@ -161,20 +168,20 @@ dependencies {
 
 ## 5. Complete migration checklist
 
-| 2.x                                                     | 3.0                                                                                 |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `mpsDefaults { ... }` (`MpsDefaultsExtension`)          | `mps { ... }` ([`MpsExtension`][ext])                                               |
-| `mpsDefaults.mpsLibrariesDirectory`                     | `resolveMpsLibraries` `into(...)` or [`mps.externalLibraryDirectories`][ext]        |
-| `mpsBuilds { ... }`                                     | `mps { builds { ... } }`                                                            |
-| `bundledDependencies { ... }`                           | `mps { bundledDependencies { ... } }`                                               |
-| `MpsBuild.buildFile`                                    | [`MpsBuild.antBuildScript`][build]                                                  |
-| `MpsBuild.buildArtifactsDirectory`                      | [`MpsBuild.artifactsDirectory`][build]                                              |
-| [`MpsBuild.generateTask`][build] ([`RunAnt`][ant])      | `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`][ant])                   |
-| `generateBuildScripts` (`GenerateBuildScripts`)         | `generateAntBuildScripts` (`Task`); `environment` and `maxHeapSize` on [`mps`][ext] |
-| `setup` built and extracted Gradle project dependencies | Add project library entries to upstream sources                                     |
-| `assemble` ran `zip`, skipped `published = false`       | `assemble` builds all [`MainBuild`][main]s; run `zip` or `publish` to package       |
-| Non-plugin project dependency resolved zip implicitly   | Specify `artifact { type = "zip" }` (`default` configuration removed)               |
-| [`RunAnt`][ant] passed properties via `-D`              | Passes properties via `-propertyfile`                                               |
+| 2.x                                                          | 3.0                                                                                                                                |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `mpsDefaults { ... }` (`MpsDefaultsExtension`)               | `mps { ... }` ([`MpsExtension`][ext])                                                                                              |
+| `mpsDefaults.mpsLibrariesDirectory`                          | `resolveMpsLibraries` `into(...)` or [`mps.externalLibraryDirectories`][ext]                                                       |
+| `mpsBuilds { ... }`                                          | `mps { builds { ... } }`                                                                                                           |
+| `bundledDependencies { ... }`                                | `mps { bundledDependencies { ... } }`                                                                                              |
+| `MpsBuild.buildFile`                                         | [`MpsBuild.antBuildScript`][build]                                                                                                 |
+| `MpsBuild.buildArtifactsDirectory`                           | [`MpsBuild.artifactsDirectory`][build]                                                                                             |
+| [`MpsBuild.generateTask`][build] ([`RunAnt`][ant])           | `generate<Name>` (`Task`) + `antGenerate<Name>` ([`RunAnt`][ant])                                                                  |
+| `generateBuildScripts` (`GenerateBuildScripts`)              | `generateAntBuildScripts` (`Task`); `environment` and `maxHeapSize` on [`mps`][ext]                                                |
+| `setup` built and extracted Gradle project dependencies      | Add project library entries to upstream sources                                                                                    |
+| `assemble` ran `zip`, skipped `published = false`            | `assemble` builds all [`MainBuild`][main]s; run `zip` or `publish` to package                                                      |
+| Non-plugin Gradle project dependency resolved zip implicitly | Request `com.specificlanguages.mps.contents = "artifacts"` and `artifactType = "zip"` attributes (`default` configuration removed) |
+| [`RunAnt`][ant] passed properties via `-D`                   | Passes properties via `-propertyfile`                                                                                              |
 
 [ext]: ../reference/extension.md#mpsextension
 [build]: ../reference/builds.md#mpsbuild

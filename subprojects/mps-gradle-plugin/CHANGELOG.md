@@ -122,13 +122,15 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   See [Gradle project dependencies](../../docs/learn/04-dependencies.md#gradle-project-dependencies).
 - **Breaking:** The published zip carries `com.specificlanguages.mps.contents = "artifacts"` instead of
   `org.gradle.usage = "java-api"`. Published consumers resolve it as before, but a Gradle project in the same Gradle
-  build that does not apply `com.specificlanguages.mps` must request the zip explicitly (for example with artifact type
-  `zip`) to disambiguate it from `artifactDirectories`. See
+  build that does not apply `com.specificlanguages.mps` must request `com.specificlanguages.mps.contents = "artifacts"`
+  and `ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE = ArtifactTypeDefinition.ZIP_TYPE` on its configuration to
+  disambiguate the zip from `artifactDirectories`. See
   [Consuming from a Gradle project without the plugin](../../docs/learn/07-publishing.md#consuming-from-a-gradle-project-without-the-plugin).
 - **Breaking:** The plugin no longer configures Gradle's legacy `default` configuration (previously extending
   `apiElements` and carrying the `zip` artifact). Consumers in the same Gradle build that do not apply
-  `com.specificlanguages.mps` should request the `zip` artifact type explicitly instead of `configuration = "default"`.
-  See
+  `com.specificlanguages.mps` should select the zip via attributes (`com.specificlanguages.mps.contents = "artifacts"`
+  and `ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE = ArtifactTypeDefinition.ZIP_TYPE`) instead of
+  `configuration = "default"`. See
   [Consuming from a Gradle project without the plugin](../../docs/learn/07-publishing.md#consuming-from-a-gradle-project-without-the-plugin).
 - **Breaking:** `assemble` (and therefore `build`) no longer depends on `zip`. It depends on `assemble<Name>` for all
   main MPS builds, including unpublished ones (`published = false`). Run `zip` directly or publish via

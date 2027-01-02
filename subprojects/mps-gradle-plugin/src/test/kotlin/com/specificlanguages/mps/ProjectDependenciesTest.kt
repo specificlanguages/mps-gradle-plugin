@@ -409,6 +409,72 @@ class ProjectDependenciesTest {
     }
 
     @Test
+    fun `non-plugin consumer resolves zip with custom archiveBaseName via attributes in both make modes`() {
+        configureOptedInBuildSolutions(projectDir)
+        projectDir
+            .resolve("b/build.gradle.kts")
+            .appendText(
+                """
+
+                version = "1.0"
+                tasks.named<Zip>("zip") {
+                    archiveBaseName = "custom-b"
+                }
+                """
+                    .trimIndent()
+            )
+        projectDir
+            .resolve("build.gradle.kts")
+            .writeText(
+                """
+                import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+
+                repositories {
+                    maven {
+                        url = uri("${projectDir.resolve("repo").toURI()}")
+                        metadataSources { artifact() }
+                    }
+                }
+
+                val mpsContents = Attribute.of("com.specificlanguages.mps.contents", String::class.java)
+                val myConfig = configurations.register("myConfig") {
+                    isCanBeConsumed = false
+                    attributes {
+                        attribute(mpsContents, "artifacts")
+                        attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.ZIP_TYPE)
+                    }
+                }
+
+                dependencies {
+                    myConfig(project(":b"))
+                }
+
+                tasks.register("printZip") {
+                    val files = myConfig.get()
+                    dependsOn(files)
+                    doLast {
+                        println("zips=" + files.files.map { it.name }.sorted())
+                    }
+                }
+                """
+                    .trimIndent()
+            )
+
+        val dryRunLines = runner("printZip", "--dry-run", "--warning-mode=fail").build().output.lines()
+        assertThat(dryRunLines, hasItem(":b:zip SKIPPED"))
+
+        val defaultModeLines = runner("printZip", "-x", ":b:zip", "--warning-mode=fail").build().output.lines()
+        assertThat(defaultModeLines, hasItem("zips=[custom-b-1.0.zip, ext-1.0.zip]"))
+
+        val antModeLines =
+            runner("printZip", "-Pmps.makeModulesSeparately=false", "-x", ":b:zip", "--warning-mode=fail")
+                .build()
+                .output
+                .lines()
+        assertThat(antModeLines, hasItem("zips=[custom-b-1.0.zip, ext-1.0.zip]"))
+    }
+
+    @Test
     fun `artifactDirectories variant excludes unpublished main builds`() {
         projectDir
             .resolve("b/build.gradle.kts")
