@@ -42,7 +42,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/ktfmt
           key: ktfmt-${{ hashFiles('config/ktfmt/ktfmt.py') }}
-      - uses: j178/prek-action@v3.1.2
+      - uses: j178/prek-action@v3.1.3
         env:
           KTFMT_CACHE_DIR: ${{ runner.temp }}/ktfmt
 
