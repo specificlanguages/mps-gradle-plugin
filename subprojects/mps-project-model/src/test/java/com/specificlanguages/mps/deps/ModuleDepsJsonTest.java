@@ -297,7 +297,7 @@ class ModuleDepsJsonTest {
     }
 
     @Test
-    void diffAllReportsMissingAndLineLevelDifferences(@TempDir Path dir) throws IOException {
+    void diffAllAndWriteAllHandleMissingCrlfAndLineLevelDifferences(@TempDir Path dir) throws IOException {
         Path descriptor = dir.resolve("foo.msd");
         Path depsFile = ModuleDepsFile.depsFileFor(descriptor);
         ModuleDepsFile expected = ModuleDepsFile.v1(List.of(new SolutionDeps(
@@ -320,6 +320,13 @@ class ModuleDepsJsonTest {
 
         Files.writeString(depsFile, ModuleDepsJson.write(expected));
         assertEquals(List.of(), ModuleDepsJson.diffAll(extracted));
+
+        // Checked-in files on Windows with core.autocrlf=true have CRLF line endings.
+        String crlfContent = ModuleDepsJson.write(expected).replace("\n", "\r\n");
+        Files.writeString(depsFile, crlfContent);
+        assertEquals(List.of(), ModuleDepsJson.diffAll(extracted));
+        assertEquals(List.of(), ModuleDepsJson.writeAll(extracted));
+        assertEquals(crlfContent, Files.readString(depsFile));
 
         Files.writeString(
                 depsFile, ModuleDepsJson.write(expected).replace("\"com.example.foo\"", "\"com.example.stale\""));

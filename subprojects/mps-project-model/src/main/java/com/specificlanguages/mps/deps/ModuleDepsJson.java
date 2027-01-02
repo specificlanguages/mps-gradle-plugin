@@ -100,7 +100,7 @@ public final class ModuleDepsJson {
             Path target = entry.getKey();
             String expected = write(entry.getValue());
             try {
-                if (Files.isRegularFile(target) && expected.equals(Files.readString(target, StandardCharsets.UTF_8))) {
+                if (Files.isRegularFile(target) && expected.equals(readWithLf(target))) {
                     continue;
                 }
             } catch (IOException e) {
@@ -138,7 +138,7 @@ public final class ModuleDepsJson {
                 continue;
             }
             try {
-                String actual = Files.readString(target, StandardCharsets.UTF_8);
+                String actual = readWithLf(target);
                 if (!expected.equals(actual)) {
                     diffs.add("Out-of-date module deps file: " + target + "\n" + firstDifferenceSummary(actual, expected));
                 }
@@ -147,6 +147,10 @@ public final class ModuleDepsJson {
             }
         }
         return diffs;
+    }
+
+    private static String readWithLf(Path target) throws IOException {
+        return Files.readString(target, StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     private static String firstDifferenceSummary(String actual, String expected) {
