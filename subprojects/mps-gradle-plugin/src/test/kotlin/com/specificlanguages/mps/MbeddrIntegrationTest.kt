@@ -7,7 +7,12 @@ import de.itemis.mps.gradle.tasks.MpsMigrate
 import de.itemis.mps.gradle.tasks.Remigrate
 import java.io.File
 import org.gradle.api.Project
+import org.gradle.api.Task
+import org.gradle.api.file.RegularFile
 import org.gradle.api.internal.TaskInternal
+import org.gradle.api.provider.Property
+import org.gradle.jvm.toolchain.JavaInstallationMetadata
+import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.testfixtures.ProjectBuilder
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -29,6 +34,32 @@ class MbeddrIntegrationTest {
     }
 
     private fun mpsHomeIn(tmp: File): File = tmp.resolve("mps").also { File(it, "plugins").mkdirs() }
+
+    private fun fakeJavaLauncher(executable: File): JavaLauncher =
+        object : JavaLauncher {
+            override fun getMetadata(): JavaInstallationMetadata =
+                throw UnsupportedOperationException("Not needed for launcher identity check")
+
+            override fun getExecutablePath(): RegularFile = RegularFile { executable }
+        }
+
+    private fun registerAllMbeddrTasks(
+        project: Project,
+        configure: (Property<JavaLauncher>) -> Unit = {},
+    ): List<Pair<Task, Property<JavaLauncher>>> {
+        val check = project.tasks.register("checkModels", MpsCheck::class.java) { configure(javaLauncher) }
+        val execute = project.tasks.register("executeMps", MpsExecute::class.java) { configure(javaLauncher) }
+        val generate = project.tasks.register("generateModels", MpsGenerate::class.java) { configure(javaLauncher) }
+        val migrate = project.tasks.register("migrateModels", MpsMigrate::class.java) { configure(javaLauncher) }
+        val remigrate = project.tasks.register("remigrateModels", Remigrate::class.java) { configure(javaLauncher) }
+        return listOf(
+            check.get().let { it to it.javaLauncher },
+            execute.get().let { it to it.javaLauncher },
+            generate.get().let { it to it.javaLauncher },
+            migrate.get().let { it to it.javaLauncher },
+            remigrate.get().let { it to it.javaLauncher },
+        )
+    }
 
     @Test
     fun `mpsHome defaults to mps`(@TempDir tmp: File) {
@@ -88,20 +119,57 @@ class MbeddrIntegrationTest {
         val project = newProject(tmp, mpsHomeIn(tmp))
         val service = project.extensions.getByType(MpsExtension::class.java).parallelismService
 
-        val tasks =
-            listOf(
-                project.tasks.register("checkModels", MpsCheck::class.java).get(),
-                project.tasks.register("executeMps", MpsExecute::class.java).get(),
-                project.tasks.register("generateModels", MpsGenerate::class.java).get(),
-                project.tasks.register("migrateModels", MpsMigrate::class.java).get(),
-                project.tasks.register("remigrateModels", Remigrate::class.java).get(),
-            )
-
-        for (task in tasks) {
+        for ((task, _) in registerAllMbeddrTasks(project)) {
             assertTrue(
                 (task as TaskInternal).requiredServices.isServiceRequired(service),
                 "Expected ${task.name} (${task.javaClass.simpleName}) to use the shared parallelism service",
             )
         }
+    }
+
+    @Test
+    fun `javaLauncher defaults to mps for all mbeddr tasks`(@TempDir tmp: File) {
+        val project = newProject(tmp, mpsHomeIn(tmp))
+        val mpsJava = tmp.resolve("jbr/bin/java")
+        project.extensions.getByType(MpsExtension::class.java).javaLauncher.set(fakeJavaLauncher(mpsJava))
+
+        for ((task, launcher) in registerAllMbeddrTasks(project)) {
+            assertThat(
+                "Expected ${task.name} (${task.javaClass.simpleName}) to inherit mps.javaLauncher",
+                launcher.get().executablePath.asFile,
+                equalTo(mpsJava),
+            )
+        }
+    }
+
+    @Test
+    fun `javaLauncher can be overridden per mbeddr task`(@TempDir tmp: File) {
+        val project = newProject(tmp, mpsHomeIn(tmp))
+        val mpsJava = tmp.resolve("jbr/bin/java")
+        val registerOverrideJava = tmp.resolve("custom-register/bin/java")
+        val namedOverrideJava = tmp.resolve("custom-named/bin/java")
+        val conventionOverrideJava = tmp.resolve("custom-convention/bin/java")
+        project.extensions.getByType(MpsExtension::class.java).javaLauncher.set(fakeJavaLauncher(mpsJava))
+
+        val registered = registerAllMbeddrTasks(project) { it.set(fakeJavaLauncher(registerOverrideJava)) }
+        for ((task, launcher) in registered) {
+            assertThat(
+                "Expected ${task.name} (${task.javaClass.simpleName}) register-time override to win",
+                launcher.get().executablePath.asFile,
+                equalTo(registerOverrideJava),
+            )
+        }
+
+        val namedGenerate = project.tasks.register("namedGenerate", MpsGenerate::class.java)
+        project.tasks.named("namedGenerate", MpsGenerate::class.java) {
+            javaLauncher.set(fakeJavaLauncher(namedOverrideJava))
+        }
+        assertThat(namedGenerate.get().javaLauncher.get().executablePath.asFile, equalTo(namedOverrideJava))
+
+        val conventionGenerate =
+            project.tasks.register("conventionGenerate", MpsGenerate::class.java) {
+                javaLauncher.convention(fakeJavaLauncher(conventionOverrideJava))
+            }
+        assertThat(conventionGenerate.get().javaLauncher.get().executablePath.asFile, equalTo(conventionOverrideJava))
     }
 }

@@ -7,6 +7,9 @@ import de.itemis.mps.gradle.tasks.MpsGenerate
 import de.itemis.mps.gradle.tasks.MpsMigrate
 import de.itemis.mps.gradle.tasks.Remigrate
 import org.gradle.api.Project
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.JavaExec
+import org.gradle.jvm.toolchain.JavaLauncher
 
 private const val MBEDDR_PLUGIN_ID = "de.itemis.mps.gradle.common"
 
@@ -39,14 +42,14 @@ private fun applyMbeddrTaskDefaults(project: Project, mps: MpsExtension) {
     project.tasks.withType(MpsCheck::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
-        javaLauncher.convention(mps.javaLauncher)
+        setJavaLauncherConvention(mps.javaLauncher)
         pluginRoots.add(mpsHome.dir("plugins"))
         folderMacros.putAll(pathVariablesAsDirectories)
     }
     project.tasks.withType(MpsExecute::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
-        javaLauncher.convention(mps.javaLauncher)
+        setJavaLauncherConvention(mps.javaLauncher)
         pluginRoots.add(mpsHome.dir("plugins"))
         // MpsExecute takes macro values as strings rather than as directories.
         macros.putAll(pathVariablesAsDirectories.map { map -> map.mapValues { it.value.asFile.path } })
@@ -54,7 +57,7 @@ private fun applyMbeddrTaskDefaults(project: Project, mps: MpsExtension) {
     project.tasks.withType(MpsGenerate::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
-        javaLauncher.convention(mps.javaLauncher)
+        setJavaLauncherConvention(mps.javaLauncher)
         pluginRoots.from(mpsHome.dir("plugins"))
         folderMacros.putAll(pathVariablesAsDirectories)
     }
@@ -68,8 +71,17 @@ private fun applyMbeddrTaskDefaults(project: Project, mps: MpsExtension) {
     project.tasks.withType(Remigrate::class.java).configureEach {
         usesService(mps.parallelismService)
         mpsHome.convention(mps.mpsHome)
-        javaLauncher.convention(mps.javaLauncher)
+        setJavaLauncherConvention(mps.javaLauncher)
         pluginRoots.from(mpsHome.dir("plugins"))
         folderMacros.putAll(pathVariablesAsDirectories)
     }
+}
+
+/**
+ * Clears the explicit `javaLauncher` set by `MpsBackendBuilder.configure(this)` in the constructor of `JavaExec`-based
+ * mbeddr tasks so that [launcher] applies as a convention while remaining overridable per task.
+ */
+private fun JavaExec.setJavaLauncherConvention(launcher: Provider<JavaLauncher>) {
+    javaLauncher.unset()
+    javaLauncher.convention(launcher)
 }

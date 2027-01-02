@@ -146,6 +146,9 @@ For step-by-step upgrade instructions and a full before/after checklist, see
   in Gradle 10.
 - `BundledDependency.resolveTask` leaves filenames outside `configuration` unchanged during version stripping, so adding
   extra `from(...)` sources or custom `rename(...)` rules to `resolveTask` no longer throws a `NullPointerException`.
+- Mbeddr `JavaExec` tasks (`MpsCheck`, `MpsExecute`, `MpsGenerate`, `Remigrate`) now inherit `mps.javaLauncher` by
+  default instead of keeping the toolchain value set by `MpsBackendBuilder` in their constructors, while still allowing
+  per-task overrides.
 
 ### Dependency updates
 
