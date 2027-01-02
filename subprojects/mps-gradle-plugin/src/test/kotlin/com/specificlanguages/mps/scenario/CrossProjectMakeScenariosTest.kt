@@ -439,7 +439,12 @@ class CrossProjectMakeScenariosTest {
                     val depOutputs = tasks.named<com.specificlanguages.mps.MakeTask>("make_consumer").get().inputs.files
                     val workspaceRoot = layout.settingsDirectory.asFile
                     doLast {
-                        println("consumerDeps=" + depOutputs.files.map { it.relativeTo(workspaceRoot).invariantSeparatorsPath }.sorted())
+                        println(
+                            "consumerDeps=" +
+                                depOutputs.files
+                                    .mapNotNull { it.relativeToOrNull(workspaceRoot)?.invariantSeparatorsPath }
+                                    .sorted()
+                        )
                     }
                 }
                 """

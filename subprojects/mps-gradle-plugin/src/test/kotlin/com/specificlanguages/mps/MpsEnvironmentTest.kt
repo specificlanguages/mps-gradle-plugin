@@ -32,7 +32,10 @@ class MpsEnvironmentTest {
                         <echo message="MPS_TEST_ENV=${'$'}{env.MPS_TEST_ENV}"/>
                         <echo message="MPS_OVERRIDE=${'$'}{env.MPS_OVERRIDE}"/>
                         <condition property="path.present" value="true" else="false">
-                            <isset property="env.PATH"/>
+                            <or>
+                                <isset property="env.PATH"/>
+                                <isset property="env.Path"/>
+                            </or>
                         </condition>
                         <echo message="PATH_PRESENT=${'$'}{path.present}"/>
                     </target>

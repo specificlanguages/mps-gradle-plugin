@@ -250,6 +250,6 @@ class ModuleDepsTasksTest {
         val updateResult = runner(workDir, "updateModuleDeps").build()
         assertEquals(TaskOutcome.SUCCESS, updateResult.task(":updateModuleDeps")?.outcome)
         assertTrue(generatedDeps.isFile, "Expected $generatedDeps to be generated")
-        assertEquals(fixtureDir.resolve(goldenDepsRelPath).readText(), generatedDeps.readText())
+        assertEquals(fixtureDir.resolve(goldenDepsRelPath).readText().replace("\r\n", "\n"), generatedDeps.readText())
     }
 }
