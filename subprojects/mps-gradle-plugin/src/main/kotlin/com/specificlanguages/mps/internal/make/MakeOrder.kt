@@ -1,29 +1,15 @@
 package com.specificlanguages.mps.internal.make
 
-import com.specificlanguages.mps.deps.DevKitDeps
-import com.specificlanguages.mps.deps.LanguageDeps
-import com.specificlanguages.mps.deps.ModelModuleDeps
 import com.specificlanguages.mps.deps.ModuleId
 
 /**
- * The make-order scheduling graph of the **own modules** in [graph], as MPS orders the modules that it makes
- * (`ModulesCluster.fillEdges`), plus devkit generation plan dependencies:
- * - the languages a module extends;
- * - the languages it uses, engages on generation, or requires via generation plans of directly imported own devkits,
- *   with the languages that these extend, and their generators;
- * - the generators directly required by generation plans of directly imported own devkits;
- * - its dependencies of every scope, the generators whose templates it uses, the devkits that its models use, and the
- *   plan-owning modules of generation plans on directly imported own devkits;
- * - for a generator, its language and the runtimes of its language, which MPS counts as dependencies of a generator;
- * - the runtimes of the languages it uses, engages, or requires via generation plans, including those of the languages
- *   they extend and generate into;
- * - for a devkit, the solutions it exports and the devkits it extends.
+ * Pure directed-graph scheduling queries over a make-order graph of **own modules**: reachability along make-order
+ * edges ([reachableFrom]) and dependencies-first **module cycle** detection ([stronglyConnectedComponents]).
+ *
+ * Built by [ModuleGraph.makeOrder], which supplies the MPS dependency adjacency map ([edges]) with every node as a key
+ * and every edge target present in [edges].
  */
-internal class MakeOrder(graph: ModuleGraph) {
-    private val moduleIds: List<ModuleId> = graph.modules.map { it.id }
-    private val edges: Map<ModuleId, Set<ModuleId>> =
-        graph.modules.associate { module -> module.id to makeOrderEdgesOf(module, graph) }
-
+internal class MakeOrder(private val edges: Map<ModuleId, Set<ModuleId>>) {
     /** Modules reachable from [start] (IDs of modules) along the edges of the make order, without [start] itself. */
     fun reachableFrom(start: Collection<ModuleId>): Set<ModuleId> {
         val reachable = linkedSetOf<ModuleId>()
@@ -37,40 +23,11 @@ internal class MakeOrder(graph: ModuleGraph) {
     }
 
     /** Strongly connected components along the edges of the make order (IDs of modules), dependencies first. */
-    fun stronglyConnectedComponents(): List<List<ModuleId>> = componentsDependenciesFirst(moduleIds, edges)
-}
-
-private fun makeOrderEdgesOf(module: LoadedModule, graph: ModuleGraph): Set<ModuleId> {
-    val languages = linkedSetOf<ModuleId>()
-    val pending = ArrayDeque(graph.usedAndEngagedLanguagesOf(module.id))
-    while (pending.isNotEmpty()) {
-        val next = pending.removeFirst()
-        if (languages.add(next)) {
-            (graph.module(next)?.deps as? LanguageDeps)?.let { pending.addAll(it.extendedLanguages()) }
-        }
-    }
-
-    val referenced = buildList {
-        addAll(graph.directNeedsOf(module))
-        addAll(graph.generationPlanGeneratorsOf(module.id))
-        when (val deps = module.deps) {
-            is DevKitDeps -> {}
-            is ModelModuleDeps -> addAll(deps.allDependencies())
-        }
-        for (language in languages) {
-            add(language)
-            (graph.module(language)?.deps as? LanguageDeps)?.let { addAll(it.generators()) }
-            graph.runtimesOf(language).mapTo(this) { it.id }
-        }
-    }
-    return referenced.filter { graph.module(it) != null && it != module.id }.toSet()
+    fun stronglyConnectedComponents(): List<List<ModuleId>> = componentsDependenciesFirst(edges)
 }
 
 /** Tarjan's algorithm; components come out in reverse topological order (dependencies first). */
-private fun componentsDependenciesFirst(
-    nodes: List<ModuleId>,
-    edges: Map<ModuleId, Set<ModuleId>>,
-): List<List<ModuleId>> {
+private fun componentsDependenciesFirst(edges: Map<ModuleId, Set<ModuleId>>): List<List<ModuleId>> {
     val index = mutableMapOf<ModuleId, Int>()
     val lowLink = mutableMapOf<ModuleId, Int>()
     val onStack = mutableSetOf<ModuleId>()
@@ -103,6 +60,6 @@ private fun componentsDependenciesFirst(
         }
     }
 
-    nodes.forEach { if (it !in index) visit(it) }
+    edges.keys.forEach { if (it !in index) visit(it) }
     return result
 }

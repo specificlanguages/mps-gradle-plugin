@@ -151,7 +151,7 @@ private class ModuleCyclePlanner(
         madeIds: Set<ModuleId>,
         buildSolutionIds: Set<ModuleId>,
     ): PlannedModuleCycles {
-        val makeOrder = MakeOrder(graph)
+        val makeOrder = graph.makeOrder()
         val cycleByModule = mutableMapOf<ModuleId, ModuleCycle>()
         val cycles = mutableListOf<ModuleCycle>()
         for (component in makeOrder.stronglyConnectedComponents()) {

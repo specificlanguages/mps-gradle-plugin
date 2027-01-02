@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test
 private const val ORDER_ITERATIONS = 200
 
 /**
- * Property-based tests for [MakeOrder]'s make-order queries (`stronglyConnectedComponents`, `reachableFrom`),
- * cross-query scheduling invariants with [ModuleGraph.generationClosure], and shared language/generator descriptor
- * lookup.
+ * Property-based tests for [ModuleGraph.makeOrder] / [MakeOrder] queries (`stronglyConnectedComponents`,
+ * `reachableFrom`), cross-query scheduling invariants with [ModuleGraph.generationClosure], and shared
+ * language/generator descriptor lookup.
  *
  * On failure, Kotest prints a seed that can be replayed via `-Dkotest.proptest.default.seed=<seed>`.
  */
@@ -31,7 +31,7 @@ class ModuleGraphOrderPropertyTest {
     fun `stronglyConnectedComponents is a dependencies-first topological partition of all own modules`() =
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbModuleGraph(), Arb.long()) { data, seed ->
-                val makeOrder = MakeOrder(data.toGraph())
+                val makeOrder = data.toGraph().makeOrder()
                 val components = makeOrder.stronglyConnectedComponents()
                 val ownIds = data.modules.map { it.id }.toSet()
 
@@ -64,7 +64,7 @@ class ModuleGraphOrderPropertyTest {
                     }
                 }
 
-                val shuffled = MakeOrder(data.toGraph(data.modules.shuffled(Random(seed))))
+                val shuffled = data.toGraph(data.modules.shuffled(Random(seed))).makeOrder()
                 assertEquals(
                     components.map { it.toSet() }.toSet(),
                     shuffled.stronglyConnectedComponents().map { it.toSet() }.toSet(),
@@ -76,7 +76,7 @@ class ModuleGraphOrderPropertyTest {
     fun `reachableFrom is own-only, start-excluding, idempotent, union-distributive, and order-invariant`() =
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbGraphWithTwoRootSets(), Arb.long()) { (data, firstRoots, secondRoots), seed ->
-                val makeOrder = MakeOrder(data.toGraph())
+                val makeOrder = data.toGraph().makeOrder()
                 val ownIds = data.modules.map { it.id }.toSet()
                 val firstIds = firstRoots.map { it.id }.toSet()
                 val secondIds = secondRoots.map { it.id }.toSet()
@@ -93,7 +93,7 @@ class ModuleGraphOrderPropertyTest {
                 assertEquals((firstIds + rFirst) + (secondIds + rSecond), combinedIds + rCombined)
 
                 val rng = Random(seed)
-                val shuffledOrder = MakeOrder(data.toGraph(data.modules.shuffled(rng)))
+                val shuffledOrder = data.toGraph(data.modules.shuffled(rng)).makeOrder()
                 assertEquals(rCombined, shuffledOrder.reachableFrom(combinedIds.toList().shuffled(rng)))
             }
         }
@@ -103,7 +103,7 @@ class ModuleGraphOrderPropertyTest {
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbModuleGraph()) { data ->
                 val graph = data.toGraph()
-                val makeOrder = MakeOrder(graph)
+                val makeOrder = graph.makeOrder()
                 val ownIds = data.modules.map { it.id }.toSet()
 
                 for (module in data.modules) {
@@ -119,7 +119,7 @@ class ModuleGraphOrderPropertyTest {
         runBlocking<Unit> {
             checkAll(ORDER_ITERATIONS, arbGraphWithRoots()) { (data, roots) ->
                 val graph = data.toGraph()
-                val makeOrder = MakeOrder(graph)
+                val makeOrder = graph.makeOrder()
                 val generationIds = graph.generationClosure(roots).modules.map { it.id }.toSet()
                 val reachableIds = makeOrder.reachableFrom(roots.map { it.id })
 
@@ -222,7 +222,7 @@ class ModuleGraphOrderPropertyTest {
 
     private fun assertFreshLanguageNotOrderedAfterOwnRuntimeOrGenerator(data: GeneratedModuleGraph) {
         val fixture = withFreshLanguageFixture(data)
-        val reachable = MakeOrder(fixture.graph).reachableFrom(listOf(fixture.language.id))
+        val reachable = fixture.graph.makeOrder().reachableFrom(listOf(fixture.language.id))
         assertFalse(
             fixture.generator.id in reachable,
             "Language ${fixture.language.id} must not be made after its own generator",

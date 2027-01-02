@@ -43,7 +43,7 @@ class ModuleGraphNonLeakagePropertyTest {
                 val nonDevKitRoot = perturbedRoots.firstOrNull { it.deps is ModelModuleDeps }
                 if (nonDevKitRoot != null) {
                     assertTrue(
-                        freshDesignOwnId in MakeOrder(perturbedGraph).reachableFrom(listOf(nonDevKitRoot.id)),
+                        freshDesignOwnId in perturbedGraph.makeOrder().reachableFrom(listOf(nonDevKitRoot.id)),
                         "Own design dependency $freshDesignOwnId must remain visible in reachableFrom",
                     )
                 }
@@ -385,7 +385,7 @@ class ModuleGraphNonLeakagePropertyTest {
         val baseRuntime = baseGraph.runtimeClosure(roots)
         val baseGeneration = baseGraph.generationClosure(roots)
         val rootIds = roots.map { it.id }
-        val baseReachable = MakeOrder(baseGraph).reachableFrom(rootIds)
+        val baseReachable = baseGraph.makeOrder().reachableFrom(rootIds)
 
         val unusedSolId = ModuleId("fresh-unimported-kit-sol")
         val unusedKitId = ModuleId("fresh-unimported-kit")
@@ -406,7 +406,7 @@ class ModuleGraphNonLeakagePropertyTest {
         assertEquals(baseRuntime.external, withUnusedKit.runtimeClosure(roots).external)
         assertEquals(baseGeneration.modules, withUnusedKit.generationClosure(roots).modules)
         assertEquals(baseGeneration.external, withUnusedKit.generationClosure(roots).external)
-        assertEquals(baseReachable, MakeOrder(withUnusedKit).reachableFrom(rootIds))
+        assertEquals(baseReachable, withUnusedKit.makeOrder().reachableFrom(rootIds))
     }
 
     private fun assertFreshLanguageOwnRuntimeAndGeneratorDoNotLeak(data: GeneratedModuleGraph) {

@@ -78,7 +78,7 @@ class GenerationPlanGraphTest {
                 ModuleId("gen-lang"),
                 ModuleId("gen-lang-generator"),
             ),
-            MakeOrder(graph).reachableFrom(listOf(ModuleId("direct-user"))),
+            graph.makeOrder().reachableFrom(listOf(ModuleId("direct-user"))),
         )
 
         // Export closure of the devkit exposes its generation plan modules, required languages, and required
